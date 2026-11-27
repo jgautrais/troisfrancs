@@ -12,6 +12,7 @@
     "hono": "^4.6.0"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "^3.2.2",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/bun": "latest",

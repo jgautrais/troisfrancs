@@ -1,0 +1,8 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "app_name": "Trois Francs",
+  "app_tagline": "Budgeting, simply.",
+  "nav_main_label": "Main navigation",
+  "footer_version": "Version {version}",
+  "footer_version_unknown": "Version unavailable"
+}
