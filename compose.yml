@@ -23,4 +23,4 @@ services:
       - traefik.enable=true
       - traefik.http.routers.troisfrancs.rule=Host(`troisfrancs.localhost`)
       - traefik.http.routers.troisfrancs.entrypoints=web
-      - traefik.http.services.troisfrancs.loadbalancer.server.port=80
+      - traefik.http.services.troisfrancs.loadbalancer.server.port=3000
