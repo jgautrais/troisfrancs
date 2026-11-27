@@ -1,4 +1,4 @@
-# Check that the container image builds on every push to the main branches.
+# Run the tests and check that the container image builds on every push to the main branches.
 name: CI
 
 on:
@@ -9,6 +9,23 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        working-directory: app
+
+      - name: Run the tests
+        run: bun test
+        working-directory: app
+
   image:
     runs-on: ubuntu-latest
     steps:
