@@ -1,0 +1,146 @@
+# Publish a GitHub Release and a container image when a version tag is pushed.
+# Tags are vX.Y.Z for a regular release and vX.Y.Z-rc.N (any suffix) for a pre-release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+# One run per tag. A single repo-wide group is deliberately not used: GitHub keeps
+# only one pending run per group, so tags pushed in quick succession would cancel
+# each other. Runs may finish in any order: "latest" is decided by version below,
+# never by completion order.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  GIT_CLIFF_VERSION: 2.14.2
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether this is the latest version
+        id: latest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Highest regular (non pre-release) version among all version tags.
+          highest=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v -- '-' | head -1 || true)
+          if [[ "$TAG" != *-* && "$TAG" == "$highest" ]]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Tag $TAG, highest version $highest."
+
+      - name: Skip if the release already exists
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.guard.outputs.skip != 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the container registry
+        if: steps.guard.outputs.skip != 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags and labels
+        if: steps.guard.outputs.skip != 'true'
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ steps.latest.outputs.is_latest == 'true' }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Build and push the image
+        if: steps.guard.outputs.skip != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: app
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+
+      - name: Generate the release notes
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          curl -sSfL "https://github.com/orhun/git-cliff/releases/download/v${GIT_CLIFF_VERSION}/git-cliff-${GIT_CLIFF_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          cliff="$RUNNER_TEMP/git-cliff-${GIT_CLIFF_VERSION}/git-cliff"
+
+          # Notes cover the commits between the previous version tag and this one.
+          # Commit ids are used because annotated tag names are not accepted in a range.
+          this=$(git rev-parse "$TAG^{commit}")
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$this^" 2>/dev/null || true)
+          if [ -n "$prev" ]; then
+            range="$(git rev-parse "$prev^{commit}")..$this"
+          else
+            range="$this"
+          fi
+          "$cliff" --config cliff.toml --strip header "$range" > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || echo "No notable changes." > "$RUNNER_TEMP/notes.md"
+
+          version="${TAG#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo
+            echo "## Container image"
+            echo
+            echo '```'
+            echo "docker pull ${image}:${version}"
+            echo '```'
+          } >> "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          IS_LATEST: ${{ steps.latest.outputs.is_latest }}
+        run: |
+          flags=()
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          elif [[ "$IS_LATEST" == true ]]; then
+            flags+=(--latest)
+          else
+            flags+=(--latest=false)
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

@@ -1,0 +1,26 @@
+# Local development stack: reverse proxy + app.
+# Usage: docker compose up -d, then open http://troisfrancs.localhost
+services:
+  traefik:
+    image: traefik:v3.7.20
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --global.sendanonymoususage=false
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  troisfrancs:
+    build:
+      context: app
+      args:
+        VERSION: dev
+    image: troisfrancs:dev
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.troisfrancs.rule=Host(`troisfrancs.localhost`)
+      - traefik.http.routers.troisfrancs.entrypoints=web
+      - traefik.http.services.troisfrancs.loadbalancer.server.port=80
