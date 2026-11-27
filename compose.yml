@@ -1,4 +1,4 @@
-# Local development stack: reverse proxy + app.
+# Local development stack: reverse proxy + app + database.
 # Usage: docker compose up -d, then open http://troisfrancs.localhost
 services:
   traefik:
@@ -19,8 +19,35 @@ services:
       args:
         VERSION: dev
     image: troisfrancs:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://troisfrancs:troisfrancs@postgres:5432/troisfrancs
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
     labels:
       - traefik.enable=true
       - traefik.http.routers.troisfrancs.rule=Host(`troisfrancs.localhost`)
       - traefik.http.routers.troisfrancs.entrypoints=web
       - traefik.http.services.troisfrancs.loadbalancer.server.port=3000
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: troisfrancs
+      POSTGRES_PASSWORD: troisfrancs
+      POSTGRES_DB: troisfrancs
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U troisfrancs -d troisfrancs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
