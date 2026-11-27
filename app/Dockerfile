@@ -1,13 +1,24 @@
-FROM nginx:alpine
+FROM oven/bun:1 AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY . .
+RUN bun run build
+
+FROM oven/bun:1-slim
+WORKDIR /app
 
 # Release number without the leading "v"; "dev" for any build that is not a release.
 ARG VERSION=dev
 LABEL org.opencontainers.image.version=$VERSION
+ENV VERSION=$VERSION NODE_ENV=production PORT=3000 WEB_ROOT=/app/dist/web
 
-COPY index.html /usr/share/nginx/html/index.html
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+COPY src/server ./src/server
+COPY --from=build /app/dist/web ./dist/web
 
-RUN set -eu; \
-    label="v$VERSION"; \
-    [ "$VERSION" != dev ] || label=dev; \
-    sed -i "s|@VERSION@|$label|" /usr/share/nginx/html/index.html; \
-    echo "$VERSION" > /usr/share/nginx/html/version.txt
+USER bun
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s CMD bun -e "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["bun", "src/server/index.ts"]

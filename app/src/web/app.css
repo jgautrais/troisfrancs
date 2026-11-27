@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f4f5;
+  --color-ink: #18181b;
+  --color-ink-muted: #71717a;
+  --color-accent: #0f766e;
+  --radius-card: 0.75rem;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  /* Dark mode follows the system setting. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-surface: #18181b;
+      --color-surface-muted: #27272a;
+      --color-ink: #fafafa;
+      --color-ink-muted: #a1a1aa;
+      --color-accent: #2dd4bf;
+    }
+  }
+
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: system-ui, sans-serif;
+  }
+}
