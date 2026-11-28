@@ -8,6 +8,11 @@ FROM deps AS test
 COPY . .
 CMD ["bun", "test"]
 
+# Type check: `docker build --target check` then run it (it generates the translations first).
+FROM deps AS check
+COPY . .
+CMD ["bun", "run", "check"]
+
 FROM deps AS build
 COPY . .
 RUN bun run build
