@@ -16,6 +16,8 @@ export const user = pgTable("user", {
   image: text("image"),
   /** "admin" for the account created on first use, "user" otherwise. No special right yet. */
   role: text("role").notNull().default("user"),
+  /** Interface language chosen by the user ("fr" or "en"); null until chosen. */
+  locale: text("locale"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

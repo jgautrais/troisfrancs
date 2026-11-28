@@ -23,7 +23,12 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
     baseURL: baseUrl,
     secret,
     database: drizzleAdapter(database.db, { provider: "pg", schema }),
-    user: { additionalFields: { role: { type: "string", required: false, defaultValue: "user", input: false } } },
+    user: {
+      additionalFields: {
+        role: { type: "string", required: false, defaultValue: "user", input: false },
+        locale: { type: "string", required: false, input: false },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       // Closed unless ALLOW_SIGNUP; the app also refuses the route itself (see app.ts).

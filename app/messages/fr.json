@@ -35,5 +35,15 @@
   "login_password_disabled": "La connexion par mot de passe est désactivée sur cette instance.",
   "error_signup_closed": "L'inscription est fermée sur cette instance.",
   "error_password_login_disabled": "La connexion par mot de passe est désactivée sur cette instance.",
-  "error_email_taken": "Un compte existe déjà avec cet e-mail."
+  "error_email_taken": "Un compte existe déjà avec cet e-mail.",
+  "user_language": "Langue",
+  "user_profile": "Profil",
+  "profile_title": "Profil",
+  "profile_password_title": "Changer le mot de passe",
+  "field_current_password": "Mot de passe actuel",
+  "field_new_password": "Nouveau mot de passe",
+  "profile_revoke_others": "Déconnecter mes autres sessions",
+  "profile_password_submit": "Changer le mot de passe",
+  "profile_password_done": "Mot de passe modifié.",
+  "error_wrong_password": "Le mot de passe actuel est incorrect."
 }

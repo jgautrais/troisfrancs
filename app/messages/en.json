@@ -35,5 +35,15 @@
   "login_password_disabled": "Password sign-in is turned off on this instance.",
   "error_signup_closed": "Sign-up is closed on this instance.",
   "error_password_login_disabled": "Password sign-in is turned off on this instance.",
-  "error_email_taken": "An account with this email already exists."
+  "error_email_taken": "An account with this email already exists.",
+  "user_language": "Language",
+  "user_profile": "Profile",
+  "profile_title": "Profile",
+  "profile_password_title": "Change password",
+  "field_current_password": "Current password",
+  "field_new_password": "New password",
+  "profile_revoke_others": "Sign out my other sessions",
+  "profile_password_submit": "Change password",
+  "profile_password_done": "Password changed.",
+  "error_wrong_password": "The current password is incorrect."
 }

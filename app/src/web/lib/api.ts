@@ -9,6 +9,7 @@ export type ErrorKey =
   | "error_signup_closed"
   | "error_password_login_disabled"
   | "error_email_taken"
+  | "error_wrong_password"
   | "error_too_many_attempts"
   | "error_generic";
 
@@ -24,7 +25,7 @@ const byCode: Record<string, ErrorKey> = {
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "error_email_taken",
   INVALID_EMAIL: "error_invalid_email",
   INVALID_EMAIL_OR_PASSWORD: "error_invalid_credentials",
-  INVALID_PASSWORD: "error_invalid_password",
+  INVALID_PASSWORD: "error_wrong_password",
   PASSWORD_TOO_SHORT: "error_invalid_password",
   PASSWORD_TOO_LONG: "error_invalid_password",
 };
@@ -40,6 +41,8 @@ export interface CurrentUser {
   name: string;
   email: string;
   role: string;
+  /** Language saved on the profile, null until chosen. */
+  locale: "fr" | "en" | null;
 }
 
 async function send(path: string, body: unknown) {
@@ -57,6 +60,10 @@ export const signIn = (email: string, password: string) => send("/api/auth/sign-
 export const signOut = () => send("/api/auth/sign-out", {});
 export const createAdmin = (input: { name: string; email: string; password: string; token: string }) =>
   send("/api/setup", input);
+
+export const saveLocale = (locale: "fr" | "en") => send("/api/me/locale", { locale });
+export const changePassword = (currentPassword: string, newPassword: string, revokeOtherSessions: boolean) =>
+  send("/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions });
 
 export async function fetchMe(): Promise<CurrentUser | null> {
   const res = await fetch("/api/me");

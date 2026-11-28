@@ -1,4 +1,4 @@
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
@@ -110,7 +110,17 @@ export function createApp(options: AppOptions) {
     const current = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const { id, name, email } = current.user;
-    return c.json({ user: { id, name, email, role: (current.user as { role?: string }).role ?? "user" } });
+    const { role, locale } = current.user as { role?: string; locale?: string | null };
+    return c.json({ user: { id, name, email, role: role ?? "user", locale: locale ?? null } });
+  });
+
+  app.post("/api/me/locale", async (c) => {
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    const body = await c.req.json().catch(() => null);
+    if (!body || !["fr", "en"].includes(body.locale)) return c.json({ error: "invalid_locale" }, 400);
+    await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
+    return c.json({ ok: true });
   });
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 

@@ -8,7 +8,8 @@
     "start": "bun src/server/index.ts",
     "test": "bun test",
     "db:generate": "drizzle-kit generate",
-    "db:seed": "bun src/server/db/seed.ts"
+    "db:seed": "bun src/server/db/seed.ts",
+    "user:reset-password": "bun src/server/cli/reset-password.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.28",

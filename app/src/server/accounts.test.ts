@@ -209,3 +209,54 @@ test("X-Forwarded-For is ignored unless the connection comes from the trusted pr
   // A client-supplied left part of the chain does not help either.
   expect((await attempt(proxied, { "x-forwarded-for": "198.51.100.77, 198.51.100.1" }, peer)).status).toBe(429);
 });
+
+test("the chosen language is saved on the profile and returned with the current user", async () => {
+  const f = await fresh();
+  const cookie = await setupAndLogin(f);
+  expect((await (await f.request("/api/me", { headers: { cookie } })).json()).user.locale).toBeNull();
+
+  const res = await f.post("/api/me/locale", { locale: "fr" }, { cookie });
+  expect(res.status).toBe(200);
+  expect((await (await f.request("/api/me", { headers: { cookie } })).json()).user.locale).toBe("fr");
+
+  // Another browser signing in sees the same choice.
+  const other = cookieOf(await f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password }));
+  expect((await (await f.request("/api/me", { headers: { cookie: other } })).json()).user.locale).toBe("fr");
+});
+
+test("an unsupported language or a missing session is refused", async () => {
+  const f = await fresh();
+  const cookie = await setupAndLogin(f);
+  expect((await f.post("/api/me/locale", { locale: "de" }, { cookie })).status).toBe(400);
+  expect((await f.post("/api/me/locale", { locale: "fr" })).status).toBe(401);
+});
+
+test("changing the password refuses a wrong current one and applies the new one at once", async () => {
+  const f = await fresh();
+  const cookie = await setupAndLogin(f);
+  const change = (body: object) => f.post("/api/auth/change-password", body, { cookie });
+
+  const wrong = await change({ currentPassword: "not the password", newPassword: "a brand new password" });
+  expect(wrong.status).toBe(400);
+  expect((await wrong.json()).code).toBe("INVALID_PASSWORD");
+  expect((await change({ currentPassword: admin.password, newPassword: "short" })).status).toBe(400);
+
+  expect((await change({ currentPassword: admin.password, newPassword: "a brand new password" })).status).toBe(200);
+  const old = await f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password });
+  expect(old.status).toBe(401);
+  const fresh2 = await f.post("/api/auth/sign-in/email", { email: admin.email, password: "a brand new password" });
+  expect(fresh2.status).toBe(200);
+});
+
+test("changing the password can sign out the other sessions", async () => {
+  const f = await fresh();
+  const cookie = await setupAndLogin(f);
+  const other = cookieOf(await f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password }));
+  const res = await f.post(
+    "/api/auth/change-password",
+    { currentPassword: admin.password, newPassword: "a brand new password", revokeOtherSessions: true },
+    { cookie },
+  );
+  expect(res.status).toBe(200);
+  expect((await f.request("/api/me", { headers: { cookie: other } })).status).toBe(401);
+});
