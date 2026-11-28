@@ -104,8 +104,10 @@ export function createApp(options: AppOptions) {
 
   app.on(["GET", "POST"], "/api/auth/*", (c, next) => {
     // Refused here, not only hidden in the UI.
-    if (c.req.path === "/api/auth/sign-up/email" && !isSignupAllowed(access)) return c.json({ error: "signup_closed" }, 403);
-    if (c.req.path === "/api/auth/sign-in/email" && !access.passwordLogin) return c.json({ error: "password_login_disabled" }, 403);
+    // The router ignores a trailing slash and the case: compare the same way.
+    const path = c.req.path.toLowerCase().replace(/\/+$/, "");
+    if (path === "/api/auth/sign-up/email" && !isSignupAllowed(access)) return c.json({ error: "signup_closed" }, 403);
+    if (path === "/api/auth/sign-in/email" && !access.passwordLogin) return c.json({ error: "password_login_disabled" }, 403);
     return next();
   });
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(withClientIp(c.req.raw, c.env)));

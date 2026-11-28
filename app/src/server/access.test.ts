@@ -121,3 +121,19 @@ test("with PASSWORD_LOGIN off, password sign-in is refused even with the right p
   expect(res.headers.getSetCookie()).toHaveLength(0);
   expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: false, oidc: null });
 });
+
+test("with PASSWORD_LOGIN off, a trailing slash or a different case does not get around the refusal", async () => {
+  const f = await fresh({ passwordLogin: false });
+  for (const path of ["/api/auth/sign-in/email/", "/api/auth/sign-in/email//", "/api/auth/Sign-In/Email"]) {
+    const res = await f.post(path, { email: admin.email, password: admin.password });
+    expect(res.status).toBe(403);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+  }
+});
+
+test("by default a trailing slash does not get around the closed sign-up", async () => {
+  const f = await fresh();
+  const res = await f.post("/api/auth/sign-up/email/", newcomer);
+  expect(res.status).toBe(403);
+  expect(await f.database.db.select().from(user)).toHaveLength(1);
+});

@@ -34,7 +34,8 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       },
     },
     emailAndPassword: {
-      enabled: true,
+      // Second guard behind the one in app.ts: the library itself refuses password sign-in.
+      enabled: access.passwordLogin,
       // Closed unless ALLOW_SIGNUP; the app also refuses the route itself (see app.ts).
       disableSignUp: !isSignupAllowed(access),
       minPasswordLength: PASSWORD_MIN,
