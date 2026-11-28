@@ -1,7 +1,7 @@
 import { BlockList, isIP } from "node:net";
 
-/** Private ranges: the proxy sits next to the app on a container network by default. */
-export const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1"];
+/** Loopback and the Docker range: the reverse proxy sits next to the app. Other private ranges (VPN clients) are not trusted. */
+export const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "172.16.0.0/12", "::1"];
 
 const strip = (ip: string) => ip.trim().replace(/^::ffff:/i, "");
 
