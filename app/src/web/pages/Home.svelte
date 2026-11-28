@@ -5,5 +5,8 @@
   let { user }: { user: CurrentUser } = $props();
 </script>
 
-<h1 class="text-3xl font-semibold text-accent">{m.home_greeting({ name: user.name })}</h1>
-<p class="mt-4 rounded-card bg-surface-muted p-4 text-ink-muted">{m.app_tagline()}</p>
+<section class="mx-auto max-w-3xl">
+  <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
+  <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
+  <p class="mt-6 border border-line-strong bg-band p-4 text-ink-muted rounded-field">{m.app_tagline()}</p>
+</section>

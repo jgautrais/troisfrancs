@@ -1,0 +1,126 @@
+/* Design tokens: the single source of colours, fonts, sizes and radii. Rules: DESIGN.md. Light theme, then dark theme from the system setting. */
+:root {
+  color-scheme: light dark;
+
+  --bg-table: #d9d9d9;
+  --bg-paper: #f6f6f6;
+  --bg-band: #efefef;
+  --bg-sunken: #e8e8e8;
+  --bg-active: #e3e3e3;
+  --bg-card: #fafafa;
+  --bg-input: #ffffff;
+  --bg-code: #ececec;
+  --bg-note: #ebedf5;
+
+  --ink: rgb(17 17 17);
+  --ink-body: rgb(17 17 17 / .8);
+  --ink-muted: rgb(17 17 17 / .65);
+  --ink-faint: rgb(17 17 17 / .35);
+  --ink-code: rgb(17 17 17 / .85);
+
+  --line: rgb(17 17 17 / .12);
+  --line-strong: rgb(17 17 17 / .2);
+  --line-input: rgb(17 17 17 / .55);
+  --focus-ring: #1d3fd1;
+
+  --accent: #1d3fd1;
+  --accent-ink: #ffffff;
+  --accent-hover: #142fa8;
+
+  --amount-neg: var(--ink);
+  --amount-over: var(--alert-danger);
+  --amount-pos: #2f6a4a;
+  --alert-danger: #a3231b;
+  --alert-danger-bg: #fbeceb;
+  --alert-ok: #1d6b3a;
+  --alert-ok-bg: #e8f4ec;
+
+  --cat-1: #4f7aa6;
+  --cat-2: #4f9a86;
+  --cat-3: #b08a4a;
+  --cat-4: #a45f7a;
+  --cat-5: #7a6bb0;
+  --cat-6: #84974a;
+  --cat-7: #c0693f;
+  --cat-8: #7d8794;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: .75rem;
+  --text-sm: .875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 4.5rem;
+  --leading-tight: 1.1;
+  --leading-body: 1.6;
+  --tracking-label: .1em;
+  --tracking-display: -.025em;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --radius: 4px;
+  --radius-card: 6px;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 5rem;
+  --space-10: 6rem;
+  --paper-width: 72rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-table: #050505;
+    --bg-paper: #161616;
+    --bg-band: #1a1a1a;
+    --bg-sunken: #0e0e0e;
+    --bg-active: #232323;
+    --bg-card: #1b1b1b;
+    --bg-input: #0f0f0f;
+    --bg-code: #0e0e0e;
+    --bg-note: #181c2e;
+
+    --ink: rgb(242 242 242);
+    --ink-body: rgb(242 242 242 / .8);
+    --ink-muted: rgb(242 242 242 / .65);
+    --ink-faint: rgb(242 242 242 / .35);
+    --ink-code: rgb(242 242 242 / .85);
+
+    --line: rgb(242 242 242 / .12);
+    --line-strong: rgb(242 242 242 / .2);
+    --line-input: rgb(242 242 242 / .5);
+    --focus-ring: #8fa6ff;
+
+    --accent: #5b7bff;
+    --accent-ink: #0a0f2a;
+    --accent-hover: #7f98ff;
+
+    --amount-neg: var(--ink);
+    --amount-over: var(--alert-danger);
+    --amount-pos: #8fc9a5;
+    --alert-danger: #ff9b92;
+    --alert-danger-bg: #3a1d1b;
+    --alert-ok: #8fd3a5;
+    --alert-ok-bg: #17301f;
+
+    --cat-1: #6f9bc8;
+    --cat-2: #66b8a2;
+    --cat-3: #c9a263;
+    --cat-4: #c27d9a;
+    --cat-5: #9b8cd0;
+    --cat-6: #a0b565;
+    --cat-7: #d8875c;
+    --cat-8: #96a0ad;
+  }
+}

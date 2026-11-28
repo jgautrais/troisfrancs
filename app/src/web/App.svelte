@@ -8,6 +8,7 @@
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
+  import Logo from "./components/Logo.svelte";
 
   const path = location.pathname;
   const page = path === "/profile" ? "profile" : "home";
@@ -48,31 +49,36 @@
 </script>
 
 {#key currentLocale.value}
-<div class="flex min-h-screen flex-col">
-  <header class="border-b border-surface-muted">
-    <nav aria-label={m.nav_main_label()} class="mx-auto flex max-w-2xl items-center justify-between px-4 py-4">
-      <span class="text-xl font-semibold text-accent">{m.app_name()}</span>
-      {#if user}
-        <details class="relative">
-          <summary class="cursor-pointer select-none" aria-label={m.user_menu_label()}>{user.name}</summary>
-          <div class="absolute right-0 z-10 mt-2 w-60 rounded-card border border-surface-muted bg-surface p-3 shadow">
-            <p class="mb-2 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
-            <a href="/profile" class="mb-2 block rounded-card bg-surface-muted px-3 py-2">{m.user_profile()}</a>
-            <div class="mb-2 flex items-center gap-2" role="group" aria-label={m.user_language()}>
-              <span class="text-sm text-ink-muted">{m.user_language()}</span>
+<div class="mx-auto flex min-h-screen w-full max-w-(--paper-width) flex-col border-x border-line bg-paper">
+  <header class="flex flex-wrap items-stretch border-b border-line-strong">
+    <a href="/" class="flex items-center gap-3 px-5 py-3 text-ink no-underline" aria-label={m.app_name()}>
+      <Logo />
+      <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
+    </a>
+    {#if user}
+      <nav aria-label={m.nav_main_label()} class="flex flex-1 items-stretch">
+        <a href="/" class="cell" aria-current={page === "home" ? "page" : undefined}>{m.nav_home()}</a>
+        <details class="relative ml-auto flex">
+          <summary class="cell cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
+            aria-current={page === "profile" ? "page" : undefined}>{user.name}</summary>
+          <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
+            <p class="mb-3 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
+            <a href="/profile" class="btn btn-secondary mb-3 w-full no-underline">{m.user_profile()}</a>
+            <div class="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={m.user_language()}>
+              <span class="label w-full">{m.user_language()}</span>
               {#each ["fr", "en"] as const as code}
                 <button type="button" onclick={() => chooseLocale(code)} aria-pressed={currentLocale.value === code}
-                  class="rounded-card px-2 py-1 {currentLocale.value === code ? 'bg-accent text-surface' : 'bg-surface-muted'}">{code === "fr" ? "Français" : "English"}</button>
+                  class="btn flex-1 text-sm {currentLocale.value === code ? 'btn-primary' : 'btn-secondary'}">{code === "fr" ? "Français" : "English"}</button>
               {/each}
             </div>
-            <button type="button" onclick={logout} class="w-full rounded-card bg-surface-muted px-3 py-2 text-left">{m.user_sign_out()}</button>
+            <button type="button" onclick={logout} class="btn btn-secondary w-full">{m.user_sign_out()}</button>
           </div>
         </details>
-      {/if}
-    </nav>
+      </nav>
+    {/if}
   </header>
 
-  <main class="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
+  <main class="w-full flex-1 px-5 py-12">
     {#if !ready}
       <p class="text-ink-muted">{m.loading()}</p>
     {:else if publicPage === "setup"}
@@ -88,8 +94,8 @@
     {/if}
   </main>
 
-  <footer class="border-t border-surface-muted">
-    <p class="mx-auto max-w-2xl px-4 py-4 text-sm text-ink-muted">
+  <footer class="border-t border-line-strong bg-band px-5 py-5">
+    <p class="font-mono text-xs uppercase tracking-[0.1em] text-ink-muted">
       {version ? m.footer_version({ version }) : m.footer_version_unknown()}
     </p>
   </footer>

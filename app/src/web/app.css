@@ -1,33 +1,134 @@
 @import "tailwindcss";
+@import "./design/fonts.css";
+@import "./design/tokens.css";
 
-@theme {
-  --color-surface: #ffffff;
-  --color-surface-muted: #f4f4f5;
-  --color-ink: #18181b;
-  --color-ink-muted: #71717a;
-  --color-accent: #0f766e;
-  --radius-card: 0.75rem;
+/*
+ * Colours, fonts and radii come only from the design tokens (design/tokens.css, copied to ./design
+ * by scripts/sync-design.sh). Rules: DESIGN.md. Never write a colour literal here or in a component.
+ */
+@theme inline {
+  --color-table: var(--bg-table);
+  --color-paper: var(--bg-paper);
+  --color-band: var(--bg-band);
+  --color-sunken: var(--bg-sunken);
+  --color-active: var(--bg-active);
+  --color-card: var(--bg-card);
+  --color-field: var(--bg-input);
+  --color-ink: var(--ink);
+  --color-ink-body: var(--ink-body);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-input: var(--line-input);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-hover: var(--accent-hover);
+  --color-danger: var(--alert-danger);
+  --color-danger-bg: var(--alert-danger-bg);
+  --color-ok: var(--alert-ok);
+  --color-ok-bg: var(--alert-ok-bg);
+  --font-display: var(--font-display);
+  --radius-field: var(--radius);
+  --radius-card: var(--radius-card);
 }
 
 @layer base {
-  :root {
-    color-scheme: light dark;
-  }
-
-  /* Dark mode follows the system setting. */
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --color-surface: #18181b;
-      --color-surface-muted: #27272a;
-      --color-ink: #fafafa;
-      --color-ink-muted: #a1a1aa;
-      --color-accent: #2dd4bf;
-    }
-  }
-
   body {
-    background-color: var(--color-surface);
-    color: var(--color-ink);
-    font-family: system-ui, sans-serif;
+    background-color: var(--bg-table);
+    color: var(--ink-body);
+    font-family: var(--font-sans);
+    line-height: var(--leading-body);
+  }
+
+  h1, h2, h3 {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Mono label in spaced capitals: field labels, section headings. */
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    font: inherit;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    font-weight: var(--weight-regular);
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--ink);
+    background: var(--bg-input);
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius);
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-2) var(--space-5);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+  }
+  .btn:disabled { opacity: 0.6; cursor: default; }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-secondary { background: transparent; color: var(--ink); border-color: var(--ink); }
+  .btn-secondary:hover { background: var(--bg-active); }
+
+  .alert {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    border: 1px solid;
+    border-left-width: 4px;
+    border-radius: var(--radius);
+  }
+  .alert-danger { color: var(--alert-danger); background: var(--alert-danger-bg); border-color: var(--alert-danger); }
+  .alert-ok { color: var(--alert-ok); background: var(--alert-ok-bg); border-color: var(--alert-ok); }
+
+  /* Header cell: a bordered tab; the current one is underlined with the accent. */
+  .cell {
+    display: flex;
+    align-items: center;
+    padding: var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--ink-muted);
+    text-decoration: none;
+    border-left: 1px solid var(--line);
+    border-bottom: 2px solid transparent;
+  }
+  a.cell:hover, summary.cell:hover { color: var(--ink); background: var(--bg-active); }
+  .cell[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* Section number: mono, accent, in a box with a rule. */
+  .section-no {
+    padding-right: var(--space-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-label);
+    color: var(--accent);
+    border-right: 1px solid var(--line-strong);
   }
 }

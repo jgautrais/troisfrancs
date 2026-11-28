@@ -25,14 +25,14 @@
   }
 </script>
 
-<h1 class="text-3xl font-semibold text-accent">{title}</h1>
-{#if intro}<p class="mt-4 text-ink-muted">{intro}</p>{/if}
-<form class="mt-6 flex max-w-md flex-col gap-4" onsubmit={submit}>
-  {@render children()}
-  {#if error}
-    <p role="alert" class="rounded-card bg-surface-muted p-3 text-red-600">{m[error]()}</p>
-  {/if}
-  <button type="submit" disabled={busy} class="rounded-card bg-accent px-4 py-2 font-medium text-surface disabled:opacity-60">
-    {submitLabel}
-  </button>
-</form>
+<div class="mx-auto w-full max-w-md border border-ink bg-card p-6 rounded-card">
+  <h1 class="text-3xl">{title}</h1>
+  {#if intro}<p class="mt-4 text-ink-muted">{intro}</p>{/if}
+  <form class="mt-6 flex flex-col gap-5" onsubmit={submit}>
+    {@render children()}
+    {#if error}
+      <p role="alert" class="alert alert-danger">{m[error]()}</p>
+    {/if}
+    <button type="submit" disabled={busy} class="btn btn-primary w-full">{submitLabel}</button>
+  </form>
+</div>

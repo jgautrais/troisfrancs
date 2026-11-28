@@ -29,26 +29,30 @@
 </script>
 
 {#if config && !config.passwordLogin}
-  <h1 class="text-3xl font-semibold text-accent">{m.login_title()}</h1>
-  {#if !config.oidc}<p class="mt-4 text-ink-muted">{m.login_password_disabled()}</p>{/if}
+  <div class="mx-auto w-full max-w-md">
+    <h1 class="text-3xl">{m.login_title()}</h1>
+    {#if !config.oidc}<p class="mt-4 text-ink-muted">{m.login_password_disabled()}</p>{/if}
+  </div>
 {:else if config}
   <AuthForm title={m.login_title()} submitLabel={m.login_submit()} onsubmit={submit} {error}>
-    <label class="flex flex-col gap-1">{m.field_email()}
-      <input name="email" type="email" bind:value={email} required autocomplete="username" class="rounded-card border border-surface-muted bg-surface p-2" />
+    <label class="label flex flex-col gap-2">{m.field_email()}
+      <input name="email" type="email" bind:value={email} required autocomplete="username" class="input" />
     </label>
-    <label class="flex flex-col gap-1">{m.field_password()}
-      <input name="password" type="password" bind:value={password} required autocomplete="current-password" class="rounded-card border border-surface-muted bg-surface p-2" />
+    <label class="label flex flex-col gap-2">{m.field_password()}
+      <input name="password" type="password" bind:value={password} required autocomplete="current-password" class="input" />
     </label>
   </AuthForm>
 {/if}
-{#if config?.oidc}
-  {#if oidcError}
-    <p role="alert" class="mt-4 max-w-md rounded-card bg-surface-muted p-3 text-red-600">{m[oidcError]()}</p>
+<div class="mx-auto mt-4 flex w-full max-w-md flex-col gap-4">
+  {#if config?.oidc}
+    {#if oidcError}
+      <p role="alert" class="alert alert-danger">{m[oidcError]()}</p>
+    {/if}
+    <button type="button" onclick={signInWithOidc} class="btn btn-secondary">
+      {m.login_oidc_submit({ name: config.oidc.name })}
+    </button>
   {/if}
-  <button type="button" onclick={signInWithOidc} class="mt-4 rounded-card border border-accent px-4 py-2 font-medium text-accent">
-    {m.login_oidc_submit({ name: config.oidc.name })}
-  </button>
-{/if}
-{#if config?.allowSignup}
-  <p class="mt-4"><a href="/signup" class="text-accent underline">{m.login_signup_link()}</a></p>
-{/if}
+  {#if config?.allowSignup}
+    <p><a href="/signup" class="text-ink underline">{m.login_signup_link()}</a></p>
+  {/if}
+</div>
