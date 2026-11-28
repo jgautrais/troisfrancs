@@ -1,4 +1,4 @@
-FROM oven/bun:1 AS deps
+FROM oven/bun:1.4.5 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -12,7 +12,7 @@ FROM deps AS build
 COPY . .
 RUN bun run build
 
-FROM oven/bun:1-slim
+FROM oven/bun:1.4.5-slim
 WORKDIR /app
 
 # Release number without the leading "v"; "dev" for any build that is not a release.

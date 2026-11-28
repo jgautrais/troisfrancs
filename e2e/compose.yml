@@ -43,7 +43,7 @@ services:
       retries: 30
 
   postgres:
-    image: postgres:17
+    image: postgres:19.0
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app

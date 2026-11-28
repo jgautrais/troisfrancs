@@ -44,13 +44,13 @@ services:
       - traefik.http.services.troisfrancs.loadbalancer.server.port=3000
 
   postgres:
-    image: postgres:17
+    image: postgres:19.0
     environment:
       POSTGRES_USER: troisfrancs
       POSTGRES_PASSWORD: troisfrancs
       POSTGRES_DB: troisfrancs
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U troisfrancs -d troisfrancs"]
       interval: 5s
