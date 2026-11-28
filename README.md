@@ -11,6 +11,8 @@ docker compose up -d
 
 Then open http://troisfrancs.localhost. Stop it with `docker compose down`.
 
+To configure an instance, copy the sample environment file with `cp .env.example .env` and fill in the values; `.env.example` describes every variable.
+
 ## Access settings
 
 Two environment variables control who can use an instance (both optional):
