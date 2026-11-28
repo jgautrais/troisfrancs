@@ -24,7 +24,7 @@ With `ALLOW_SIGNUP=true`, anyone who can reach `BASE_URL` can create an account.
 
 ## Password sign-in
 
-Password sign-in is limited to 5 failed attempts per minute for each client address. Past that, the address is blocked for about 10 minutes, and a successful sign-in clears the counter. Behind a reverse proxy, make sure `TRUSTED_PROXIES` covers it, so that the limit counts real visitors (see [Install](/install/)).
+Password sign-in is limited to 5 sign-in attempts per minute for each client address. Past that, the address is blocked for about 10 minutes, and a successful sign-in clears the counter. Behind a reverse proxy, make sure `TRUSTED_PROXIES` covers it, so that the limit counts real visitors (see [Install](/install/)).
 
 ## Single sign-on only
 
