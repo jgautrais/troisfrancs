@@ -1,4 +1,4 @@
-# Run the tests (unit and end-to-end) and check that the container image builds on every push to the main branches.
+# Type check, run the tests (unit and end-to-end) and check that the container image builds on every push to the main branches.
 name: CI
 
 on:
@@ -40,6 +40,25 @@ jobs:
 
       - name: Run the tests
         run: bun test
+        working-directory: app
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        working-directory: app
+
+      - name: Type check
+        run: bun run check
         working-directory: app
 
   e2e:
