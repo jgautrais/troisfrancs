@@ -1,0 +1,35 @@
+---
+title: Accounts & sign-in
+description: Control who can create an account and how people sign in.
+sidebar:
+  order: 4
+---
+
+Two variables decide who can get in. Both are read at start: edit `.env`, then run `docker compose up -d` to apply the change.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `ALLOW_SIGNUP` | `false` | `true` shows a sign-up page where anyone can create an account. |
+| `PASSWORD_LOGIN` | `true` | `false` turns off sign-in with e-mail and password. |
+
+A value other than `true` or `false` (case does not matter) is ignored and the default applies.
+
+## Closed instance (default)
+
+With `ALLOW_SIGNUP=false` the sign-up page and the sign-up endpoint refuse every request. Accounts come from the first administrator, or from single sign-on if you enable it (see below).
+
+## Open sign-up
+
+With `ALLOW_SIGNUP=true`, anyone who can reach `BASE_URL` can create an account. Do this only on a private network, or when you accept that.
+
+## Password sign-in
+
+Password sign-in is limited to 5 failed attempts per minute for each client address. Past that, the address is blocked for about 10 minutes, and a successful sign-in clears the counter. Behind a reverse proxy, make sure `TRUSTED_PROXIES` covers it, so that the limit counts real visitors (see [Install](/install/)).
+
+## Single sign-on only
+
+With [single sign-on](/single-sign-on/) configured, set `PASSWORD_LOGIN=false` to make the provider the only way in. If you turn off password sign-in and configure no provider, nobody can sign in, and the server logs a warning at start.
+
+## Forgotten password
+
+An administrator with access to the server can set a new password: see [Operations](/operations/#reset-a-password).

@@ -1,0 +1,55 @@
+---
+title: Install
+description: Pull the image, write the compose file and the environment file, start troisfrancs.
+sidebar:
+  order: 2
+---
+
+import Example from '../../components/Example.astro';
+import compose from '../../../examples/compose.yml?raw';
+import envExample from '../../../examples/.env.example?raw';
+
+The image is `ghcr.io/jgautrais/troisfrancs`. Each release is tagged with its exact version number; there is no moving tag, so you decide when to update.
+
+## 1. Create a folder with two files
+
+Save this as `compose.yml`. It runs the app and PostgreSQL, keeps the database in a named volume, and publishes the app on `127.0.0.1:3000` only.
+
+<Example code={compose} lang="yaml" title="compose.yml" />
+
+Save this as `.env.example` next to it, then copy it to `.env`:
+
+<Example code={envExample} lang="ini" title=".env.example" />
+
+```sh
+cp .env.example .env
+```
+
+## 2. Fill in `.env`
+
+Change at least:
+
+- `POSTGRES_PASSWORD`: a new password, letters and digits only (`openssl rand -hex 32`).
+- `BETTER_AUTH_SECRET`: a new random string of 32 characters or more (`openssl rand -hex 32`).
+- `BASE_URL`: the public address of the app, for example `https://troisfrancs.example.com`, without a trailing slash.
+
+Keep `.env` private: it holds secrets. Every variable is described in the [Configuration reference](/configuration-reference/).
+
+## 3. Start
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+The `troisfrancs` service reports `healthy` once the database is migrated and the server listens. `GET /api/health` answers `{"status":"ok","version":"..."}`.
+
+```sh
+curl http://127.0.0.1:3000/api/health
+```
+
+## 4. Put a reverse proxy in front
+
+Point your reverse proxy at `127.0.0.1:3000` and serve `BASE_URL` over HTTPS. The app reads the client address from `X-Forwarded-For`, but only when the request comes from a trusted proxy: by default the loopback address and the Docker range `172.16.0.0/12`. If your proxy connects from another address, list it in `TRUSTED_PROXIES`, otherwise the sign-in rate limit sees every visitor as the proxy.
+
+Then continue with [First administrator](/first-administrator/).

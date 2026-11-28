@@ -1,0 +1,30 @@
+---
+title: Configuration reference
+description: Every environment variable troisfrancs reads.
+sidebar:
+  order: 6
+---
+
+All settings are environment variables, read once at start. With the example compose file, put them in `.env` and run `docker compose up -d` to apply a change. Variables marked "no" can be left out.
+
+| Variable | Default | Required | Description |
+| --- | --- | --- | --- |
+| `POSTGRES_USER` | none | yes | User name of the PostgreSQL container. Read by the compose file, not by the app. |
+| `POSTGRES_PASSWORD` | none | yes | Password of that user. Letters and digits only, because it is inserted as is into `DATABASE_URL`. Read by the compose file. |
+| `POSTGRES_DB` | none | yes | Database name. Read by the compose file. |
+| `DATABASE_URL` | none | yes | PostgreSQL connection string (`postgres://user:password@host:5432/name`). The example compose file builds it from the three `POSTGRES_*` values, so you only set it yourself when the app runs outside that file. |
+| `BETTER_AUTH_SECRET` | none | yes | Signs sessions. At least 32 characters, otherwise the server refuses to start. Changing it signs everybody out. Only `NODE_ENV=development` or `test` fall back to a fixed, public secret: never expose such an instance. |
+| `BASE_URL` | `http://localhost:$PORT` | yes, in practice | Public address of the app, without a trailing slash. Used in the setup address, links and the OpenID Connect redirect URI. |
+| `ALLOW_SIGNUP` | `false` | no | `true` lets anyone create an account. See [Accounts & sign-in](/accounts-and-sign-in/). |
+| `PASSWORD_LOGIN` | `true` | no | `false` turns off e-mail and password sign-in. |
+| `OIDC_DISCOVERY_URL` | empty | no | Address of the provider's `/.well-known/openid-configuration`. See [Single sign-on](/single-sign-on/). |
+| `OIDC_CLIENT_ID` | empty | no | Client id registered with the provider. |
+| `OIDC_CLIENT_SECRET` | empty | no | Client secret registered with the provider. |
+| `OIDC_NAME` | `OpenID` | no | Label on the sign-in button. |
+| `NODE_ENV` | `production` (set by the image) | no | Leave it at `production`. `development` and `test` relax the secret check and allow the sample data command. |
+| `PORT` | `3000` (set by the image) | no | TCP port the server listens on inside the container. The example compose file and its health check expect 3000. |
+| `WEB_ROOT` | `/app/dist/web` (set by the image) | no | Folder with the built front end. Leave it alone. |
+| `TRUSTED_PROXIES` | `127.0.0.0/8,172.16.0.0/12,::1` | no | Comma-separated addresses or CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted. An empty value trusts no proxy. Addresses of a VPN or LAN are not trusted unless you list them. |
+| `VERSION` | the image version | no | Version reported by `/api/health`. Set by the image: leave it alone. |
+
+The example compose file passes `DATABASE_URL`, `BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOW_SIGNUP`, `PASSWORD_LOGIN`, `OIDC_*` and `TRUSTED_PROXIES` to the app. `NODE_ENV`, `PORT`, `WEB_ROOT` and `VERSION` come from the image.

@@ -1,0 +1,40 @@
+---
+title: Single sign-on
+description: Sign in with an OpenID Connect provider.
+sidebar:
+  order: 5
+---
+
+troisfrancs can use one OpenID Connect provider (Authentik, Keycloak, Dex, Authelia, and similar). Without the settings below, single sign-on is off and no button is shown.
+
+## Register the app with the provider
+
+Create a client in your provider with:
+
+- Redirect URI: `<BASE_URL>/api/auth/callback/oidc`, for example `https://troisfrancs.example.com/api/auth/callback/oidc`.
+- Scopes `openid`, `profile` and `email` (the app requests them; the client must allow them). PKCE is used.
+
+The provider must publish its signing keys (a JWKS document), because ID tokens are verified.
+
+## Configure troisfrancs
+
+Set these in `.env`, then run `docker compose up -d`:
+
+```ini
+OIDC_DISCOVERY_URL=https://id.example.com/.well-known/openid-configuration
+OIDC_CLIENT_ID=troisfrancs
+OIDC_CLIENT_SECRET=the-secret-from-your-provider
+OIDC_NAME=Example ID
+```
+
+`OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are all required. If only some are set, single sign-on stays off and the server logs a warning that names the missing ones. `OIDC_NAME` is the label of the sign-in button (default `OpenID`).
+
+## Who gets an account
+
+- A person signing in for the first time gets an account only if `ALLOW_SIGNUP` is `true`. Otherwise they are sent back to the sign-in page with a message that sign-up is closed.
+- If an account with the same e-mail address already exists, the provider is linked to it, but only when the provider reports that e-mail address as verified and `ALLOW_SIGNUP` is `false`. Otherwise sign-in is refused with an "account not linked" message.
+- The first administrator must still be created with the [setup code](/first-administrator/): single sign-on cannot create the first account.
+
+## Make the provider the only way in
+
+Set `PASSWORD_LOGIN=false` once single sign-on works. See [Accounts & sign-in](/accounts-and-sign-in/).

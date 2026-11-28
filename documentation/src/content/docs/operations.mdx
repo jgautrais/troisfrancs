@@ -1,0 +1,59 @@
+---
+title: Operations
+description: Update troisfrancs and reset a password.
+sidebar:
+  order: 7
+---
+
+import { version } from '../../version';
+
+## Update
+
+Releases are tagged with an exact version, and the image in `compose.yml` pins it. This documentation describes version <code>{version}</code>.
+
+1. Back up the database (see below).
+2. In `compose.yml`, change the tag of the `troisfrancs` image to the new version number.
+3. Pull and restart:
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   ```
+
+Database migrations are applied automatically when the new container starts, before it accepts requests. If a migration fails, the container exits and `docker compose logs troisfrancs` says why. To go back, put the previous tag back; restore the backup first if the new version already migrated the database.
+
+Check the result with `curl http://127.0.0.1:3000/api/health`: the `version` field shows what is running.
+
+## Back up
+
+The data is in the `postgres-data` volume. A dump is the simplest backup:
+
+```sh
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > troisfrancs.sql
+```
+
+Restore into an empty database with `psql` in the same container.
+
+## Reset a password
+
+Run the command in the app container, with the e-mail address of the account:
+
+```sh
+docker compose exec troisfrancs bun run user:reset-password person@example.com
+```
+
+It sets a new random password, prints it once, and signs that account out everywhere. To choose the password yourself, send it on standard input (10 to 128 characters):
+
+```sh
+printf '%s' 'a-long-new-password' | docker compose exec -T troisfrancs bun run user:reset-password person@example.com --password-stdin
+```
+
+The command works for an account that signs in through single sign-on only: it gives it a password too, usable if `PASSWORD_LOGIN` is `true`.
+
+## Logs
+
+```sh
+docker compose logs -f troisfrancs
+```
+
+Warnings at start tell you about a partial OpenID Connect setup, or about a configuration where nobody can sign in.

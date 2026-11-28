@@ -1,11 +1,26 @@
 ---
-title: troisfrancs
-description: Documentation for self-hosters.
-template: splash
-hero:
-  tagline: Self-hosted documentation, work in progress.
+title: Introduction
+description: What troisfrancs is and what you need to run it.
+sidebar:
+  order: 1
 ---
 
-import { version } from '../../version';
+import { version } from "../../version";
 
-This build is version <code>{version}</code>.
+troisfrancs is a self-hosted budgeting web app ("Budgeting, simply."). People sign in with a password or through an OpenID Connect provider, and data lives in PostgreSQL. It ships as one container image, published as `ghcr.io/jgautrais/troisfrancs`, and runs next to a PostgreSQL container with Docker Compose.
+
+This documentation covers version <code>{version}</code>.
+
+## What you need
+
+- A server with [Docker Engine](https://docs.docker.com/engine/install/) and the Compose plugin.
+- A domain name for the app, for example `troisfrancs.example.com`.
+- A reverse proxy that terminates HTTPS and forwards requests to the container (Traefik, Caddy, nginx, and so on). The app speaks plain HTTP on port 3000.
+
+## Where to go next
+
+1. [Install](/install/): pull the image and start the stack.
+2. [First administrator](/first-administrator/): create the first account.
+3. [Accounts & sign-in](/accounts-and-sign-in/) and [Single sign-on](/single-sign-on/): decide who can sign in, and how.
+4. [Configuration reference](/configuration-reference/): every environment variable.
+5. [Operations](/operations/): update the app and reset a password.

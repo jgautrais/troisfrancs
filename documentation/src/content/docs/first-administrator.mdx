@@ -1,0 +1,37 @@
+---
+title: First administrator
+description: Create the first account with the setup code from the logs.
+sidebar:
+  order: 3
+---
+
+A new instance has no account, and sign-up is closed. To make sure that only you can create the first one, the server prints a one-time setup code in its logs.
+
+## Get the code
+
+```sh
+docker compose logs troisfrancs
+```
+
+Look for a line like this:
+
+```text
+Open https://troisfrancs.example.com/setup and enter: K7M2XQ9P4TNB
+```
+
+The code has 12 characters (letters and digits, without look-alike characters such as `0`/`O` and `1`/`I`), and is not case sensitive.
+
+## Create the account
+
+1. Open the `/setup` address from that line.
+2. Enter the setup code, a display name, your e-mail address and a password (10 to 128 characters).
+3. Submit. This creates the administrator account; then sign in with it.
+
+## Good to know
+
+- The code is generated again at every start of the server. If you restart before using it, read the logs again.
+- The code only works while the database has no account. As soon as one exists, the line is no longer logged and `/setup` stops accepting codes.
+- While no account exists, neither sign-up nor single sign-on can create one, even if `ALLOW_SIGNUP` is `true` or an OpenID Connect provider is configured.
+- If `BASE_URL` is wrong, the logged address is wrong too. Fix `BASE_URL` and restart.
+
+Next: [Accounts & sign-in](/accounts-and-sign-in/).

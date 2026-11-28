@@ -1,0 +1,16 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { version } from '../version';
+
+interface Props {
+  /** Raw text of a file under examples/. */
+  code: string;
+  lang: string;
+  title: string;
+}
+
+// examples/compose.yml carries 0.0.0 where the release number goes.
+const { code, lang, title } = Astro.props;
+---
+
+<Code code={code.replaceAll('0.0.0', version)} lang={lang} title={title} />
