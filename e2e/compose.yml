@@ -7,6 +7,8 @@ x-web: &web
   depends_on:
     postgres:
       condition: service_healthy
+    dex:
+      condition: service_healthy
   # The setup code is read back from the logs, like an operator would.
   # The shared log volume is created owned by root.
   user: root
@@ -21,7 +23,25 @@ x-web: &web
 x-web-env: &web-env
   BETTER_AUTH_SECRET: end-to-end-secret-end-to-end-secret-0123
 
+# Sign-in through the identity provider ("dex" below).
+x-oidc-env: &oidc-env
+  OIDC_DISCOVERY_URL: http://dex:5556/dex/.well-known/openid-configuration
+  OIDC_CLIENT_ID: troisfrancs
+  OIDC_CLIENT_SECRET: e2e-client-secret
+  OIDC_NAME: Dex
+
 services:
+  dex:
+    image: dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yml"]
+    volumes:
+      - ./dex.yml:/etc/dex/config.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5556/dex/.well-known/openid-configuration"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   postgres:
     image: postgres:17
     environment:
@@ -29,7 +49,7 @@ services:
       POSTGRES_PASSWORD: app
       POSTGRES_DB: app
     # The instances with other access settings get a database each.
-    command: ["sh", "-c", "echo 'CREATE DATABASE app_open; CREATE DATABASE app_nopass;' > /docker-entrypoint-initdb.d/extra.sql && exec docker-entrypoint.sh postgres"]
+    command: ["sh", "-c", "echo 'CREATE DATABASE app_open; CREATE DATABASE app_nopass; CREATE DATABASE app_oidc;' > /docker-entrypoint-initdb.d/extra.sql && exec docker-entrypoint.sh postgres"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d app"]
       interval: 2s
@@ -50,7 +70,7 @@ services:
   web-open:
     <<: *web
     environment:
-      <<: *web-env
+      <<: [*web-env, *oidc-env]
       DATABASE_URL: postgres://app:app@postgres:5432/app_open
       BASE_URL: http://web-open:3000
       ALLOW_SIGNUP: "true"
@@ -65,6 +85,16 @@ services:
       PASSWORD_LOGIN: "false"
     command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/nopass.log"]
 
+  # Sign-up closed, password sign-in off: only the identity provider.
+  web-oidc:
+    <<: *web
+    environment:
+      <<: [*web-env, *oidc-env]
+      DATABASE_URL: postgres://app:app@postgres:5432/app_oidc
+      BASE_URL: http://web-oidc:3000
+      PASSWORD_LOGIN: "false"
+    command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/oidc.log"]
+
   browser:
     image: mcr.microsoft.com/playwright:v1.65.1-noble
     depends_on:
@@ -73,6 +103,8 @@ services:
       web-open:
         condition: service_healthy
       web-nopass:
+        condition: service_healthy
+      web-oidc:
         condition: service_healthy
     working_dir: /e2e
     volumes:

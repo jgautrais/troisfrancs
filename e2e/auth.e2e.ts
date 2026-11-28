@@ -85,7 +85,7 @@ test("with sign-up open, a new user creates an account and signs in", async ({ p
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByLabel("Email").fill("grace@example.com");
   await page.getByLabel("Password").fill("a long enough password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Hello Grace Hopper" })).toBeVisible();
 });
 
@@ -100,4 +100,55 @@ test("with password sign-in off, the form is gone and the API refuses", async ({
     data: { email: admin.email, password: admin.password },
   });
   expect(res.status()).toBe(403);
+});
+
+/** Signs in on the identity provider's own page (Dex). */
+async function signInOnProvider(page: Page, email: string) {
+  await page.locator('input[name="login"]').fill(email);
+  await page.locator('input[name="password"]').fill("password");
+  await page.locator('button[type="submit"]').click();
+}
+
+test("with sign-up open, the first sign-in through the provider creates the account", async ({ page }) => {
+  const base = "http://web-open:3000";
+  await page.goto(`${base}/login`);
+  await page.getByRole("button", { name: "Sign in with Dex" }).click();
+  await signInOnProvider(page, "grace@example.com");
+  await expect(page).toHaveURL(`${base}/`);
+  // The name comes from the provider; the email is the identity.
+  await expect(page.getByRole("heading", { name: /^Hello / })).toBeVisible();
+  const me = await page.request.get(`${base}/api/me`);
+  expect((await me.json()).user.email).toBe("grace@example.com");
+});
+
+test("with password sign-in off and sign-up closed, the provider attaches a known email and refuses a stranger", async ({ page }) => {
+  const base = "http://web-oidc:3000";
+  await createAdmin(page, base, "/logs/oidc.log");
+
+  // Only the provider button: no password form, no sign-up link.
+  await page.goto(`${base}/login`);
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+
+  // A stranger is refused with a clear message and gets no account.
+  await page.getByRole("button", { name: "Sign in with Dex" }).click();
+  await signInOnProvider(page, "grace@example.com");
+  await expect(page).toHaveURL(/\/login\?error=signup_disabled/);
+  await expect(page.getByRole("alert")).toContainText("sign-up is closed");
+  expect((await page.request.get(`${base}/api/me`)).status()).toBe(401);
+
+  // The administrator's email is verified by the provider: same account, no duplicate.
+  await page.getByRole("button", { name: "Sign in with Dex" }).click();
+  await signInOnProvider(page, admin.email);
+  await expect(page).toHaveURL(`${base}/`);
+  const me = await page.request.get(`${base}/api/me`);
+  const user = (await me.json()).user;
+  expect(user.email).toBe(admin.email);
+  expect(user.role).toBe("admin");
+});
+
+test("without a provider there is no button", async ({ page }) => {
+  await page.goto("http://web-nopass:3000/login");
+  await expect(page.getByText("Password sign-in is turned off")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sign in with/ })).toHaveCount(0);
 });

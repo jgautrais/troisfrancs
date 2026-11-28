@@ -1,0 +1,26 @@
+# Identity provider for the end-to-end run: two known users, one client per app instance.
+issuer: http://dex:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+enablePasswordDB: true
+staticClients:
+  - id: troisfrancs
+    name: Trois Francs
+    secret: e2e-client-secret
+    redirectURIs:
+      - http://web-open:3000/api/auth/callback/oidc
+      - http://web-oidc:3000/api/auth/callback/oidc
+staticPasswords:
+  # Both passwords are "password".
+  - email: grace@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: grace
+    userID: dex-grace
+  - email: ada@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: ada
+    userID: dex-ada
