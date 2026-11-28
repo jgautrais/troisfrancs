@@ -8,7 +8,7 @@ import { user as userTable } from "./db/schema";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
-import { createRateLimitStore } from "./rate-limit-store";
+import { createRateLimitStore, type RateLimitStore } from "./rate-limit-store";
 
 export const SESSION_DAYS = 30;
 
@@ -20,11 +20,13 @@ export interface AuthOptions {
   /** Seconds a client is blocked after too many sign-in attempts. */
   loginBlockSeconds?: number;
   access?: AccessSettings;
+  /** Counters of the sign-in limit; the app keeps a handle to clear them after a successful sign-in. */
+  rateLimitStore?: RateLimitStore;
   /** Identity provider; without it no OIDC route exists. */
   oidc?: OidcSettings | null;
 }
 
-export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null }: AuthOptions) {
+export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null, rateLimitStore = createRateLimitStore(database, loginBlockSeconds) }: AuthOptions) {
   return betterAuth({
     baseURL: baseUrl,
     secret,
@@ -89,7 +91,7 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       window: 60,
       max: 100,
       customRules: { "/sign-in/email": { window: 60, max: 5 } },
-      customStorage: createRateLimitStore(database, loginBlockSeconds),
+      customStorage: rateLimitStore,
     },
     // The app puts the resolved client address here, replacing whatever the client sent.
     advanced: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },

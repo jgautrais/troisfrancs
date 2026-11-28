@@ -261,3 +261,14 @@ test("changing the password can sign out the other sessions", async () => {
   expect(res.status).toBe(200);
   expect((await f.request("/api/me", { headers: { cookie: other } })).status).toBe(401);
 });
+
+test("only failed password sign-ins count: successful ones never lead to a block", async () => {
+  const f = await fresh();
+  await f.post("/api/setup", setupBody(f.setupToken));
+  const good = () => f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password });
+  for (let i = 0; i < 4; i++) expect((await attempt(f)).status).toBe(401);
+  for (let i = 0; i < 8; i++) expect((await good()).status).toBe(200);
+  // The failures before the successes were forgotten: five more are still allowed.
+  for (let i = 0; i < 5; i++) expect((await attempt(f)).status).toBe(401);
+  expect((await attempt(f)).status).toBe(429);
+});

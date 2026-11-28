@@ -1,17 +1,25 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "./db";
 
+const SIGN_IN_PATH = "/sign-in/email";
+
+/** Key of the counter of password sign-in attempts from one client address (the library's `<ip>|<path>`). */
+export const signInRateLimitKey = (ip: string) => `${ip}|${SIGN_IN_PATH}`;
+
+export type RateLimitStore = ReturnType<typeof createRateLimitStore>;
+
 /**
  * Rate limit counters kept in the `rate_limit` table (shared by every app instance, survive restarts).
- * Allows `rule.max` requests per `rule.window` seconds; the request after that is refused and
- * starts a block of `blockSeconds` during which every request is refused.
+ * Allows `rule.max` requests per `rule.window` seconds, then refuses until the window ends.
+ * Password sign-in attempts are stricter: the request after `max` is refused and starts a block of
+ * `blockSeconds` during which every request is refused. A successful sign-in calls `reset`.
  */
 export function createRateLimitStore({ db }: Database, blockSeconds: number) {
   return {
     async consume(key: string, rule: { window: number; max: number }) {
       const windowMs = rule.window * 1000;
-      const blockMs = blockSeconds * 1000;
-      return db.transaction(async (tx) => {
+      const blockMs = key.endsWith(`|${SIGN_IN_PATH}`) ? blockSeconds * 1000 : 0;
+      const decision = await db.transaction(async (tx) => {
         await tx.execute(
           sql`insert into rate_limit (id, key, count, last_request) values (${crypto.randomUUID()}, ${key}, 0, 0) on conflict (key) do nothing`,
         );
@@ -21,16 +29,17 @@ export function createRateLimitStore({ db }: Database, blockSeconds: number) {
         const count = Number(rows[0].count);
         const last = Number(rows[0].last_request);
         const now = Date.now();
-        const blocked = count > rule.max;
+        const blocked = blockMs > 0 && count > rule.max;
 
         if (blocked && now - last < blockMs) {
           return { allowed: false, retryAfter: Math.ceil((last + blockMs - now) / 1000) };
         }
         if (blocked || now - last >= windowMs) {
           await tx.execute(sql`update rate_limit set count = 1, last_request = ${now} where key = ${key}`);
-          return { allowed: true, retryAfter: null };
+          return { allowed: true, retryAfter: null, rolled: true };
         }
         if (count >= rule.max) {
+          if (blockMs === 0) return { allowed: false, retryAfter: Math.ceil((last + windowMs - now) / 1000) };
           // One too many inside the window: start the block.
           await tx.execute(sql`update rate_limit set count = ${rule.max + 1}, last_request = ${now} where key = ${key}`);
           return { allowed: false, retryAfter: blockSeconds };
@@ -38,6 +47,20 @@ export function createRateLimitStore({ db }: Database, blockSeconds: number) {
         await tx.execute(sql`update rate_limit set count = count + 1, last_request = ${now} where key = ${key}`);
         return { allowed: true, retryAfter: null };
       });
+      // Counters nobody can still be waiting on are dropped, so the table does not grow forever.
+      if (decision.allowed) await prune(Math.max(windowMs, blockSeconds * 1000));
+      return { allowed: decision.allowed, retryAfter: decision.retryAfter };
+    },
+
+    /** Forgets the counter of a key (a successful sign-in). */
+    async reset(key: string) {
+      await db.execute(sql`delete from rate_limit where key = ${key}`);
     },
   };
+
+  async function prune(olderThanMs: number) {
+    await db
+      .execute(sql`delete from rate_limit where last_request < ${Date.now() - olderThanMs}`)
+      .catch(() => undefined);
+  }
 }

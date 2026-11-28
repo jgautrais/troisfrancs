@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { createAccount, createAuth } from "./auth";
+import { createRateLimitStore, signInRateLimitKey } from "./rate-limit-store";
 import type { OidcSettings } from "./oidc";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
@@ -33,14 +34,19 @@ export interface AppOptions {
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
 
+/** The router ignores a trailing slash and the case: compare paths the same way. */
+const normalizePath = (path: string) => path.toLowerCase().replace(/\/+$/, "");
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createApp(options: AppOptions) {
   const { version, webRoot, database, setupToken } = options;
   const access: AccessSettings = { ...DEFAULT_ACCESS, ...options.access };
   const app = new Hono<{ Bindings: Peer }>();
+  const rateLimitStore = createRateLimitStore(database, options.loginBlockSeconds ?? 600);
   const auth = createAuth({
     database,
+    rateLimitStore,
     baseUrl: options.baseUrl,
     secret: options.secret,
     loginBlockSeconds: options.loginBlockSeconds,
@@ -104,15 +110,23 @@ export function createApp(options: AppOptions) {
 
   app.on(["GET", "POST"], "/api/auth/*", async (c, next) => {
     // Refused here, not only hidden in the UI.
-    // The router ignores a trailing slash and the case: compare the same way.
-    const path = c.req.path.toLowerCase().replace(/\/+$/, "");
+    const path = normalizePath(c.req.path);
     if (path === "/api/auth/sign-up/email" && !isSignupAllowed(access)) return c.json({ error: "signup_closed" }, 403);
     if (path === "/api/auth/sign-in/email" && !access.passwordLogin) return c.json({ error: "password_login_disabled" }, 403);
     // The first account is made by the setup page, never by sign-up.
     if (path === "/api/auth/sign-up/email" && !(await hasAccount())) return c.json({ error: "setup_required" }, 403);
     return next();
   });
-  app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(withClientIp(c.req.raw, c.env)));
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    const req = withClientIp(c.req.raw, c.env);
+    const res = await auth.handler(req);
+    // Only failed password sign-ins count against the limit: a successful one clears the counter.
+    const ip = req.headers.get("x-forwarded-for");
+    if (res.ok && ip && c.req.method === "POST" && normalizePath(c.req.path) === "/api/auth/sign-in/email") {
+      await rateLimitStore.reset(signInRateLimitKey(ip));
+    }
+    return res;
+  });
 
   app.get("/api/me", async (c) => {
     const current = await auth.api.getSession({ headers: c.req.raw.headers });
