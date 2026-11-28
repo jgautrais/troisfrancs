@@ -30,6 +30,11 @@
   --sl-color-hairline: var(--line);
   --sl-color-hairline-light: var(--line-strong);
   --sl-color-hairline-shade: var(--line);
+
+  /* No shadows (DESIGN.md): pagination cards and other Starlight elements. */
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
 }
 
 /* The theme follows the system: no picker. */
