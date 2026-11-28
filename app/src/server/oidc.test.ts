@@ -1,0 +1,195 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { createApp } from "./app";
+import { createDb } from "./db";
+import { runMigrations } from "./db/migrate";
+import { account, user } from "./db/schema";
+import { generateSetupToken } from "./setup-token";
+import { createTestDatabase } from "./test-db";
+import type { AccessSettings } from "./access";
+import { oidcWarnings, parseOidcSettings } from "./oidc";
+
+const BASE_URL = "http://tf.test";
+const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterAll(async () => {
+  for (const c of cleanups) await c();
+});
+
+const admin = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };
+
+/** A minimal identity provider: discovery, authorize (signs in whoever `profile` says), token, userinfo. */
+async function fakeProvider() {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwks = { keys: [{ ...(await exportJWK(publicKey)), kid: "k1", alg: "RS256", use: "sig" }] };
+  const nonces = new Map<string, string>();
+  const state = { profile: { sub: "idp-1", email: "grace@example.com", email_verified: true, name: "Grace Hopper" } };
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const origin = url.origin;
+      if (url.pathname === "/.well-known/openid-configuration")
+        return Response.json({
+          issuer: origin,
+          authorization_endpoint: `${origin}/authorize`,
+          token_endpoint: `${origin}/token`,
+          userinfo_endpoint: `${origin}/userinfo`,
+          jwks_uri: `${origin}/jwks`,
+          id_token_signing_alg_values_supported: ["RS256"],
+        });
+      if (url.pathname === "/jwks") return Response.json(jwks);
+      if (url.pathname === "/authorize") {
+        const back = new URL(url.searchParams.get("redirect_uri")!);
+        back.searchParams.set("code", "the-code");
+        back.searchParams.set("state", url.searchParams.get("state")!);
+        nonces.set("the-code", url.searchParams.get("nonce") ?? "");
+        return Response.redirect(back.toString(), 302);
+      }
+      if (url.pathname === "/token") {
+        const idToken = await new SignJWT({ ...state.profile, nonce: nonces.get("the-code") })
+          .setProtectedHeader({ alg: "RS256", kid: "k1" })
+          .setIssuer(origin)
+          .setAudience("tf")
+          .setSubject(state.profile.sub)
+          .setIssuedAt()
+          .setExpirationTime("1h")
+          .sign(privateKey);
+        return Response.json({ access_token: "tok", token_type: "Bearer", expires_in: 3600, id_token: idToken });
+      }
+      if (url.pathname === "/userinfo") return Response.json(state.profile);
+      return new Response("not found", { status: 404 });
+    },
+  });
+  cleanups.push(() => server.stop(true));
+  return { state, url: `http://localhost:${server.port}` };
+}
+
+async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean } = {}) {
+  const idp = await fakeProvider();
+  const testDb = await createTestDatabase();
+  const database = createDb(testDb.url);
+  await runMigrations(database);
+  cleanups.push(async () => {
+    await database.close();
+    await testDb.drop();
+  });
+  const setupToken = generateSetupToken();
+  const app = createApp({
+    version: "test",
+    webRoot,
+    database,
+    baseUrl: BASE_URL,
+    secret: "test-secret-test-secret-test-secret-0123",
+    setupToken,
+    access: options.access,
+    oidc:
+      options.oidc === false
+        ? null
+        : { discoveryUrl: `${idp.url}/.well-known/openid-configuration`, clientId: "tf", clientSecret: "s", name: "Acme SSO" },
+  });
+  const request = (path: string, init: RequestInit = {}) =>
+    app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) });
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE_URL, ...headers },
+      body: JSON.stringify(body),
+    });
+  await post("/api/setup", { ...admin, token: setupToken });
+
+  /** Runs the whole browser round trip and returns where the callback sends the browser, plus its cookies. */
+  async function signInWithProvider() {
+    const start = await post("/api/auth/sign-in/social", { provider: "oidc", callbackURL: "/", errorCallbackURL: "/login" });
+    expect(start.status).toBe(200);
+    const cookies = (start.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+    const { url } = (await start.json()) as { url: string };
+    const authorize = await fetch(url, { redirect: "manual" });
+    const callback = new URL(authorize.headers.get("location")!);
+    const done = await request(callback.pathname + callback.search, { headers: { cookie: cookies } });
+    return {
+      location: done.headers.get("location") ?? "",
+      sessionCookie: (done.headers.getSetCookie?.() ?? []).some((c) => c.includes("session_token")),
+    };
+  }
+  return { database, request, post, idp, signInWithProvider };
+}
+
+test("OIDC settings need the discovery URL, client id and client secret together", () => {
+  expect(parseOidcSettings({})).toBeNull();
+  expect(parseOidcSettings({ OIDC_CLIENT_ID: "x" })).toBeNull();
+  expect(
+    parseOidcSettings({ OIDC_DISCOVERY_URL: " https://idp/.well-known/openid-configuration ", OIDC_CLIENT_ID: "id", OIDC_CLIENT_SECRET: "s", OIDC_NAME: "Acme" }),
+  ).toEqual({ discoveryUrl: "https://idp/.well-known/openid-configuration", clientId: "id", clientSecret: "s", name: "Acme" });
+  expect(parseOidcSettings({ OIDC_DISCOVERY_URL: "https://i/d", OIDC_CLIENT_ID: "id", OIDC_CLIENT_SECRET: "s" })?.name).toBe("OpenID");
+});
+
+test("a half-configured provider is reported, none at all is silent", () => {
+  expect(oidcWarnings({})).toEqual([]);
+  expect(oidcWarnings({ OIDC_CLIENT_ID: "id" })[0]).toContain("OIDC_DISCOVERY_URL");
+});
+
+test("without OIDC settings there is no button and no active route", async () => {
+  const { request, post } = await fresh({ oidc: false });
+  const config = await (await request("/api/config")).json();
+  expect(config.oidc).toBeNull();
+  expect((await post("/api/auth/sign-in/social", { provider: "oidc", callbackURL: "/" })).status).toBeGreaterThanOrEqual(400);
+  const callback = await request("/api/auth/callback/oidc?code=a&state=b");
+  expect(callback.headers.getSetCookie()).toEqual([]);
+  expect(callback.headers.get("location") ?? "").toContain("error");
+});
+
+test("with OIDC settings the config carries the display name only", async () => {
+  const { request } = await fresh();
+  const config = await (await request("/api/config")).json();
+  expect(config.oidc).toEqual({ name: "Acme SSO" });
+});
+
+test("first sign-in creates the account when sign-up is open", async () => {
+  const { signInWithProvider, database } = await fresh({ access: { allowSignup: true } });
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(true);
+  expect(result.location).not.toContain("error");
+  const [row] = await database.db.select().from(user).where(eq(user.email, "grace@example.com"));
+  expect(row.name).toBe("Grace Hopper");
+  expect(row.role).toBe("user");
+});
+
+test("first sign-in is refused when sign-up is closed", async () => {
+  const { signInWithProvider, database } = await fresh();
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(false);
+  expect(result.location).toContain("error=signup_disabled");
+  expect(await database.db.select().from(user).where(eq(user.email, "grace@example.com"))).toHaveLength(0);
+});
+
+test("a verified e-mail is attached to the existing account, even with sign-up closed", async () => {
+  const { signInWithProvider, database, idp } = await fresh();
+  idp.state.profile.email = admin.email;
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(true);
+  expect(await database.db.select().from(user)).toHaveLength(1);
+  const accounts = await database.db.select().from(account);
+  expect(accounts.map((a) => a.providerId).sort()).toEqual(["credential", "oidc"]);
+});
+
+test("an unverified e-mail is never attached", async () => {
+  const { signInWithProvider, database, idp } = await fresh({ access: { allowSignup: true } });
+  idp.state.profile.email = admin.email;
+  idp.state.profile.email_verified = false;
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(false);
+  expect(await database.db.select().from(user)).toHaveLength(1);
+  expect(await database.db.select().from(account).where(eq(account.providerId, "oidc"))).toHaveLength(0);
+});
+
+test("OIDC works when password sign-in is off", async () => {
+  const { signInWithProvider } = await fresh({ access: { allowSignup: true, passwordLogin: false } });
+  expect((await signInWithProvider()).sessionCookie).toBe(true);
+});

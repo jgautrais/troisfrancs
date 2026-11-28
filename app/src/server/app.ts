@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { createAccount, createAuth } from "./auth";
+import type { OidcSettings } from "./oidc";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
@@ -26,6 +27,8 @@ export interface AppOptions {
   loginBlockSeconds?: number;
   /** Access settings (ALLOW_SIGNUP, PASSWORD_LOGIN); default: sign-up closed, password sign-in on. */
   access?: Partial<AccessSettings>;
+  /** Identity provider (OIDC_*); null or absent: no OIDC. */
+  oidc?: OidcSettings | null;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -42,6 +45,7 @@ export function createApp(options: AppOptions) {
     secret: options.secret,
     loginBlockSeconds: options.loginBlockSeconds,
     access,
+    oidc: options.oidc,
   });
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
   let setupClaimed = false;
@@ -96,7 +100,7 @@ export function createApp(options: AppOptions) {
   };
 
   // What the front end needs to know to show or hide the sign-up link and the password form.
-  app.get("/api/config", (c) => c.json({ allowSignup: access.allowSignup, passwordLogin: access.passwordLogin }));
+  app.get("/api/config", (c) => c.json({ allowSignup: access.allowSignup, passwordLogin: access.passwordLogin, oidc: options.oidc ? { name: options.oidc.name } : null }));
 
   app.on(["GET", "POST"], "/api/auth/*", (c, next) => {
     // Refused here, not only hidden in the UI.

@@ -10,6 +10,8 @@ export type ErrorKey =
   | "error_password_login_disabled"
   | "error_email_taken"
   | "error_wrong_password"
+  | "error_oidc_signup_closed"
+  | "error_oidc_not_linked"
   | "error_too_many_attempts"
   | "error_generic";
 
@@ -34,6 +36,14 @@ const byCode: Record<string, ErrorKey> = {
 export function errorKey(status: number, body: { error?: string; code?: string } | null): ErrorKey {
   if (status === 429) return "error_too_many_attempts";
   return byCode[body?.error ?? body?.code ?? ""] ?? "error_generic";
+}
+
+/** The `error` code the identity provider flow puts in the sign-in page address, as a message key. */
+export function callbackErrorKey(code: string | null): ErrorKey | null {
+  if (!code) return null;
+  if (code === "signup_disabled") return "error_oidc_signup_closed";
+  if (code === "account_not_linked") return "error_oidc_not_linked";
+  return "error_generic";
 }
 
 export interface CurrentUser {
@@ -76,6 +86,20 @@ export const signUp = (input: { name: string; email: string; password: string })
 export interface AccessConfig {
   allowSignup: boolean;
   passwordLogin: boolean;
+  /** The identity provider, when one is configured. */
+  oidc: { name: string } | null;
+}
+
+/** Starts the identity provider flow: returns the address to go to, or the message key of the error. */
+export async function startOidc(): Promise<{ url: string } | { error: ErrorKey }> {
+  const res = await fetch("/api/auth/sign-in/social", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ provider: "oidc", callbackURL: "/", errorCallbackURL: "/login" }),
+  });
+  const body = await res.json().catch(() => null);
+  if (res.ok && body?.url) return { url: body.url };
+  return { error: errorKey(res.status, body) };
 }
 
 export async function fetchConfig(): Promise<AccessConfig> {

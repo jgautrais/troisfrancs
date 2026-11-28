@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { count } from "drizzle-orm";
 import { accessWarnings, parseAccessSettings } from "./access";
+import { oidcWarnings, parseOidcSettings } from "./oidc";
 import { createApp } from "./app";
 import { parseTrustedProxies } from "./client-ip";
 import { createDb } from "./db";
@@ -27,9 +28,9 @@ const setupToken = generateSetupToken();
 const [{ n }] = await database.db.select({ n: count() }).from(user);
 if (n === 0) console.log(`Open ${baseUrl}/setup and enter: ${setupToken}`);
 
-// No other sign-in method exists yet (OIDC will set this).
 const access = parseAccessSettings(process.env);
-for (const w of accessWarnings(access, { otherSignIn: false })) console.warn(`WARNING: ${w}`);
+const oidc = parseOidcSettings(process.env);
+for (const w of [...oidcWarnings(process.env), ...accessWarnings(access, { otherSignIn: oidc !== null })]) console.warn(`WARNING: ${w}`);
 
 const app = createApp({
   version: process.env.VERSION || "dev",
@@ -39,6 +40,7 @@ const app = createApp({
   secret,
   setupToken,
   access,
+  oidc,
   trustedProxies: parseTrustedProxies(process.env.TRUSTED_PROXIES),
 });
 

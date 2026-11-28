@@ -1,8 +1,10 @@
 import { betterAuth } from "better-auth";
+import { genericOAuth } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
 import * as schema from "./db/schema";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
+import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { createRateLimitStore } from "./rate-limit-store";
 
@@ -16,9 +18,11 @@ export interface AuthOptions {
   /** Seconds a client is blocked after too many sign-in attempts. */
   loginBlockSeconds?: number;
   access?: AccessSettings;
+  /** Identity provider; without it no OIDC route exists. */
+  oidc?: OidcSettings | null;
 }
 
-export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS }: AuthOptions) {
+export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null }: AuthOptions) {
   return betterAuth({
     baseURL: baseUrl,
     secret,
@@ -36,6 +40,29 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       minPasswordLength: PASSWORD_MIN,
       maxPasswordLength: PASSWORD_MAX,
     },
+    // A provider that declares the e-mail verified is attached to the account with that address
+    // (unverified: no attachment). The local account may itself be unverified: created by setup or sign-up.
+    account: { accountLinking: { enabled: true, requireLocalEmailVerified: false } },
+    plugins: oidc
+      ? [
+          genericOAuth({
+            config: [
+              {
+                providerId: OIDC_PROVIDER_ID,
+                discoveryUrl: oidc.discoveryUrl,
+                clientId: oidc.clientId,
+                clientSecret: oidc.clientSecret,
+                scopes: ["openid", "profile", "email"],
+                pkce: true,
+                // Fail closed: no ID token verification, no provider.
+                requireIdTokenVerification: true,
+                // New accounts follow the same rule as the sign-up form.
+                disableSignUp: !isSignupAllowed(access),
+              },
+            ],
+          }),
+        ]
+      : [],
     // 30 days, pushed back whenever the session is used (at most once a day).
     session: { expiresIn: SESSION_DAYS * 86_400, updateAge: 86_400 },
     rateLimit: {

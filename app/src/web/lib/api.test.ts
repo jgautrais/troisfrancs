@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import en from "../../../messages/en.json";
-import { errorKey } from "./api";
+import fr from "../../../messages/fr.json";
+import { callbackErrorKey, errorKey } from "./api";
 
 test("server error codes map to a message of the catalog", () => {
   expect(errorKey(403, { error: "invalid_token" })).toBe("error_invalid_token");
@@ -14,5 +15,16 @@ test("server error codes map to a message of the catalog", () => {
   expect(errorKey(500, null)).toBe("error_generic");
   for (const key of ["error_invalid_token", "error_invalid_password", "error_too_many_attempts", "error_signup_closed", "error_password_login_disabled", "error_email_taken"]) {
     expect(key in en).toBe(true);
+  }
+});
+
+test("errors returned to the sign-in page by the identity provider map to a message of both catalogs", () => {
+  expect(callbackErrorKey("signup_disabled")).toBe("error_oidc_signup_closed");
+  expect(callbackErrorKey("account_not_linked")).toBe("error_oidc_not_linked");
+  expect(callbackErrorKey("whatever")).toBe("error_generic");
+  expect(callbackErrorKey(null)).toBeNull();
+  for (const key of ["error_oidc_signup_closed", "error_oidc_not_linked", "login_oidc_submit"]) {
+    expect(key in en).toBe(true);
+    expect(key in fr).toBe(true);
   }
 });
