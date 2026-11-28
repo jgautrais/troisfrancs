@@ -7,14 +7,13 @@ import { parseTrustedProxies } from "./client-ip";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
 import { user } from "./db/schema";
+import { resolveSecret } from "./secret";
 import { generateSetupToken } from "./setup-token";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 
-const isProduction = process.env.NODE_ENV === "production";
-const secret = process.env.BETTER_AUTH_SECRET || (isProduction ? "" : "development-only-secret-change-me-0123456789");
-if (secret.length < 32) throw new Error("BETTER_AUTH_SECRET must be set to a random string of at least 32 characters");
+const secret = resolveSecret(process.env);
 
 const port = Number(process.env.PORT) || 3000;
 const baseUrl = (process.env.BASE_URL || `http://localhost:${port}`).replace(/\/+$/, "");
