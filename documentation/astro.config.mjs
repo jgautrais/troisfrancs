@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightLinksValidator from 'starlight-links-validator';
 
 // Release number without the leading "v"; "dev" for any build that is not a release.
 const version = process.env.VERSION || 'dev';
@@ -21,6 +22,8 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'troisfrancs',
+      // A broken internal link or anchor fails the build.
+      plugins: [starlightLinksValidator()],
       favicon: '/favicon.svg',
       customCss: ['./src/styles/theme.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },
