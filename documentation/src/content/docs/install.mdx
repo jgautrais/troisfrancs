@@ -27,7 +27,7 @@ cp .env.example .env
 
 ## 2. Fill in `.env`
 
-Change at least:
+Set these three. The first two are empty in the example on purpose: the stack refuses to start until they are filled in.
 
 - `POSTGRES_PASSWORD`: a new password, letters and digits only (`openssl rand -hex 32`).
 - `BETTER_AUTH_SECRET`: a new random string of 32 characters or more (`openssl rand -hex 32`).

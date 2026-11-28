@@ -9,8 +9,8 @@ interface Props {
   title: string;
 }
 
-// examples/compose.yml carries 0.0.0 where the release number goes.
+// examples/compose.yml carries __VERSION__ where the release number goes.
 const { code, lang, title } = Astro.props;
 ---
 
-<Code code={code.replaceAll('0.0.0', version)} lang={lang} title={title} />
+<Code code={code.replaceAll('__VERSION__', version)} lang={lang} title={title} />
