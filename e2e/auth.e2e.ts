@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const logFile = process.env.APP_LOG ?? "/logs/app.log";
 const admin = { name: "Ada Lovelace", email: "ada@example.com", password: "correct horse battery" };
 
-function setupToken() {
+function setupToken(logFile = "/logs/app.log") {
   const match = readFileSync(logFile, "utf8").match(/Open \S+\/setup and enter: (\S+)/);
   if (!match) throw new Error(`No setup token in ${logFile}`);
   return match[1];
@@ -45,4 +44,60 @@ test("setup, sign in, home, sign out", async ({ page }) => {
   // The setup page is closed now that an account exists.
   await page.goto("/setup");
   await expect(page).toHaveURL(/\/login$/);
+
+  // By default sign-up is closed: no link, the page goes back to sign-in, the API refuses.
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+  await page.goto("/signup");
+  await expect(page).toHaveURL(/\/login$/);
+  const res = await page.request.post("/api/auth/sign-up/email", {
+    data: { name: "Eve", email: "eve@example.com", password: "another long password" },
+  });
+  expect(res.status()).toBe(403);
+});
+
+async function createAdmin(page: Page, base: string, logFile: string) {
+  const res = await page.request.post(`${base}/api/setup`, { data: { ...admin, token: setupToken(logFile) } });
+  expect(res.ok()).toBe(true);
+}
+
+test("with sign-up open, a new user creates an account and signs in", async ({ page }) => {
+  const base = "http://web-open:3000";
+  await createAdmin(page, base, "/logs/open.log");
+
+  await page.goto(`${base}/login`);
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/signup$/);
+
+  await page.getByLabel("Display name").fill("Grace Hopper");
+  await page.getByLabel("Email").fill("grace@example.com");
+  await page.getByLabel("Password").fill("short");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  // The browser refuses a password under 10 characters before anything is sent.
+  await expect(page).toHaveURL(/\/signup$/);
+
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Hello Grace Hopper" })).toBeVisible();
+
+  // Signing in again works with the same password.
+  await page.getByText("Grace Hopper", { exact: true }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Email").fill("grace@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Hello Grace Hopper" })).toBeVisible();
+});
+
+test("with password sign-in off, the form is gone and the API refuses", async ({ page }) => {
+  const base = "http://web-nopass:3000";
+  await createAdmin(page, base, "/logs/nopass.log");
+
+  await page.goto(`${base}/login`);
+  await expect(page.getByText("Password sign-in is turned off")).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  const res = await page.request.post(`${base}/api/auth/sign-in/email`, {
+    data: { email: admin.email, password: admin.password },
+  });
+  expect(res.status()).toBe(403);
 });

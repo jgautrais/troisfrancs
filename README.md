@@ -11,6 +11,17 @@ docker compose up -d
 
 Then open http://troisfrancs.localhost. Stop it with `docker compose down`.
 
+## Access settings
+
+Two environment variables control who can use an instance (both optional):
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `ALLOW_SIGNUP` | `false` | `true` opens a sign-up page (display name, email, password) linked from the sign-in page. When `false`, the sign-up page and endpoint are refused by the server. |
+| `PASSWORD_LOGIN` | `true` | `false` turns off email and password sign-in: the form is hidden and the server refuses the request. The server logs a warning at start if no other sign-in method is configured. |
+
+The first account is always created from the setup page, whatever these settings say.
+
 ## Develop
 
 The app lives in `app/` (Bun is required, or use the `oven/bun` image).

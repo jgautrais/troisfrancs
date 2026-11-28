@@ -2,6 +2,25 @@
 # The app service is not called "app": browsers force HTTPS on that name (the .app domain).
 # Usage: docker compose -f e2e/compose.yml up --build --abort-on-container-exit --exit-code-from browser
 # then: docker compose -f e2e/compose.yml down -v
+x-web: &web
+  image: tf-e2e-web
+  depends_on:
+    postgres:
+      condition: service_healthy
+  # The setup code is read back from the logs, like an operator would.
+  # The shared log volume is created owned by root.
+  user: root
+  volumes:
+    - logs:/logs
+  healthcheck:
+    test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+x-web-env: &web-env
+  BETTER_AUTH_SECRET: end-to-end-secret-end-to-end-secret-0123
+
 services:
   postgres:
     image: postgres:17
@@ -9,38 +28,51 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
       POSTGRES_DB: app
+    # The instances with other access settings get a database each.
+    command: ["sh", "-c", "echo 'CREATE DATABASE app_open; CREATE DATABASE app_nopass;' > /docker-entrypoint-initdb.d/extra.sql && exec docker-entrypoint.sh postgres"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d app"]
       interval: 2s
       timeout: 3s
       retries: 30
 
+  # Default settings: sign-up closed, password sign-in on.
   web:
+    <<: *web
     build:
       context: ../app
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
+      <<: *web-env
       DATABASE_URL: postgres://app:app@postgres:5432/app
       BASE_URL: http://web:3000
-      BETTER_AUTH_SECRET: end-to-end-secret-end-to-end-secret-0123
-    # The setup code is read back from the logs, like an operator would.
-    # The shared log volume is created owned by root.
-    user: root
     command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/app.log"]
-    volumes:
-      - logs:/logs
-    healthcheck:
-      test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
+
+  web-open:
+    <<: *web
+    environment:
+      <<: *web-env
+      DATABASE_URL: postgres://app:app@postgres:5432/app_open
+      BASE_URL: http://web-open:3000
+      ALLOW_SIGNUP: "true"
+    command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/open.log"]
+
+  web-nopass:
+    <<: *web
+    environment:
+      <<: *web-env
+      DATABASE_URL: postgres://app:app@postgres:5432/app_nopass
+      BASE_URL: http://web-nopass:3000
+      PASSWORD_LOGIN: "false"
+    command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/nopass.log"]
 
   browser:
     image: mcr.microsoft.com/playwright:v1.65.1-noble
     depends_on:
       web:
+        condition: service_healthy
+      web-open:
+        condition: service_healthy
+      web-nopass:
         condition: service_healthy
     working_dir: /e2e
     volumes:

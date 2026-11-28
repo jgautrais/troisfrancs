@@ -4,10 +4,11 @@
   import { fetchMe, signOut, type CurrentUser } from "./lib/api";
   import Home from "./pages/Home.svelte";
   import Login from "./pages/Login.svelte";
+  import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
 
   const path = location.pathname;
-  const publicPage = path === "/login" ? "login" : path === "/setup" ? "setup" : null;
+  const publicPage = path === "/login" ? "login" : path === "/setup" ? "setup" : path === "/signup" ? "signup" : null;
 
   let version = $state("");
   let user = $state<CurrentUser | null>(null);
@@ -55,6 +56,8 @@
       <p class="text-ink-muted">{m.loading()}</p>
     {:else if publicPage === "setup"}
       <Setup />
+    {:else if publicPage === "signup"}
+      <Signup />
     {:else if publicPage === "login"}
       <Login />
     {:else if user}

@@ -29,6 +29,9 @@ services:
       BETTER_AUTH_SECRET: local-development-secret-change-me-0123456789
       # Not production, so that `bun run db:seed` can add the sample account.
       NODE_ENV: development
+      # Who may sign in (optional):
+      #   ALLOW_SIGNUP: "true"   shows a sign-up page; default "false" (closed)
+      #   PASSWORD_LOGIN: "false"   turns off email and password sign-in; default "true"
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

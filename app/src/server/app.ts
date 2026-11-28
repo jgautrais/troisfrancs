@@ -1,6 +1,7 @@
 import { count } from "drizzle-orm";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { createAccount, createAuth } from "./auth";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
@@ -23,6 +24,8 @@ export interface AppOptions {
   trustedProxies?: string[];
   /** Seconds a client is blocked after too many sign-in attempts. */
   loginBlockSeconds?: number;
+  /** Access settings (ALLOW_SIGNUP, PASSWORD_LOGIN); default: sign-up closed, password sign-in on. */
+  access?: Partial<AccessSettings>;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -31,12 +34,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createApp(options: AppOptions) {
   const { version, webRoot, database, setupToken } = options;
+  const access: AccessSettings = { ...DEFAULT_ACCESS, ...options.access };
   const app = new Hono<{ Bindings: Peer }>();
   const auth = createAuth({
     database,
     baseUrl: options.baseUrl,
     secret: options.secret,
     loginBlockSeconds: options.loginBlockSeconds,
+    access,
   });
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
   let setupClaimed = false;
@@ -90,6 +95,15 @@ export function createApp(options: AppOptions) {
     return new Request(req, { headers });
   };
 
+  // What the front end needs to know to show or hide the sign-up link and the password form.
+  app.get("/api/config", (c) => c.json({ allowSignup: access.allowSignup, passwordLogin: access.passwordLogin }));
+
+  app.on(["GET", "POST"], "/api/auth/*", (c, next) => {
+    // Refused here, not only hidden in the UI.
+    if (c.req.path === "/api/auth/sign-up/email" && !isSignupAllowed(access)) return c.json({ error: "signup_closed" }, 403);
+    if (c.req.path === "/api/auth/sign-in/email" && !access.passwordLogin) return c.json({ error: "password_login_disabled" }, 403);
+    return next();
+  });
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(withClientIp(c.req.raw, c.env)));
 
   app.get("/api/me", async (c) => {
@@ -108,6 +122,7 @@ export function createApp(options: AppOptions) {
     if (path === "/setup") return c.redirect("/login");
     const signedIn = !!(await auth.api.getSession({ headers: c.req.raw.headers }));
     if (path === "/login") return signedIn ? c.redirect("/") : next();
+    if (path === "/signup") return signedIn ? c.redirect("/") : isSignupAllowed(access) ? next() : c.redirect("/login");
     return signedIn ? next() : c.redirect("/login");
   });
 

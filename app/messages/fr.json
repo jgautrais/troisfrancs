@@ -27,5 +27,13 @@
   "error_invalid_credentials": "E-mail ou mot de passe incorrect.",
   "error_too_many_attempts": "Trop de tentatives. Réessayez dans quelques minutes.",
   "error_generic": "Une erreur est survenue. Réessayez.",
-  "loading": "Chargement…"
+  "loading": "Chargement…",
+  "login_signup_link": "Créer un compte",
+  "signup_title": "Créer un compte",
+  "signup_submit": "S'inscrire",
+  "signup_login_link": "Déjà un compte ? Se connecter",
+  "login_password_disabled": "La connexion par mot de passe est désactivée sur cette instance.",
+  "error_signup_closed": "L'inscription est fermée sur cette instance.",
+  "error_password_login_disabled": "La connexion par mot de passe est désactivée sur cette instance.",
+  "error_email_taken": "Un compte existe déjà avec cet e-mail."
 }

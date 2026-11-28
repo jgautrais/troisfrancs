@@ -6,6 +6,9 @@ export type ErrorKey =
   | "error_invalid_email"
   | "error_invalid_password"
   | "error_invalid_credentials"
+  | "error_signup_closed"
+  | "error_password_login_disabled"
+  | "error_email_taken"
   | "error_too_many_attempts"
   | "error_generic";
 
@@ -15,6 +18,11 @@ const byCode: Record<string, ErrorKey> = {
   invalid_name: "error_invalid_name",
   invalid_email: "error_invalid_email",
   invalid_password: "error_invalid_password",
+  signup_closed: "error_signup_closed",
+  password_login_disabled: "error_password_login_disabled",
+  USER_ALREADY_EXISTS: "error_email_taken",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "error_email_taken",
+  INVALID_EMAIL: "error_invalid_email",
   INVALID_EMAIL_OR_PASSWORD: "error_invalid_credentials",
   INVALID_PASSWORD: "error_invalid_password",
   PASSWORD_TOO_SHORT: "error_invalid_password",
@@ -53,4 +61,18 @@ export const createAdmin = (input: { name: string; email: string; password: stri
 export async function fetchMe(): Promise<CurrentUser | null> {
   const res = await fetch("/api/me");
   return res.ok ? (await res.json()).user : null;
+}
+
+export const signUp = (input: { name: string; email: string; password: string }) =>
+  send("/api/auth/sign-up/email", input);
+
+export interface AccessConfig {
+  allowSignup: boolean;
+  passwordLogin: boolean;
+}
+
+export async function fetchConfig(): Promise<AccessConfig> {
+  const res = await fetch("/api/config");
+  if (!res.ok) throw new Error("config unavailable");
+  return res.json();
 }

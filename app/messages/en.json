@@ -27,5 +27,13 @@
   "error_invalid_credentials": "Email or password is incorrect.",
   "error_too_many_attempts": "Too many attempts. Try again in a few minutes.",
   "error_generic": "Something went wrong. Try again.",
-  "loading": "Loading…"
+  "loading": "Loading…",
+  "login_signup_link": "Create an account",
+  "signup_title": "Create an account",
+  "signup_submit": "Sign up",
+  "signup_login_link": "Already have an account? Sign in",
+  "login_password_disabled": "Password sign-in is turned off on this instance.",
+  "error_signup_closed": "Sign-up is closed on this instance.",
+  "error_password_login_disabled": "Password sign-in is turned off on this instance.",
+  "error_email_taken": "An account with this email already exists."
 }

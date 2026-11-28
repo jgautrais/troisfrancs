@@ -1,0 +1,122 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "./app";
+import { createDb } from "./db";
+import { runMigrations } from "./db/migrate";
+import { user } from "./db/schema";
+import { generateSetupToken } from "./setup-token";
+import { createTestDatabase } from "./test-db";
+import { accessWarnings, isSignupAllowed, parseAccessSettings, type AccessSettings } from "./access";
+
+const BASE_URL = "http://tf.test";
+const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
+
+const cleanups: (() => Promise<void>)[] = [];
+afterAll(async () => {
+  for (const c of cleanups) await c();
+});
+
+const admin = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };
+const newcomer = { name: "Eve", email: "eve@example.com", password: "another long password" };
+
+async function fresh(access?: Partial<AccessSettings>) {
+  const testDb = await createTestDatabase();
+  const database = createDb(testDb.url);
+  await runMigrations(database);
+  cleanups.push(async () => {
+    await database.close();
+    await testDb.drop();
+  });
+  const setupToken = generateSetupToken();
+  const app = createApp({
+    version: "test",
+    webRoot,
+    database,
+    baseUrl: BASE_URL,
+    secret: "test-secret-test-secret-test-secret-0123",
+    setupToken,
+    access,
+  });
+  const request = (path: string, init: RequestInit = {}) =>
+    app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) });
+  const post = (path: string, body: unknown) =>
+    request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE_URL },
+      body: JSON.stringify(body),
+    });
+  await post("/api/setup", { ...admin, token: setupToken });
+  return { database, request, post };
+}
+
+test("settings default to closed sign-up and password sign-in on", () => {
+  expect(parseAccessSettings({})).toEqual({ allowSignup: false, passwordLogin: true });
+  expect(parseAccessSettings({ ALLOW_SIGNUP: "true", PASSWORD_LOGIN: "false" })).toEqual({
+    allowSignup: true,
+    passwordLogin: false,
+  });
+  expect(parseAccessSettings({ ALLOW_SIGNUP: "TRUE", PASSWORD_LOGIN: " False " })).toEqual({
+    allowSignup: true,
+    passwordLogin: false,
+  });
+  expect(isSignupAllowed({ allowSignup: true, passwordLogin: true })).toBe(true);
+  expect(isSignupAllowed({ allowSignup: false, passwordLogin: true })).toBe(false);
+});
+
+test("a warning is raised when no way to sign in is left", () => {
+  expect(accessWarnings({ allowSignup: false, passwordLogin: false }, { otherSignIn: false })).toHaveLength(1);
+  expect(accessWarnings({ allowSignup: false, passwordLogin: false }, { otherSignIn: true })).toHaveLength(0);
+  expect(accessWarnings({ allowSignup: false, passwordLogin: true }, { otherSignIn: false })).toHaveLength(0);
+});
+
+test("by default sign-up is refused by the API and the page, and the config says so", async () => {
+  const f = await fresh();
+  const res = await f.post("/api/auth/sign-up/email", newcomer);
+  expect(res.status).toBe(403);
+  expect((await res.json()).error).toBe("signup_closed");
+  expect(await f.database.db.select().from(user)).toHaveLength(1);
+  expect((await f.request("/api/config")).status).toBe(200);
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: true });
+  const page = await f.request("/signup");
+  expect(page.status).toBe(302);
+  expect(page.headers.get("location")).toBe("/login");
+});
+
+test("with ALLOW_SIGNUP a new user creates an account and signs in, with the usual password rules", async () => {
+  const f = await fresh({ allowSignup: true });
+  expect((await f.request("/signup")).status).toBe(200);
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: true, passwordLogin: true });
+
+  const short = await f.post("/api/auth/sign-up/email", { ...newcomer, password: "123456789" });
+  expect(short.ok).toBe(false);
+  expect(await f.database.db.select().from(user)).toHaveLength(1);
+
+  const ok = await f.post("/api/auth/sign-up/email", newcomer);
+  expect(ok.status).toBe(200);
+  const users = await f.database.db.select().from(user);
+  expect(users.find((u) => u.email === newcomer.email)).toMatchObject({ name: "Eve", role: "user", emailVerified: false });
+
+  const login = await f.post("/api/auth/sign-in/email", { email: newcomer.email, password: newcomer.password });
+  expect(login.status).toBe(200);
+});
+
+test("a signed-in user is sent away from the sign-up page", async () => {
+  const f = await fresh({ allowSignup: true });
+  const login = await f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password });
+  const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const page = await f.request("/signup", { headers: { cookie } });
+  expect(page.status).toBe(302);
+  expect(page.headers.get("location")).toBe("/");
+});
+
+test("with PASSWORD_LOGIN off, password sign-in is refused even with the right password", async () => {
+  const f = await fresh({ passwordLogin: false });
+  const res = await f.post("/api/auth/sign-in/email", { email: admin.email, password: admin.password });
+  expect(res.status).toBe(403);
+  expect((await res.json()).error).toBe("password_login_disabled");
+  expect(res.headers.getSetCookie()).toHaveLength(0);
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: false });
+});

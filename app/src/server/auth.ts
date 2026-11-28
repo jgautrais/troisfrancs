@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
 import * as schema from "./db/schema";
+import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { createRateLimitStore } from "./rate-limit-store";
 
@@ -14,9 +15,10 @@ export interface AuthOptions {
   secret: string;
   /** Seconds a client is blocked after too many sign-in attempts. */
   loginBlockSeconds?: number;
+  access?: AccessSettings;
 }
 
-export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600 }: AuthOptions) {
+export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS }: AuthOptions) {
   return betterAuth({
     baseURL: baseUrl,
     secret,
@@ -24,8 +26,8 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600 
     user: { additionalFields: { role: { type: "string", required: false, defaultValue: "user", input: false } } },
     emailAndPassword: {
       enabled: true,
-      // Sign-up is closed: the first account is created by the setup page only.
-      disableSignUp: true,
+      // Closed unless ALLOW_SIGNUP; the app also refuses the route itself (see app.ts).
+      disableSignUp: !isSignupAllowed(access),
       minPasswordLength: PASSWORD_MIN,
       maxPasswordLength: PASSWORD_MAX,
     },
@@ -45,7 +47,7 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600 
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** Creates an account directly (setup page, seed): sign-up itself stays closed. */
+/** Creates an account directly (setup page, seed): it does not depend on ALLOW_SIGNUP. */
 export async function createAccount(
   auth: Auth,
   input: { name: string; email: string; password: string; role: "admin" | "user" },
