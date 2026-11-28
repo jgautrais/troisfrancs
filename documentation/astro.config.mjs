@@ -25,7 +25,8 @@ export default defineConfig({
       // A broken internal link or anchor fails the build.
       plugins: [starlightLinksValidator()],
       favicon: '/favicon.svg',
-      customCss: ['./src/styles/theme.css'],
+      // Tokens and fonts are shared with the app: design/ at the repository root.
+      customCss: ['../design/fonts.css', '../design/tokens.css', './src/styles/theme.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },
       head: indexable ? [] : [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }],
     }),

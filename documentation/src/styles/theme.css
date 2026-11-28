@@ -1,59 +1,77 @@
 /*
  * All custom styling of the documentation lives in this file.
- * Colors follow the app tokens (app/src/web/app.css): teal accent, zinc greys.
+ * Colours, fonts and radii come only from the design tokens (design/tokens.css, loaded before this
+ * file by astro.config.mjs) and reach Starlight through its --sl-* variables. Rules: DESIGN.md.
+ * Never write a colour literal here. The tokens follow the system light/dark setting, so the
+ * same mapping serves both Starlight themes and the theme picker is hidden.
  */
 
-:root {
-  --sl-font: system-ui, sans-serif;
-
-  /* Dark theme (Starlight default), accent #2dd4bf. */
-  --sl-color-accent-low: #134e4a;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #2dd4bf;
-  --sl-color-white: #fafafa;
-  --sl-color-gray-1: #e4e4e7;
-  --sl-color-gray-2: #a1a1aa;
-  --sl-color-gray-3: #71717a;
-  --sl-color-gray-4: #3f3f46;
-  --sl-color-gray-5: #27272a;
-  --sl-color-gray-6: #18181b;
-  --sl-color-black: #09090b;
-}
-
+:root,
 :root[data-theme='light'] {
-  --sl-color-accent-low: #ccfbf1;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #115e59;
-  --sl-color-white: #18181b;
-  --sl-color-gray-1: #27272a;
-  --sl-color-gray-2: #3f3f46;
-  --sl-color-gray-3: #71717a;
-  --sl-color-gray-4: #a1a1aa;
-  --sl-color-gray-5: #e4e4e7;
-  --sl-color-gray-6: #f4f4f5;
-  --sl-color-gray-7: #fafafa;
-  --sl-color-black: #ffffff;
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+
+  --sl-color-accent-low: var(--bg-note);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-text-invert: var(--accent-ink);
+
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-body);
+  --sl-color-gray-3: var(--ink-muted);
+  --sl-color-gray-4: var(--line-input);
+  --sl-color-gray-5: var(--bg-active);
+  --sl-color-gray-6: var(--bg-band);
+  --sl-color-gray-7: var(--bg-sunken);
+  --sl-color-black: var(--bg-paper);
+
+  --sl-color-bg-inline-code: var(--bg-sunken);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line-strong);
+  --sl-color-hairline-shade: var(--line);
 }
 
-/* Navigation bar title: text logo and version. */
+/* The theme follows the system: no picker. */
+starlight-theme-select {
+  display: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+/* Navigation bar title: logo, logotype and version. */
 .site-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.6rem;
   text-decoration: none;
   color: var(--sl-color-white);
 }
 
+.site-logo-mark {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
 .site-logo {
+  font-family: var(--font-display);
   font-size: var(--sl-text-h4);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .site-version {
+  font-family: var(--font-mono);
   font-size: var(--sl-text-xs);
   color: var(--sl-color-gray-3);
-  border: 1px solid var(--sl-color-gray-5);
-  border-radius: 999px;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: var(--radius);
   padding: 0 0.5rem;
 }
