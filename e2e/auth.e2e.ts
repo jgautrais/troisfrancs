@@ -68,8 +68,8 @@ test("with sign-up open, a new user creates an account and signs in", async ({ p
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/signup$/);
 
-  await page.getByLabel("Display name").fill("Grace Hopper");
-  await page.getByLabel("Email").fill("grace@example.com");
+  await page.getByLabel("Display name").fill("Linus Local");
+  await page.getByLabel("Email").fill("linus@example.com");
   await page.getByLabel("Password").fill("short");
   await page.getByRole("button", { name: "Sign up" }).click();
   // The browser refuses a password under 10 characters before anything is sent.
@@ -78,15 +78,15 @@ test("with sign-up open, a new user creates an account and signs in", async ({ p
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Hello Grace Hopper" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hello Linus Local" })).toBeVisible();
 
   // Signing in again works with the same password.
-  await page.getByText("Grace Hopper", { exact: true }).click();
+  await page.getByText("Linus Local", { exact: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByLabel("Email").fill("grace@example.com");
+  await page.getByLabel("Email").fill("linus@example.com");
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Hello Grace Hopper" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hello Linus Local" })).toBeVisible();
 });
 
 test("with password sign-in off, the form is gone and the API refuses", async ({ page }) => {
