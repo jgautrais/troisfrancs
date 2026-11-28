@@ -204,3 +204,12 @@ test("while no account exists, the first sign-in does not create one: setup stay
   const [first] = await database.db.select().from(user);
   expect(first.role).toBe("admin");
 });
+
+test("with sign-up open, a provider is not attached to an existing unverified account", async () => {
+  const { signInWithProvider, database, idp } = await fresh({ access: { allowSignup: true } });
+  idp.state.profile.email = admin.email;
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(false);
+  expect(await database.db.select().from(user)).toHaveLength(1);
+  expect(await database.db.select().from(account).where(eq(account.providerId, "oidc"))).toHaveLength(0);
+});

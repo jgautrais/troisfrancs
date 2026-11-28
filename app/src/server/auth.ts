@@ -58,8 +58,10 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       maxPasswordLength: PASSWORD_MAX,
     },
     // A provider that declares the e-mail verified is attached to the account with that address
-    // (unverified: no attachment). The local account may itself be unverified: created by setup or sign-up.
-    account: { accountLinking: { enabled: true, requireLocalEmailVerified: false } },
+    // (unverified: no attachment). Accounts here never have a verified e-mail, so when sign-up is open
+    // (anyone could register an address before its owner and wait for them) the library refuses to
+    // attach a provider to a local account; with sign-up closed only the administrator creates accounts.
+    account: { accountLinking: { enabled: true, requireLocalEmailVerified: isSignupAllowed(access) } },
     plugins: oidc
       ? [
           genericOAuth({

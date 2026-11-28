@@ -22,7 +22,9 @@ Two environment variables control who can use an instance (both optional):
 | `ALLOW_SIGNUP` | `false` | `true` opens a sign-up page (display name, email, password) linked from the sign-in page. When `false`, the sign-up page and endpoint are refused by the server. |
 | `PASSWORD_LOGIN` | `true` | `false` turns off email and password sign-in: the form is hidden and the server refuses the request. The server logs a warning at start if no other sign-in method is configured. |
 
-The first account is always created from the setup page, whatever these settings say.
+The first account is always created from the setup page, whatever these settings say: until it exists, sign-up and single sign-on cannot create one.
+
+With an OpenID Connect provider, a person who signs in with an address already used by a local account is attached to that account only while `ALLOW_SIGNUP` is `false`. When sign-up is open, anyone could have registered someone else's address beforehand, so the provider is never attached to an existing local account (a new account is not created either, as the address is taken).
 
 ## Develop
 
@@ -60,5 +62,5 @@ docker compose exec troisfrancs bun run user:reset-password <email>
 ```
 
 Use `--password-stdin` to choose the password yourself (10 to 128 characters):
-`echo 'a long new password' | docker compose exec -T app bun run user:reset-password <email> --password-stdin`.
+`echo 'a long new password' | docker compose exec -T troisfrancs bun run user:reset-password <email> --password-stdin`.
 The service is called `troisfrancs` in the provided compose files.
