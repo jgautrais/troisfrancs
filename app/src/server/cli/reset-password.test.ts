@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createApp } from "../app";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
-import { session } from "../db/schema";
+import { account, session, user } from "../db/schema";
 import { createTestDatabase } from "../test-db";
 import { runResetPassword } from "./reset-password";
 
@@ -62,4 +62,13 @@ test("fails cleanly on an unknown email and on an invalid password", async () =>
   const { database } = await withAccount();
   expect(await runResetPassword(database, "nobody@example.com")).toEqual({ ok: false, error: "unknown_email" });
   expect(await runResetPassword(database, "ada@example.com", "short")).toEqual({ ok: false, error: "invalid_password" });
+});
+
+test("gives a password to an account that only signs in through a provider", async () => {
+  const { database, post } = await withAccount();
+  await database.db.insert(user).values({ id: "u-sso", name: "Grace", email: "grace@example.com" });
+  await database.db.insert(account).values({ id: "a-sso", accountId: "idp-1", providerId: "oidc", userId: "u-sso" });
+  const result = await runResetPassword(database, "grace@example.com", "brand new password");
+  expect(result).toEqual({ ok: true, password: "brand new password" });
+  expect((await post("/api/auth/sign-in/email", { email: "grace@example.com", password: "brand new password" })).status).toBe(200);
 });

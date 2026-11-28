@@ -15,8 +15,13 @@ export async function runResetPassword(database: Database, email: string, passwo
   if (!found) return { ok: false, error: "unknown_email" };
   const hash = await hashPassword(chosen);
   await database.db.transaction(async (tx) => {
-    await tx.update(account).set({ password: hash, updatedAt: new Date() })
-      .where(and(eq(account.userId, found.id), eq(account.providerId, "credential")));
+    const updated = await tx.update(account).set({ password: hash, updatedAt: new Date() })
+      .where(and(eq(account.userId, found.id), eq(account.providerId, "credential")))
+      .returning({ id: account.id });
+    // An account that only signs in through a provider has no password yet: give it one.
+    if (updated.length === 0) {
+      await tx.insert(account).values({ id: crypto.randomUUID(), accountId: found.id, providerId: "credential", userId: found.id, password: hash });
+    }
     await tx.delete(session).where(eq(session.userId, found.id));
   });
   return { ok: true, password: chosen };
