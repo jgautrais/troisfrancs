@@ -1,7 +1,14 @@
-FROM oven/bun:1 AS build
+FROM oven/bun:1 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
+
+# Tests: `docker build --target test` then run with DATABASE_URL set.
+FROM deps AS test
+COPY . .
+CMD ["bun", "test"]
+
+FROM deps AS build
 COPY . .
 RUN bun run build
 

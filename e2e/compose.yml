@@ -32,10 +32,10 @@ x-oidc-env: &oidc-env
 
 services:
   dex:
-    image: dexidp/dex:v2.41.1
+    build:
+      context: .
+      dockerfile: dex.Dockerfile
     command: ["dex", "serve", "/etc/dex/config.yml"]
-    volumes:
-      - ./dex.yml:/etc/dex/config.yml:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:5556/dex/.well-known/openid-configuration"]
       interval: 2s
@@ -96,7 +96,8 @@ services:
     command: ["sh", "-c", "bun src/server/index.ts 2>&1 | tee /logs/oidc.log"]
 
   browser:
-    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    build:
+      context: .
     depends_on:
       web:
         condition: service_healthy
@@ -106,12 +107,8 @@ services:
         condition: service_healthy
       web-oidc:
         condition: service_healthy
-    working_dir: /e2e
     volumes:
-      - .:/e2e-src:ro
       - logs:/logs:ro
-    # Work on a copy: the source mount is read-only.
-    command: ["sh", "-c", "cp -r /e2e-src/. /e2e && npm ci --no-audit --no-fund && npx playwright test"]
 
 volumes:
   logs:
