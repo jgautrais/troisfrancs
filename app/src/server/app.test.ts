@@ -23,7 +23,7 @@ await runMigrations(database);
 afterAll(async () => {
   await database.close();
   await testDb.drop();
-});
+}, 30_000);
 
 test("health reports status and the build version when the database answers", async () => {
   const app = createApp({ version: "1.2.3", webRoot, database, ...auth });

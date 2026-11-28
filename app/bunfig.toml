@@ -1,0 +1,3 @@
+[test]
+# Each test creates and migrates a database: allow for a loaded machine.
+timeout = 30000

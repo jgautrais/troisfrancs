@@ -13,9 +13,10 @@ const BASE_URL = "http://tf.test";
 const webRoot = mkdtempSync(join(tmpdir(), "web-"));
 writeFileSync(join(webRoot, "index.html"), "<!doctype html>");
 const cleanups: (() => Promise<void>)[] = [];
+// Many throwaway databases to drop: in parallel, with room beyond the default 5 s hook timeout.
 afterAll(async () => {
-  for (const c of cleanups) await c();
-});
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
 
 async function withAccount() {
   const testDb = await createTestDatabase();

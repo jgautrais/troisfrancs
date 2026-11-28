@@ -15,9 +15,10 @@ const webRoot = mkdtempSync(join(tmpdir(), "web-"));
 writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
 
 const cleanups: (() => Promise<void>)[] = [];
+// Many throwaway databases to drop: in parallel, with room beyond the default 5 s hook timeout.
 afterAll(async () => {
-  for (const c of cleanups) await c();
-});
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
 
 const admin = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };
 const newcomer = { name: "Eve", email: "eve@example.com", password: "another long password" };

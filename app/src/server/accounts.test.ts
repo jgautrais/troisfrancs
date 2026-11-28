@@ -15,9 +15,10 @@ const webRoot = mkdtempSync(join(tmpdir(), "web-"));
 writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
 
 const cleanups: (() => Promise<void>)[] = [];
+// Many throwaway databases to drop: in parallel, with room beyond the default 5 s hook timeout.
 afterAll(async () => {
-  for (const c of cleanups) await c();
-});
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
 
 /** A fresh app on an empty database; `peer` is the address the connection comes from. */
 async function fresh(options: { trustedProxies?: string[] } = {}) {
