@@ -102,12 +102,14 @@ export function createApp(options: AppOptions) {
   // What the front end needs to know to show or hide the sign-up link and the password form.
   app.get("/api/config", (c) => c.json({ allowSignup: access.allowSignup, passwordLogin: access.passwordLogin, oidc: options.oidc ? { name: options.oidc.name } : null }));
 
-  app.on(["GET", "POST"], "/api/auth/*", (c, next) => {
+  app.on(["GET", "POST"], "/api/auth/*", async (c, next) => {
     // Refused here, not only hidden in the UI.
     // The router ignores a trailing slash and the case: compare the same way.
     const path = c.req.path.toLowerCase().replace(/\/+$/, "");
     if (path === "/api/auth/sign-up/email" && !isSignupAllowed(access)) return c.json({ error: "signup_closed" }, 403);
     if (path === "/api/auth/sign-in/email" && !access.passwordLogin) return c.json({ error: "password_login_disabled" }, 403);
+    // The first account is made by the setup page, never by sign-up.
+    if (path === "/api/auth/sign-up/email" && !(await hasAccount())) return c.json({ error: "setup_required" }, 403);
     return next();
   });
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(withClientIp(c.req.raw, c.env)));

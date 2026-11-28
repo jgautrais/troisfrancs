@@ -72,7 +72,7 @@ async function fakeProvider() {
   return { state, url: `http://localhost:${server.port}` };
 }
 
-async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean } = {}) {
+async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean; skipSetup?: boolean } = {}) {
   const idp = await fakeProvider();
   const testDb = await createTestDatabase();
   const database = createDb(testDb.url);
@@ -103,7 +103,7 @@ async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean
       headers: { "content-type": "application/json", origin: BASE_URL, ...headers },
       body: JSON.stringify(body),
     });
-  await post("/api/setup", { ...admin, token: setupToken });
+  if (!options.skipSetup) await post("/api/setup", { ...admin, token: setupToken });
 
   /** Runs the whole browser round trip and returns where the callback sends the browser, plus its cookies. */
   async function signInWithProvider() {
@@ -119,7 +119,7 @@ async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean
       sessionCookie: (done.headers.getSetCookie?.() ?? []).some((c) => c.includes("session_token")),
     };
   }
-  return { database, request, post, idp, signInWithProvider };
+  return { database, request, post, idp, signInWithProvider, setupToken };
 }
 
 test("OIDC settings need the discovery URL, client id and client secret together", () => {
@@ -193,4 +193,14 @@ test("an unverified e-mail is never attached", async () => {
 test("OIDC works when password sign-in is off", async () => {
   const { signInWithProvider } = await fresh({ access: { allowSignup: true, passwordLogin: false } });
   expect((await signInWithProvider()).sessionCookie).toBe(true);
+});
+
+test("while no account exists, the first sign-in does not create one: setup stays open", async () => {
+  const { signInWithProvider, database, post, setupToken } = await fresh({ access: { allowSignup: true }, skipSetup: true });
+  const result = await signInWithProvider();
+  expect(result.sessionCookie).toBe(false);
+  expect(await database.db.select().from(user)).toHaveLength(0);
+  expect((await post("/api/setup", { ...admin, token: setupToken })).status).toBe(200);
+  const [first] = await database.db.select().from(user);
+  expect(first.role).toBe("admin");
 });

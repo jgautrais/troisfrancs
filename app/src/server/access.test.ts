@@ -23,7 +23,7 @@ afterAll(async () => {
 const admin = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };
 const newcomer = { name: "Eve", email: "eve@example.com", password: "another long password" };
 
-async function fresh(access?: Partial<AccessSettings>) {
+async function fresh(access?: Partial<AccessSettings>, { skipSetup = false } = {}) {
   const testDb = await createTestDatabase();
   const database = createDb(testDb.url);
   await runMigrations(database);
@@ -49,8 +49,8 @@ async function fresh(access?: Partial<AccessSettings>) {
       headers: { "content-type": "application/json", origin: BASE_URL },
       body: JSON.stringify(body),
     });
-  await post("/api/setup", { ...admin, token: setupToken });
-  return { database, request, post };
+  if (!skipSetup) await post("/api/setup", { ...admin, token: setupToken });
+  return { database, request, post, setupToken };
 }
 
 test("settings default to closed sign-up and password sign-in on", () => {
@@ -136,4 +136,15 @@ test("by default a trailing slash does not get around the closed sign-up", async
   const res = await f.post("/api/auth/sign-up/email/", newcomer);
   expect(res.status).toBe(403);
   expect(await f.database.db.select().from(user)).toHaveLength(1);
+});
+
+test("while no account exists, sign-up is refused even when open: setup stays available", async () => {
+  const f = await fresh({ allowSignup: true }, { skipSetup: true });
+  const res = await f.post("/api/auth/sign-up/email", newcomer);
+  expect(res.status).toBe(403);
+  expect((await res.json()).error).toBe("setup_required");
+  expect(await f.database.db.select().from(user)).toHaveLength(0);
+  expect((await f.post("/api/setup", { ...admin, token: f.setupToken })).status).toBe(200);
+  const [first] = await f.database.db.select().from(user);
+  expect(first.role).toBe("admin");
 });

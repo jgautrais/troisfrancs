@@ -1,8 +1,10 @@
+import { count } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { genericOAuth } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
 import * as schema from "./db/schema";
+import { user as userTable } from "./db/schema";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
@@ -31,6 +33,20 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "user", input: false },
         locale: { type: "string", required: false, input: false },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // The first account comes from the setup page (or the seed), which call createAccount outside
+          // any library request. An account created by a request (sign-up form, identity provider)
+          // while none exists would close setup for good: refuse it.
+          before: async (_created, context) => {
+            if (!context) return;
+            const [row] = await database.db.select({ n: count() }).from(userTable);
+            if (row.n === 0) return false;
+          },
+        },
       },
     },
     emailAndPassword: {
