@@ -8,6 +8,13 @@
       "when": 1795780704213,
       "tag": "0000_tranquil_mojo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795781140470,
+      "tag": "0001_accounts",
+      "breakpoints": true
     }
   ]
 }

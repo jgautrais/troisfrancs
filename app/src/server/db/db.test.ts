@@ -40,6 +40,10 @@ test("seed refuses to run in production", async () => {
   await expect(runSeed(database, "production")).rejects.toThrow(/production/);
 });
 
-test("seed runs outside production", async () => {
+test("seed creates a sample account that can be reused, and is safe to run twice", async () => {
+  await runMigrations(database);
   await runSeed(database, "development");
+  await runSeed(database, "development");
+  const rows = await database.db.execute(sql`select email, role from "user"`);
+  expect(rows as unknown as object[]).toEqual([{ email: "sample@example.com", role: "user" }]);
 });

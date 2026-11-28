@@ -1,16 +1,50 @@
+import { count } from "drizzle-orm";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { createAccount, createAuth } from "./auth";
+import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
+import { user } from "./db/schema";
+import { isValidPassword } from "./password";
+import { tokensMatch } from "./setup-token";
 
 export interface AppOptions {
   version: string;
   /** Directory holding the built front end (Vite output). */
   webRoot: string;
   database: Database;
+  /** Public address of the app (cookies, origin check, setup instructions). */
+  baseUrl: string;
+  /** Secret signing the session cookies. */
+  secret: string;
+  /** Token the setup page asks for, valid only while no account exists. */
+  setupToken: string;
+  /** Proxies (addresses or CIDR ranges) whose `X-Forwarded-For` is believed. */
+  trustedProxies?: string[];
+  /** Seconds a client is blocked after too many sign-in attempts. */
+  loginBlockSeconds?: number;
 }
 
-export function createApp({ version, webRoot, database }: AppOptions) {
-  const app = new Hono();
+type Peer = { requestIP?: (req: Request) => { address: string } | null };
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function createApp(options: AppOptions) {
+  const { version, webRoot, database, setupToken } = options;
+  const app = new Hono<{ Bindings: Peer }>();
+  const auth = createAuth({
+    database,
+    baseUrl: options.baseUrl,
+    secret: options.secret,
+    loginBlockSeconds: options.loginBlockSeconds,
+  });
+  const resolveClientIp = createClientIpResolver(options.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
+  let setupClaimed = false;
+
+  const hasAccount = async () => {
+    const [row] = await database.db.select({ n: count() }).from(user);
+    return row.n > 0;
+  };
 
   app.get("/api/health", async (c) => {
     try {
@@ -20,7 +54,62 @@ export function createApp({ version, webRoot, database }: AppOptions) {
     }
     return c.json({ status: "ok", version });
   });
+
+  app.get("/api/setup/status", async (c) => c.json({ setupRequired: !(await hasAccount()) }));
+
+  app.post("/api/setup", async (c) => {
+    if (await hasAccount()) return c.json({ error: "setup_closed" }, 409);
+    const body = await c.req.json().catch(() => null);
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    if (!body || !tokensMatch(setupToken, str(body.token))) return c.json({ error: "invalid_token" }, 403);
+    const name = str(body.name).trim();
+    const email = str(body.email).trim();
+    const password = str(body.password);
+    if (!name || name.length > 100) return c.json({ error: "invalid_name" }, 400);
+    if (!EMAIL.test(email) || email.length > 254) return c.json({ error: "invalid_email" }, 400);
+    if (!isValidPassword(password)) return c.json({ error: "invalid_password" }, 400);
+
+    // Only one request may create the administrator.
+    if (setupClaimed) return c.json({ error: "setup_closed" }, 409);
+    setupClaimed = true;
+    try {
+      await createAccount(auth, { name, email, password, role: "admin" });
+    } catch (e) {
+      setupClaimed = false;
+      throw e;
+    }
+    return c.json({ ok: true });
+  });
+
+  /** Replaces whatever the client sent as X-Forwarded-For with the address the app trusts. */
+  const withClientIp = (req: Request, env: Peer | undefined) => {
+    const headers = new Headers(req.headers);
+    const ip = resolveClientIp(env?.requestIP?.(req)?.address, req.headers.get("x-forwarded-for"));
+    if (ip) headers.set("x-forwarded-for", ip);
+    else headers.delete("x-forwarded-for");
+    return new Request(req, { headers });
+  };
+
+  app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(withClientIp(c.req.raw, c.env)));
+
+  app.get("/api/me", async (c) => {
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    const { id, name, email } = current.user;
+    return c.json({ user: { id, name, email, role: (current.user as { role?: string }).role ?? "user" } });
+  });
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+
+  // Page guard: a page is any path without a file extension.
+  app.use("*", async (c, next) => {
+    const path = c.req.path;
+    if (!["GET", "HEAD"].includes(c.req.method) || path.split("/").pop()!.includes(".")) return next();
+    if (!(await hasAccount())) return path === "/setup" ? next() : c.redirect("/setup");
+    if (path === "/setup") return c.redirect("/login");
+    const signedIn = !!(await auth.api.getSession({ headers: c.req.raw.headers }));
+    if (path === "/login") return signedIn ? c.redirect("/") : next();
+    return signedIn ? next() : c.redirect("/login");
+  });
 
   app.use("*", serveStatic({ root: webRoot }));
   // SPA fallback: any other route gets the front-end shell.
