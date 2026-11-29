@@ -39,7 +39,8 @@
       if (!user) location.assign("/login");
       // The saved choice wins over the browser language.
       else if (user.locale) applyLocale(user.locale);
-      if (user) await openRoute();
+      // A failed workspace request must not leave the page empty: show it without the workspace list.
+      if (user) await openRoute().catch(() => undefined);
       ready = true;
     }
   });
