@@ -2,7 +2,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { createAuth } from "../auth";
 import { createTestDatabase } from "../test-db";
+import { devFixtures, SEED_USER } from "./dev-fixtures";
 import { loadFixtures, resolveDates, resolveRelativeDate } from "./fixtures";
+import { runSeed } from "./seed";
 import { createDb, type Database } from "./index";
 import { runMigrations } from "./migrate";
 
@@ -79,4 +81,67 @@ test("accounts need an auth instance", async () => {
   await expect(
     loadFixtures(database, { accounts: [{ name: "X", email: "x@example.com", password: "long-enough-password", role: "user" }] }),
   ).rejects.toThrow(/need an auth instance/);
+});
+
+const workspaceRows = async (email: string) =>
+  (await database.db.execute(sql`
+    select w.id, w.name, w.color, m.role from workspace w
+    join workspace_member m on m.workspace_id = w.id join "user" u on u.id = m.user_id
+    where u.email = ${email} order by w.name`)) as unknown as { id: string; name: string; color: string; role: string }[];
+
+test("a set keeps the Default workspace of its account and adds the others without a duplicate", async () => {
+  const auth = createAuth({ database, baseUrl: "http://localhost:3000", secret: "fixtures-test-secret-fixtures-test-00" });
+  await loadFixtures(database, devFixtures, { today, auth });
+  const rows = await workspaceRows(SEED_USER.email);
+  expect(rows.map((r) => [r.name, r.color, r.role])).toEqual([
+    ["Association", "ochre", "owner"],
+    ["Personnel", "blue", "owner"],
+  ]);
+});
+
+test("a membership of an unknown workspace is refused with a clear message, before any insert", async () => {
+  const before = (await database.db.execute(sql`select count(*)::int as n from workspace`)) as unknown as { n: number }[];
+  await expect(
+    loadFixtures(database, {
+      tables: {
+        workspace: [{ id: "NewOne000001", name: "Orphan test", color: "teal" }],
+        workspace_member: [{ workspaceId: "Nowhere00001", userId: "x", role: "owner" }],
+      },
+    }),
+  ).rejects.toThrow(/workspace "Nowhere00001", which is not a workspace of the set or of the database/);
+  const after = (await database.db.execute(sql`select count(*)::int as n from workspace`)) as unknown as { n: number }[];
+  expect(after[0].n).toBe(before[0].n);
+});
+
+test("a membership may reference a workspace already in the database", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  await loadFixtures(database, {
+    accounts: [{ name: "Second", email: "second@example.com", password: "second-password", role: "user" }],
+    tables: { workspace_member: [{ workspaceId: row.id, userId: { $user: "second@example.com" }, role: "owner" }] },
+  }, { today, auth: createAuth({ database, baseUrl: "http://localhost:3000", secret: "fixtures-test-secret-fixtures-test-00" }) });
+  expect((await workspaceRows("second@example.com")).map((r) => r.name)).toContain(row.name);
+});
+
+test("a reference to an account outside the set is refused", async () => {
+  await expect(
+    loadFixtures(database, { tables: { workspace_member: [{ workspaceId: (await workspaceRows(SEED_USER.email))[0].id, userId: { $user: "ghost@example.com" }, role: "owner" }] } }),
+  ).rejects.toThrow(/no account "ghost@example.com"/);
+});
+
+test("the development seed gives exactly two workspaces and does not duplicate them when run again", async () => {
+  const seedDb = await createTestDatabase();
+  const seedDatabase = createDb(seedDb.url);
+  try {
+    await runMigrations(seedDatabase);
+    await runSeed(seedDatabase, "test");
+    await runSeed(seedDatabase, "test");
+    const rows = (await seedDatabase.db.execute(sql`select w.name, w.color, m.role from workspace w join workspace_member m on m.workspace_id = w.id order by w.name`)) as unknown as { name: string; color: string; role: string }[];
+    expect(rows).toEqual([
+      { name: "Association", color: "ochre", role: "owner" },
+      { name: "Personnel", color: "blue", role: "owner" },
+    ]);
+  } finally {
+    await seedDatabase.close();
+    await seedDb.drop();
+  }
 });
