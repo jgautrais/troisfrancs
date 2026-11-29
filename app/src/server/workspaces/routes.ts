@@ -63,7 +63,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     respond(c, await deleteWorkspace(database, c.get("userId"), c.get("workspace").id, (await body(c)).name)),
   );
   routes.post("/:id/last-used", async (c) => {
-    await setLastWorkspace(database, c.get("userId"), c.get("workspace").id);
+    if (!(await setLastWorkspace(database, c.get("userId"), c.get("workspace").id))) return c.json(WORKSPACE_NOT_FOUND, 404);
     return c.json({ ok: true });
   });
 

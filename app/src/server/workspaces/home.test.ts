@@ -10,6 +10,7 @@ import { user, workspace, workspaceMember } from "../db/schema";
 import { generateSetupToken } from "../setup-token";
 import { createTestDatabase } from "../test-db";
 import { createIsolationFixture } from "./isolation";
+import { setLastWorkspace } from "./service";
 
 const BASE_URL = "http://tf.test";
 const webRoot = mkdtempSync(join(tmpdir(), "web-"));
@@ -97,4 +98,14 @@ test("another user's workspace or an unknown id is the same not-found answer thr
   const unknown = await f.as(f.b, "/api/workspaces/nope");
   expect(other.status).toBe(404);
   expect(await other.text()).toBe(await unknown.text());
+});
+
+test("the last used workspace is only saved while the user still belongs to it", async () => {
+  const { f, database } = await fresh();
+  // The workspace is deleted between the membership check and the write: 404, not a 500.
+  expect(await setLastWorkspace(database, f.a.userId, f.b.workspaceId)).toBe(false);
+  expect(await setLastWorkspace(database, f.a.userId, "gone")).toBe(false);
+  expect(await setLastWorkspace(database, f.a.userId, f.a.workspaceId)).toBe(true);
+  const [row] = await database.db.select({ last: user.lastWorkspaceId }).from(user).where(eq(user.id, f.a.userId));
+  expect(row.last).toBe(f.a.workspaceId);
 });

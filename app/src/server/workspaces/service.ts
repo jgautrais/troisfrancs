@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, exists, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import { user, workspace, workspaceMember } from "../db/schema";
 import { generateId } from "../ids";
@@ -113,8 +113,27 @@ export function deleteWorkspace(database: Database, userId: string, id: string, 
   });
 }
 
-export async function setLastWorkspace(database: Database, userId: string, id: string) {
-  await database.db.update(user).set({ lastWorkspaceId: id }).where(eq(user.id, userId));
+/**
+ * Saves the last used workspace, only while the user is still a member of it: a workspace deleted meanwhile would
+ * break the foreign key. False when nothing was saved.
+ */
+export async function setLastWorkspace(database: Database, userId: string, id: string): Promise<boolean> {
+  const rows = await database.db
+    .update(user)
+    .set({ lastWorkspaceId: id })
+    .where(
+      and(
+        eq(user.id, userId),
+        exists(
+          database.db
+            .select({ one: sql`1` })
+            .from(workspaceMember)
+            .where(and(eq(workspaceMember.workspaceId, id), eq(workspaceMember.userId, userId))),
+        ),
+      ),
+    )
+    .returning({ id: user.id });
+  return rows.length > 0;
 }
 
 /**
