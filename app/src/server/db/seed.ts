@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
-import { createAccount, createAuth } from "../auth";
+import { createAuth } from "../auth";
+import { devFixtures, SEED_USER } from "./dev-fixtures";
+import { loadFixtures } from "./fixtures";
 import { createDb, type Database } from "./index";
 import { user } from "./schema";
 
-export const SEED_USER = { name: "Sample User", email: "sample@example.com", password: "sample-password" } as const;
+export { SEED_USER };
 
-/** Sample data for development and previews: one account with known credentials. */
+/** Sample data for development and previews: the dev fixture set (an account with known credentials). */
 export async function runSeed(database: Database, nodeEnv = process.env.NODE_ENV) {
   if (nodeEnv === "production") {
     throw new Error("Refusing to seed: NODE_ENV is production");
@@ -13,7 +15,7 @@ export async function runSeed(database: Database, nodeEnv = process.env.NODE_ENV
   const existing = await database.db.select({ id: user.id }).from(user).where(eq(user.email, SEED_USER.email));
   if (existing.length > 0) return;
   const auth = createAuth({ database, baseUrl: "http://localhost:3000", secret: "seed-only-secret-seed-only-secret-00" });
-  await createAccount(auth, { ...SEED_USER, role: "user" });
+  await loadFixtures(database, devFixtures, { auth });
 }
 
 if (import.meta.main) {
