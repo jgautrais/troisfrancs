@@ -45,6 +45,8 @@
   let renameValue = $state("");
   let renameError = $state<string | null>(null);
   let colorError = $state<string | null>(null);
+  /** Changing it redraws the colour pickers: a refused choice must not stay selected. */
+  let pickerEpoch = $state(0);
 
   function edit(w: WorkspaceSummary) {
     editing = editing === w.id ? null : w.id;
@@ -67,8 +69,10 @@
   async function recolor(w: WorkspaceSummary, color: string) {
     colorError = null;
     const out = await updateWorkspace(w.id, { color });
-    if ("code" in out) colorError = workspaceErrorKey(out.code);
-    else replace(out.workspace);
+    if ("code" in out) {
+      colorError = workspaceErrorKey(out.code);
+      pickerEpoch++;
+    } else replace(out.workspace);
   }
 
   // Deletion
@@ -131,7 +135,9 @@
                 {#if renameError}<p role="alert" class="alert alert-danger">{text(renameError)}</p>{/if}
                 <button type="submit" class="btn btn-primary self-start">{m.workspace_rename_submit()}</button>
               </form>
-              <SwatchPicker name={`color-${w.id}`} legend={m.workspace_color_label()} value={w.color} onchoose={(key) => recolor(w, key)} />
+              {#key pickerEpoch}
+                <SwatchPicker name={`color-${w.id}`} legend={m.workspace_color_label()} value={w.color} onchoose={(key) => recolor(w, key)} />
+              {/key}
               {#if colorError}<p role="alert" class="alert alert-danger">{text(colorError)}</p>{/if}
               <div class="flex flex-col gap-2 border-t border-line pt-4">
                 <button type="button" class="btn btn-secondary self-start" disabled={isLast} aria-describedby={isLast ? `last-${w.id}` : undefined}

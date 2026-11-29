@@ -93,6 +93,14 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await page.getByRole("button", { name: "Modifier Asso" }).click();
   await expect(page.getByRole("region", { name: "Vos portefeuilles" }).getByRole("radio", { name: "Ocre" })).toBeChecked();
 
+  // A refused colour change puts the previous choice back.
+  const refuse = (route: import("@playwright/test").Route) => route.fulfill({ status: 400, json: { error: "invalid_color" } });
+  await page.route("**/api/workspaces/*", (route) => (route.request().method() === "PATCH" ? refuse(route) : route.continue()));
+  await page.getByRole("region", { name: "Vos portefeuilles" }).getByText("Sarcelle", { exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Vos portefeuilles" }).getByRole("radio", { name: "Ocre" })).toBeChecked();
+  await page.unroute("**/api/workspaces/*");
+
   // Delete: the exact name is required.
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
   const dialog = page.getByRole("dialog");
