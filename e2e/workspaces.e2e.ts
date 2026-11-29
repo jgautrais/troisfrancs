@@ -4,6 +4,9 @@ import { expect, test } from "@playwright/test";
 const email = "ada@example.com";
 const password = "a much better password";
 
+// Requests that change data must carry the Origin of the app, as a browser sends it from the page itself.
+const fromApp = (page: import("@playwright/test").Page) => ({ origin: new URL(page.url()).origin });
+
 // With SHOTS=<dir>, also saves screenshots of the page in both themes.
 async function shoot(page: import("@playwright/test").Page, name: string, fullPage = true) {
   const dir = process.env.SHOTS;
@@ -128,7 +131,7 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Supprimer", exact: true })).toBeDisabled();
   await expect(page.getByText("Le dernier portefeuille ne peut pas être supprimé")).toBeVisible();
   const id = (await page.locator("[data-workspace] a").first().getAttribute("href"))!.split("/").pop();
-  const refused = await page.request.delete(`/api/workspaces/${id}`, { data: { name: "Default" } });
+  const refused = await page.request.delete(`/api/workspaces/${id}`, { data: { name: "Default" }, headers: fromApp(page) });
   expect(refused.status()).toBe(409);
 });
 
@@ -153,7 +156,7 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
   const a = await signUp("Alice Owner", "alice@example.com");
   const ids: string[] = [];
   for (const name of secrets) {
-    const res = await a.page.request.post("/api/workspaces", { data: { name } });
+    const res = await a.page.request.post("/api/workspaces", { data: { name }, headers: fromApp(a.page) });
     expect(res.status()).toBe(201);
     const created = await res.json();
     ids.push(created.id ?? created.workspace?.id);
@@ -184,8 +187,8 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
   for (const name of secrets) expect(body).not.toContain(name);
   // The API treats A's workspace as absent, for reading, renaming and deleting.
   expect((await b.page.request.get(`/api/workspaces/${ids[0]}`)).status()).toBe(404);
-  expect((await b.page.request.patch(`/api/workspaces/${ids[0]}`, { data: { name: "Mine now" } })).status()).toBe(404);
-  expect((await b.page.request.delete(`/api/workspaces/${ids[0]}`, { data: { name: secrets[0] } })).status()).toBe(404);
+  expect((await b.page.request.patch(`/api/workspaces/${ids[0]}`, { data: { name: "Mine now" }, headers: fromApp(b.page) })).status()).toBe(404);
+  expect((await b.page.request.delete(`/api/workspaces/${ids[0]}`, { data: { name: secrets[0] }, headers: fromApp(b.page) })).status()).toBe(404);
 
   // A still has its workspace, untouched.
   const still = await a.page.request.get(`/api/workspaces/${ids[0]}`);
