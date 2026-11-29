@@ -1,0 +1,39 @@
+---
+title: Workspaces
+description: Keep separate sets of data in one account, and manage them from the workspace page.
+sidebar:
+  order: 6
+---
+
+A workspace is a separate set of data inside your account. Each one has its own name and its own colour, and everything you record lives in exactly one of them. Use workspaces to keep, for example, your personal budget apart from the one of an association.
+
+## The Default workspace
+
+Every account gets a workspace called **Default** when it is created, whether the account comes from the first administrator, from sign-up or from single sign-on. When you sign in, troisfrancs opens the workspace you used last. You can rename or recolour Default like any other, and delete it as long as you keep another one.
+
+## Switch from the header
+
+The header shows the name and the colour of the workspace you are in. Select it to open the list of your workspaces and pick another one: the address becomes `/w/<id>` for the workspace you chose, and the page, the name and the colour change with it. The same menu has a link to the management page.
+
+## Manage your workspaces
+
+Open **Manage workspaces** from the header menu, or go to `/workspaces`. From that page you can:
+
+- **Create** a workspace: type a name and choose a colour. Without a choice, troisfrancs picks the first colour you do not use yet. The new workspace opens right away.
+- **Rename** a workspace, or change its colour, with the edit button next to it.
+- **Delete** a workspace: retype its exact name to confirm. The button stays disabled while the name differs.
+
+### Limits
+
+- A name has 1 to 40 characters.
+- Names are unique for one user, and the comparison ignores case: `Association` and `association` are the same name.
+- You can have 20 workspaces at most.
+- You always keep at least one: the last workspace cannot be deleted.
+
+### Deletion is permanent
+
+Deleting a workspace deletes everything in it, immediately. There is no trash and no undo. Restore from a [backup](/operations/) if you deleted one by mistake.
+
+## Isolation
+
+Nobody sees the workspaces of another user, administrators included. A workspace address that belongs to someone else gets the same "Workspace not found" page as an address that does not exist, and the workspace list never contains it. The checks happen on the server for every request, not only in the interface.
