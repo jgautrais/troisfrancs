@@ -7,6 +7,8 @@ const oldPassword = "correct horse battery";
 const newPassword = "a much better password";
 
 test("language choice and password change", async ({ page }) => {
+  // Close to the default 30 s: sign-in attempts are rate limited and the run is slow under load.
+  test.setTimeout(90_000);
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(oldPassword);

@@ -55,6 +55,21 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   // Let the page save this workspace as the last used one before leaving it.
   await page.waitForLoadState("networkidle");
 
+  // Switch with the header selector: the address and the name shown change.
+  const archivesUrl = page.url();
+  const selector = page.locator("summary", { hasText: "Portefeuille" }).first();
+  await expect(selector).toContainText("Archives");
+  await selector.click();
+  await page.getByRole("list", { name: "Portefeuilles" }).getByRole("link", { name: "Personnel" }).click();
+  await expect(page).toHaveURL(defaultUrl);
+  await expect(selector).toContainText("Personnel");
+  await page.waitForLoadState("networkidle");
+  await selector.click();
+  await page.getByRole("list", { name: "Portefeuilles" }).getByRole("link", { name: "Archives" }).click();
+  await expect(page).toHaveURL(archivesUrl);
+  await expect(selector).toContainText("Archives");
+  await page.waitForLoadState("networkidle");
+
   // Rename: the list and the header selector follow without a reload.
   await page.goto("/workspaces");
   await shoot(page, "list");
@@ -107,4 +122,67 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   const id = (await page.locator("[data-workspace] a").first().getAttribute("href"))!.split("/").pop();
   const refused = await page.request.delete(`/api/workspaces/${id}`, { data: { name: "Default" } });
   expect(refused.status()).toBe(409);
+});
+
+// Sign-up is open on this instance: two ordinary users, each in their own browser context.
+test("a user cannot see or open the workspaces of another", async ({ browser }) => {
+  const base = "http://web-open:3000";
+  const secrets = ["Secret ledger", "Private savings"];
+
+  async function signUp(name: string, email: string) {
+    const context = await browser.newContext({ baseURL: base, locale: "en" });
+    const page = await context.newPage();
+    await page.goto("/signup");
+    await page.getByLabel("Display name").fill(name);
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill("a long enough password");
+    await page.getByRole("button", { name: "Sign up" }).click();
+    await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/);
+    await page.waitForLoadState("networkidle");
+    return { context, page };
+  }
+
+  const a = await signUp("Alice Owner", "alice@example.com");
+  const ids: string[] = [];
+  for (const name of secrets) {
+    const res = await a.page.request.post("/api/workspaces", { data: { name } });
+    expect(res.status()).toBe(201);
+    const created = await res.json();
+    ids.push(created.id ?? created.workspace?.id);
+  }
+  expect(ids.every(Boolean)).toBe(true);
+  await a.page.goto(`/w/${ids[0]}`);
+  await a.page.getByText("Workspace", { exact: true }).first().click();
+  await expect(a.page.getByRole("list", { name: "Workspaces" })).toContainText(secrets[0]);
+
+  const b = await signUp("Bob Other", "bob@example.com");
+  // Another user's address: the same "not found" page as an address that does not exist.
+  for (const id of [ids[0], "ZZZZZZZZZZZZ"]) {
+    await b.page.goto(`/w/${id}`);
+    await expect(b.page.getByRole("heading", { name: "Workspace not found" })).toBeVisible();
+    const html = await b.page.content();
+    for (const name of secrets) expect(html).not.toContain(name);
+  }
+  // Nothing of A in B's selector, nor in the list the API gives B.
+  await b.page.goto("/workspaces");
+  await b.page.getByText("Workspace", { exact: true }).first().click();
+  const menu = await b.page.getByRole("list", { name: "Workspaces" }).innerText();
+  const html = await b.page.content();
+  for (const name of secrets) {
+    expect(menu).not.toContain(name);
+    expect(html).not.toContain(name);
+  }
+  const body = await (await b.page.request.get("/api/workspaces")).text();
+  for (const name of secrets) expect(body).not.toContain(name);
+  // The API treats A's workspace as absent, for reading, renaming and deleting.
+  expect((await b.page.request.get(`/api/workspaces/${ids[0]}`)).status()).toBe(404);
+  expect((await b.page.request.patch(`/api/workspaces/${ids[0]}`, { data: { name: "Mine now" } })).status()).toBe(404);
+  expect((await b.page.request.delete(`/api/workspaces/${ids[0]}`, { data: { name: secrets[0] } })).status()).toBe(404);
+
+  // A still has its workspace, untouched.
+  const still = await a.page.request.get(`/api/workspaces/${ids[0]}`);
+  expect(still.status()).toBe(200);
+  expect(await still.text()).toContain(secrets[0]);
+  await a.context.close();
+  await b.context.close();
 });
