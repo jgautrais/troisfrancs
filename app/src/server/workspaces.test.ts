@@ -77,6 +77,29 @@ test("the migration gives existing users their Default workspace", async () => {
   }
 });
 
+test("the ids the migration generates are uniform over the 62 characters", async () => {
+  const database = await freshDb();
+  const folder = mkdtempSync(join(tmpdir(), "drizzle-"));
+  cpSync(new URL("../../drizzle", import.meta.url).pathname, folder, { recursive: true });
+  const journalPath = join(folder, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+  const full = { ...journal, entries: journal.entries.slice() };
+  journal.entries = journal.entries.filter((e: { tag: string }) => e.tag < "0003");
+  writeFileSync(journalPath, JSON.stringify(journal));
+  await migrate(database.db, { migrationsFolder: folder });
+  await database.db.execute(`insert into "user" (id, name, email) select 'u' || n, 'u', 'u' || n || '@example.com' from generate_series(1, 1500) n` as never);
+  writeFileSync(journalPath, JSON.stringify(full));
+  await migrate(database.db, { migrationsFolder: folder });
+
+  const ids = (await database.db.select({ id: workspace.id }).from(workspace)).map((w) => w.id).join("");
+  expect(ids).toHaveLength(1500 * 12);
+  // A modulo of a byte by 62 gives the first 8 characters 5 chances in 256 instead of 4: 15.6% of the characters
+  // instead of the 12.9% of a uniform draw. 14% sits 10 standard deviations from both.
+  const first = [...ids].filter((ch) => "01234567".includes(ch)).length / ids.length;
+  expect(first).toBeLessThan(0.14);
+  expect(first).toBeGreaterThan(0.118);
+});
+
 async function withAuth() {
   const database = await freshDb();
   await runMigrations(database);
