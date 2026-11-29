@@ -10,6 +10,7 @@ import type { Database } from "./db";
 import { user } from "./db/schema";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
+import { workspaceRoutes } from "./workspaces/routes";
 
 export interface AppOptions {
   version: string;
@@ -144,6 +145,7 @@ export function createApp(options: AppOptions) {
     await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
     return c.json({ ok: true });
   });
+  app.route("/api/workspaces", workspaceRoutes({ database, auth }));
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   // Page guard: a page is any path without a file extension.
