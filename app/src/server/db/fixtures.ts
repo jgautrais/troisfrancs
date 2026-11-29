@@ -128,11 +128,21 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   for (const row of set.tables?.workspace_member ?? []) {
     if (typeof row.workspaceId !== "string") throw new Error("Fixtures: workspace_member needs a workspaceId");
   }
-  for (const account of set.accounts ?? []) await createAccount(auth!, account);
-  const ids = new Map<string, string>();
   // Accounts of the set, or already in the database (the reset of a shared instance creates its own first).
+  const ids = new Map<string, string>();
   for (const row of await database.db.select({ id: user.id, email: user.email }).from(user)) ids.set(row.email.toLowerCase(), row.id);
-  for (const [name, rows] of tables) {
-    if (rows.length > 0) await database.db.insert(FIXTURE_TABLES[name]).values(resolveDates(resolveUsers(rows, ids), today) as Record<string, unknown>[]);
+  const prepare = (known: Map<string, string>) =>
+    tables.map(([name, rows]) => [name, resolveDates(resolveUsers(rows, known), today) as Record<string, unknown>[]] as const);
+  // Every reference and date is checked before the first insert (accounts included): the ids of the accounts to
+  // create are not known yet, so a placeholder stands for them.
+  const expected = new Map(ids);
+  for (const account of set.accounts ?? []) expected.set(account.email.trim().toLowerCase(), "pending");
+  prepare(expected);
+  for (const account of set.accounts ?? []) {
+    const created = await createAccount(auth!, account);
+    ids.set(created.email.toLowerCase(), created.id);
+  }
+  for (const [name, rows] of prepare(ids)) {
+    if (rows.length > 0) await database.db.insert(FIXTURE_TABLES[name]).values(rows);
   }
 }

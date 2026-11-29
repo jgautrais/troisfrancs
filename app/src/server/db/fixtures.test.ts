@@ -128,6 +128,23 @@ test("a reference to an account outside the set is refused", async () => {
   ).rejects.toThrow(/no account "ghost@example.com"/);
 });
 
+test("a bad reference or date in a later table leaves the database untouched, accounts included", async () => {
+  const counts = async () =>
+    (await database.db.execute(sql`select (select count(*) from workspace)::int as w, (select count(*) from "user")::int as u`)) as unknown as { w: number; u: number }[];
+  const before = await counts();
+  const auth = createAuth({ database, baseUrl: "http://localhost:3000", secret: "fixtures-test-secret-fixtures-test-00" });
+  const set = (member: Record<string, unknown>) => ({
+    accounts: [{ name: "Third", email: "third@example.com", password: "third-password", role: "user" as const }],
+    tables: {
+      workspace: [{ id: "Early0000001", name: "Early", color: "teal" }],
+      workspace_member: [{ workspaceId: "Early0000001", role: "owner", ...member }],
+    },
+  });
+  await expect(loadFixtures(database, set({ userId: { $user: "ghost@example.com" } }), { today, auth })).rejects.toThrow(/no account "ghost@example.com"/);
+  await expect(loadFixtures(database, set({ userId: { $user: "third@example.com" }, createdAt: { $days: 1.5 } }), { today, auth })).rejects.toThrow(/\$days must be an integer/);
+  expect(await counts()).toEqual(before);
+});
+
 test("the development seed gives exactly two workspaces and does not duplicate them when run again", async () => {
   const seedDb = await createTestDatabase();
   const seedDatabase = createDb(seedDb.url);
