@@ -51,7 +51,11 @@ Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`.
 
 Ultramarine (`--accent`) marks three things only: main actions (the primary button), the current navigation item, and section numbers. Nothing else is accent-coloured (secondary buttons and links are ink). In the documentation, links in running text keep the accent so they stay recognisable.
 
-Categories use the eight muted colours `--cat-1` to `--cat-8`, always with a label or a position that carries the meaning too.
+The user's palette is eight named swatches, in this order: `--swatch-blue`, `--swatch-teal`, `--swatch-ochre`, `--swatch-plum`, `--swatch-violet`, `--swatch-olive`, `--swatch-brick`, `--swatch-slate`. Workspaces use them first, categories later. Only the swatch key is stored, never a hex value. Each has a value per theme and keeps at least 3:1 against `--bg-paper` and `--bg-card`.
+
+- The dot (pastille) sits next to the name and is never alone: the name always carries the meaning too.
+- A 3px strip in the swatch colour runs along the top of the header.
+- Surfaces are never tinted: no coloured background, card or band.
 
 ## Light and dark
 
@@ -65,7 +69,7 @@ The logotype is `troisfrancs`, lowercase, one word, in Space Grotesk semibold. I
 
 - App: `app/src/web/app.css` imports the tokens and maps them in `@theme` (colour, font and radius utilities such as `bg-paper`, `text-ink-muted`, `rounded-card`). Use the utilities or the small component classes (`.input`, `.btn`, `.alert`, `.label`) defined there. The app builds from `app/` alone, so it holds a copy of `design/` in `app/src/web/design/`: edit `design/`, then run `sh scripts/sync-design.sh`.
 - Documentation: `documentation/src/styles/theme.css` only maps the tokens onto Starlight's `--sl-*` variables. No other component override than the title (logo and logotype).
-- Header: cells separated by rules (logo, navigation, user), current item underlined in the accent. Sign-in card: `--bg-card`, ink border, 6px radius.
+- Header: cells separated by rules (logo, navigation, workspace selector, user), a 3px strip in the current workspace's swatch along its top, current item underlined in the accent. Sign-in card: `--bg-card`, ink border, 6px radius.
 
 ## Forbidden
 

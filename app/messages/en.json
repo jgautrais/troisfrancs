@@ -49,5 +49,13 @@
   "error_wrong_password": "The current password is incorrect.",
   "login_oidc_submit": "Sign in with {name}",
   "error_oidc_signup_closed": "No account exists for this identity and sign-up is closed on this instance.",
-  "error_oidc_not_linked": "An account with this email already exists, but the provider does not confirm the email. Sign in another way."
+  "error_oidc_not_linked": "An account with this email already exists, but the provider does not confirm the email. Sign in another way.",
+  "swatch_blue": "Blue",
+  "swatch_teal": "Teal",
+  "swatch_ochre": "Ochre",
+  "swatch_plum": "Plum",
+  "swatch_violet": "Violet",
+  "swatch_olive": "Olive",
+  "swatch_brick": "Brick",
+  "swatch_slate": "Slate"
 }

@@ -49,5 +49,13 @@
   "error_wrong_password": "Le mot de passe actuel est incorrect.",
   "login_oidc_submit": "Se connecter avec {name}",
   "error_oidc_signup_closed": "Aucun compte n'existe pour cette identité et l'inscription est fermée sur cette instance.",
-  "error_oidc_not_linked": "Un compte avec cet e-mail existe déjà, mais le fournisseur ne confirme pas l'e-mail. Connectez-vous autrement."
+  "error_oidc_not_linked": "Un compte avec cet e-mail existe déjà, mais le fournisseur ne confirme pas l'e-mail. Connectez-vous autrement.",
+  "swatch_blue": "Bleu",
+  "swatch_teal": "Sarcelle",
+  "swatch_ochre": "Ocre",
+  "swatch_plum": "Prune",
+  "swatch_violet": "Violet",
+  "swatch_olive": "Olive",
+  "swatch_brick": "Brique",
+  "swatch_slate": "Ardoise"
 }

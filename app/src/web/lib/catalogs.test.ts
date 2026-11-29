@@ -16,3 +16,14 @@ test("no message is empty", () => {
     }
   }
 });
+
+test("the eight swatch labels exist in fr and en", () => {
+  const swatches = ["blue", "teal", "ochre", "plum", "violet", "olive", "brick", "slate"];
+  for (const catalog of [en, fr] as Record<string, unknown>[]) {
+    for (const s of swatches) {
+      expect(String(catalog[`swatch_${s}`] ?? "").trim()).not.toBe("");
+    }
+  }
+  expect(fr.swatch_blue).toBe("Bleu");
+  expect(en.swatch_blue).toBe("Blue");
+});
