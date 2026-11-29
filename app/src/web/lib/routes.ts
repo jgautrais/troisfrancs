@@ -2,6 +2,8 @@ import type { WorkspaceList, WorkspaceSummary } from "./api";
 
 export type Route =
   | { page: "profile" }
+  /** Workspace management (page built separately): outside any workspace. */
+  | { page: "workspaces" }
   /** `/`, and any address the app does not know: leads to a workspace. */
   | { page: "root" }
   | { page: "workspace"; workspaceId: string };
@@ -10,6 +12,7 @@ export type Route =
 export function parseRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, "");
   if (path === "/profile") return { page: "profile" };
+  if (path === "/workspaces") return { page: "workspaces" };
   const workspace = /^\/w\/([^/]+)$/.exec(path);
   if (workspace) return { page: "workspace", workspaceId: decodeURIComponent(workspace[1]) };
   return { page: "root" };

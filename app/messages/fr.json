@@ -60,5 +60,9 @@
   "swatch_slate": "Ardoise",
   "workspace_not_found_title": "Portefeuille introuvable",
   "workspace_not_found_text": "Ce portefeuille n'existe pas, ou ce n'est pas le vôtre.",
-  "workspace_not_found_back": "Retour à mes portefeuilles"
+  "workspace_not_found_back": "Retour à mes portefeuilles",
+  "workspace_label": "Portefeuille",
+  "workspace_choose": "Portefeuille",
+  "workspace_list_label": "Portefeuilles",
+  "workspace_manage": "Gérer les portefeuilles"
 }

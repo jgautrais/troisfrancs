@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { m } from "../paraglide/messages";
+  import type { WorkspaceSummary } from "../lib/api";
+  import { workspacePath } from "../lib/routes";
+  import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
+
+  /** `current` is null outside a workspace (profile, management page): nothing is marked. */
+  let { workspaces, current }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null } = $props();
+
+  let details = $state<HTMLDetailsElement>();
+  let summary = $state<HTMLElement>();
+  const sorted = $derived(sortWorkspaces(workspaces));
+
+  const items = () => [...(details?.querySelectorAll<HTMLElement>("[data-item]") ?? [])];
+
+  function close() {
+    if (details) details.open = false;
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (!details?.open) return;
+    if (event.key === "Escape") {
+      close();
+      summary?.focus();
+      return;
+    }
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const list = items();
+      const index = nextIndex(list.indexOf(document.activeElement as HTMLElement), event.key, list.length);
+      list[index]?.focus();
+    }
+  }
+
+  /** Opening with the arrow keys lands on the current entry, or the first one. */
+  function onSummaryKeydown(event: KeyboardEvent) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    if (details) details.open = true;
+    queueMicrotask(() => {
+      const list = items();
+      (list.find((el) => el.getAttribute("aria-current")) ?? list[0])?.focus();
+    });
+  }
+
+  function onWindowClick(event: MouseEvent) {
+    if (details?.open && !details.contains(event.target as Node)) close();
+  }
+
+  function onFocusOut(event: FocusEvent) {
+    if (details?.open && event.relatedTarget && !details.contains(event.relatedTarget as Node)) close();
+  }
+</script>
+
+<svelte:window onclick={onWindowClick} />
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
+<details bind:this={details} class="relative flex" onkeydown={onKeydown} onfocusout={onFocusOut}>
+  <summary bind:this={summary} class="cell cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
+    {#if current}
+      <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
+      <span><span class="label mr-2">{m.workspace_label()}</span>{current.name}</span>
+    {:else}
+      <span>{m.workspace_choose()}</span>
+    {/if}
+  </summary>
+  <div class="absolute left-0 top-full z-10 min-w-64 border border-line-strong bg-card">
+    <ul class="m-0 list-none p-0" aria-label={m.workspace_list_label()}>
+      {#each sorted as workspace (workspace.id)}
+        {@const isCurrent = workspace.id === current?.id}
+        <li>
+          <a href={workspacePath(workspace.id)} data-item class="menu-item" aria-current={isCurrent ? "true" : undefined}>
+            <span class="dot" style:background-color={swatchColor(workspace.color)} aria-hidden="true"></span>
+            <span class="flex-1">{workspace.name}</span>
+            {#if isCurrent}
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" class="shrink-0">
+                <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" />
+              </svg>
+            {/if}
+          </a>
+        </li>
+      {/each}
+    </ul>
+    <a href="/workspaces" data-item class="menu-item border-t border-line">{m.workspace_manage()}</a>
+  </div>
+</details>

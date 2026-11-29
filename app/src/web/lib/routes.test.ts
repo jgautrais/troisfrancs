@@ -11,6 +11,7 @@ const list = (lastWorkspaceId: string | null) => ({
 
 test("addresses map to pages", () => {
   expect(parseRoute("/profile")).toEqual({ page: "profile" });
+  expect(parseRoute("/workspaces/")).toEqual({ page: "workspaces" });
   expect(parseRoute("/w/abc123")).toEqual({ page: "workspace", workspaceId: "abc123" });
   expect(parseRoute("/w/abc123/")).toEqual({ page: "workspace", workspaceId: "abc123" });
   expect(parseRoute("/")).toEqual({ page: "root" });

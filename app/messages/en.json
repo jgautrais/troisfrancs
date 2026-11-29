@@ -60,5 +60,9 @@
   "swatch_slate": "Slate",
   "workspace_not_found_title": "Workspace not found",
   "workspace_not_found_text": "This workspace does not exist, or it is not yours.",
-  "workspace_not_found_back": "Back to my workspaces"
+  "workspace_not_found_back": "Back to my workspaces",
+  "workspace_label": "Workspace",
+  "workspace_choose": "Workspace",
+  "workspace_list_label": "Workspaces",
+  "workspace_manage": "Manage workspaces"
 }

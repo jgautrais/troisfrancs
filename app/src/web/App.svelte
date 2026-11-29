@@ -10,6 +10,8 @@
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
   import WorkspaceNotFound from "./pages/WorkspaceNotFound.svelte";
+  import WorkspaceSwitcher from "./components/WorkspaceSwitcher.svelte";
+  import { swatchColor } from "./lib/workspace-menu";
   import Logo from "./components/Logo.svelte";
 
   const path = location.pathname;
@@ -19,6 +21,7 @@
   let version = $state("");
   let user = $state<CurrentUser | null>(null);
   let workspace = $state<WorkspaceSummary | null>(null);
+  let workspaces = $state<WorkspaceSummary[]>([]);
   let ready = $state(publicPage !== null);
 
   onMount(async () => {
@@ -34,7 +37,7 @@
       if (!user) location.assign("/login");
       // The saved choice wins over the browser language.
       else if (user.locale) applyLocale(user.locale);
-      if (user && route.page !== "profile") await openRoute();
+      if (user) await openRoute();
       ready = true;
     }
   });
@@ -43,6 +46,9 @@
   async function openRoute() {
     const list = await fetchWorkspaces();
     if (!list) return;
+    workspaces = list.workspaces;
+    // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
+    if (route.page === "profile" || route.page === "workspaces") return;
     if (route.page === "workspace") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
@@ -68,7 +74,8 @@
 
 {#key currentLocale.value}
 <div class="mx-auto flex min-h-screen w-full max-w-(--paper-width) flex-col border-x border-line bg-paper">
-  <header class="flex flex-wrap items-stretch border-b border-line-strong">
+  <header class="flex flex-wrap items-stretch border-b border-line-strong {workspace ? 'border-t-[3px]' : ''}"
+    style:border-top-color={workspace ? swatchColor(workspace.color) : undefined}>
     <a href="/" class="flex items-center gap-3 px-5 py-3 text-ink no-underline" aria-label={m.app_name()}>
       <Logo />
       <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
@@ -76,6 +83,7 @@
     {#if user}
       <nav aria-label={m.nav_main_label()} class="flex flex-1 items-stretch">
         <a href="/" class="cell" aria-current={route.page === "workspace" ? "page" : undefined}>{m.nav_home()}</a>
+        <WorkspaceSwitcher {workspaces} current={route.page === "workspace" ? workspace : null} />
         <details class="relative ml-auto flex">
           <summary class="cell cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" ? "page" : undefined}>{user.name}</summary>

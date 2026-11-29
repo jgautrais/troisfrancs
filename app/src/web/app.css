@@ -122,6 +122,28 @@
   a.cell:hover, summary.cell:hover { color: var(--ink); background: var(--bg-active); }
   .cell[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 
+  /* Swatch dot: a rounded square (never a circle), decorative, always next to the name. */
+  .dot {
+    display: inline-block;
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: var(--radius);
+  }
+
+  /* Entry of the header menus. */
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .menu-item:hover { background: var(--bg-active); }
+  .menu-item[aria-current] { font-weight: var(--weight-semibold); }
+
   /* Section number: mono, accent, in a box with a rule. */
   .section-no {
     padding-right: var(--space-3);
