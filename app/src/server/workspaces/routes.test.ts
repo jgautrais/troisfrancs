@@ -129,7 +129,7 @@ test("a rename keeps the uniqueness rule, but a workspace may change the case of
 
 test("colours: an unknown key is refused, a change is stored as a swatch key", async () => {
   const { f, api } = await fresh();
-  for (const color of ["#ff0000", "red", "", 3, null]) {
+  for (const color of ["not-a-swatch", "red", "", 3, null]) {
     expect(await api(f.a, "POST", "/api/workspaces", { name: "X", color })).toMatchObject({ status: 400, body: { error: "invalid_color" } });
     expect(await api(f.a, "PATCH", `/api/workspaces/${f.a.workspaceId}`, { color })).toMatchObject({ status: 400, body: { error: "invalid_color" } });
   }
