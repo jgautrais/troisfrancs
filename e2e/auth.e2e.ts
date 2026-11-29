@@ -114,7 +114,7 @@ test("with sign-up open, the first sign-in through the provider creates the acco
   await page.goto(`${base}/login`);
   await page.getByRole("button", { name: "Sign in with Dex" }).click();
   await signInOnProvider(page, "grace@example.com");
-  await expect(page).toHaveURL(`${base}/`);
+  await expect(page).toHaveURL(new RegExp(`^${base}/w/[0-9A-Za-z]{12}$`));
   // The name comes from the provider; the email is the identity.
   await expect(page.getByRole("heading", { name: /^Hello / })).toBeVisible();
   const me = await page.request.get(`${base}/api/me`);
@@ -140,7 +140,7 @@ test("with password sign-in off and sign-up closed, the provider attaches a know
   // The administrator's email is verified by the provider: same account, no duplicate.
   await page.getByRole("button", { name: "Sign in with Dex" }).click();
   await signInOnProvider(page, admin.email);
-  await expect(page).toHaveURL(`${base}/`);
+  await expect(page).toHaveURL(new RegExp(`^${base}/w/[0-9A-Za-z]{12}$`));
   const me = await page.request.get(`${base}/api/me`);
   const user = (await me.json()).user;
   expect(user.email).toBe(admin.email);
