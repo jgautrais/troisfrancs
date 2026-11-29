@@ -32,3 +32,11 @@ test("an unknown workspace is not found, and the last used one is only written w
   expect(openWorkspace(list(null), "idPersonnel1").remember).toBe(true);
   expect(openWorkspace(list("idPersonnel1"), "idPersonnel1").remember).toBe(false);
 });
+
+test("an address with a broken percent escape is an unknown workspace, not an error", () => {
+  for (const path of ["/w/%E0", "/w/%", "/w/%E0%A4%A"]) {
+    const route = parseRoute(path);
+    expect(route.page).toBe("workspace");
+    expect(openWorkspace(list(null), route.page === "workspace" ? route.workspaceId : "").workspace).toBeNull();
+  }
+});

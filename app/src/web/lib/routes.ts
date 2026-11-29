@@ -8,13 +8,22 @@ export type Route =
   | { page: "root" }
   | { page: "workspace"; workspaceId: string };
 
+/** A malformed escape (`%E0`) cannot name a workspace: keep the raw text, which matches none, so the page says not found. */
+function decodeId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /** The page an address shows. Matching ignores a trailing slash, like the server. */
 export function parseRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, "");
   if (path === "/profile") return { page: "profile" };
   if (path === "/workspaces") return { page: "workspaces" };
   const workspace = /^\/w\/([^/]+)$/.exec(path);
-  if (workspace) return { page: "workspace", workspaceId: decodeURIComponent(workspace[1]) };
+  if (workspace) return { page: "workspace", workspaceId: decodeId(workspace[1]) };
   return { page: "root" };
 }
 
