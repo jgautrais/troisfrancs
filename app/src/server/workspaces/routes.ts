@@ -18,9 +18,20 @@ export const WORKSPACE_NOT_FOUND = { error: "workspace_not_found" } as const;
  * The middleware on `/:id/*` (the workspace itself included) is the isolation: session required (401), membership checked (404 otherwise,
  * whatever the role: an administrator gets no exception), then the workspace and its scope are put in the context.
  */
-export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth> }) {
+export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth>; baseUrl: string }) {
   const { database, auth } = deps;
+  const appOrigin = new URL(deps.baseUrl).origin;
   const routes = new Hono<WorkspaceEnv>();
+
+  // The session cookie rides on any request a page of another site makes (a form can send `text/plain` with it):
+  // a request that changes data must come from the app itself and be JSON.
+  routes.use("*", async (c, next) => {
+    if (c.req.method === "GET" || c.req.method === "HEAD") return next();
+    if (c.req.header("origin") !== appOrigin) return c.json({ error: "forbidden_origin" }, 403);
+    const type = c.req.header("content-type");
+    if (type && !/^application\/json\s*(;|$)/i.test(type)) return c.json({ error: "unsupported_media_type" }, 415);
+    return next();
+  });
 
   routes.use("*", async (c, next) => {
     const current = await auth.api.getSession({ headers: c.req.raw.headers });

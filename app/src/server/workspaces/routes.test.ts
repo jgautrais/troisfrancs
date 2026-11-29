@@ -220,3 +220,27 @@ test("the membership check runs once per request, on the workspace itself and be
     expect(checks).toBe(1);
   }
 });
+
+test("a request that changes data must come from the app and carry JSON", async () => {
+  const { f, api } = await fresh();
+  const raw = (headers: Record<string, string>, method = "POST", path = "/api/workspaces", body = JSON.stringify({ name: "Forged" })) =>
+    f.app.request(path, { method, headers: { cookie: f.a.cookie, ...headers }, body });
+  // A form on another site: text/plain is a "simple" request that a browser sends with the cookie.
+  for (const headers of [
+    { origin: "https://evil.example", "content-type": "application/json" },
+    { origin: "https://evil.example", "content-type": "text/plain" },
+    { "content-type": "application/json" },
+  ]) {
+    expect((await raw(headers)).status).toBe(403);
+  }
+  expect((await raw({ origin: BASE_URL, "content-type": "text/plain" })).status).toBe(415);
+  expect((await raw({ origin: BASE_URL, "content-type": "text/plain" }, "PATCH", `/api/workspaces/${f.a.workspaceId}`)).status).toBe(415);
+  expect((await raw({ origin: "https://evil.example" }, "POST", `/api/workspaces/${f.a.workspaceId}/last-used`, undefined)).status).toBe(403);
+  expect((await raw({ origin: "https://evil.example" }, "DELETE", `/api/workspaces/${f.a.workspaceId}`)).status).toBe(403);
+  expect((await api(f.a, "GET", "/api/workspaces")).body.workspaces.map((w: { name: string }) => w.name)).toEqual(["Personnel"]);
+  // The app itself (same origin, JSON, or no body) still works.
+  expect((await raw({ origin: BASE_URL, "content-type": "application/json; charset=utf-8" })).status).toBe(201);
+  expect((await raw({ origin: BASE_URL }, "POST", `/api/workspaces/${f.a.workspaceId}/last-used`, undefined)).status).toBe(200);
+  // Reading needs neither.
+  expect((await raw({}, "GET", "/api/workspaces", undefined)).status).toBe(200);
+});
