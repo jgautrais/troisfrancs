@@ -5,6 +5,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
 import * as schema from "./db/schema";
 import { user as userTable } from "./db/schema";
+import { createDefaultWorkspace } from "./workspaces";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
@@ -47,6 +48,10 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
             if (!context) return;
             const [row] = await database.db.select({ n: count() }).from(userTable);
             if (row.n === 0) return false;
+          },
+          // Every path that creates a user (setup, seed, sign-up form, identity provider) ends here.
+          after: async (created) => {
+            await createDefaultWorkspace(database.db, created.id, (created as { locale?: string | null }).locale);
           },
         },
       },

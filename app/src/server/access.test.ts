@@ -2,10 +2,11 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
-import { user } from "./db/schema";
+import { user, workspace, workspaceMember } from "./db/schema";
 import { generateSetupToken } from "./setup-token";
 import { createTestDatabase } from "./test-db";
 import { accessWarnings, isSignupAllowed, parseAccessSettings, type AccessSettings } from "./access";
@@ -147,4 +148,16 @@ test("while no account exists, sign-up is refused even when open: setup stays av
   expect((await f.post("/api/setup", { ...admin, token: f.setupToken })).status).toBe(200);
   const [first] = await f.database.db.select().from(user);
   expect(first.role).toBe("admin");
+});
+
+test("a user who signs up gets exactly one Default workspace, in French as no language is chosen", async () => {
+  const f = await fresh({ allowSignup: true });
+  expect((await f.post("/api/auth/sign-up/email", newcomer)).status).toBe(200);
+  const [row] = (await f.database.db.select().from(user)).filter((u) => u.email === newcomer.email);
+  const rows = await f.database.db
+    .select({ name: workspace.name, color: workspace.color, role: workspaceMember.role })
+    .from(workspaceMember)
+    .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
+    .where(eq(workspaceMember.userId, row.id));
+  expect(rows).toEqual([{ name: "Personnel", color: "blue", role: "owner" }]);
 });

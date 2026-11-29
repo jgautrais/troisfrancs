@@ -7,7 +7,7 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createApp } from "./app";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
-import { account, user } from "./db/schema";
+import { account, user, workspace, workspaceMember } from "./db/schema";
 import { generateSetupToken } from "./setup-token";
 import { createTestDatabase } from "./test-db";
 import type { AccessSettings } from "./access";
@@ -212,4 +212,16 @@ test("with sign-up open, a provider is not attached to an existing unverified ac
   expect(result.sessionCookie).toBe(false);
   expect(await database.db.select().from(user)).toHaveLength(1);
   expect(await database.db.select().from(account).where(eq(account.providerId, "oidc"))).toHaveLength(0);
+});
+
+test("a user created by the identity provider gets exactly one Default workspace", async () => {
+  const { signInWithProvider, database } = await fresh({ access: { allowSignup: true } });
+  await signInWithProvider();
+  const [row] = await database.db.select().from(user).where(eq(user.email, "grace@example.com"));
+  const rows = await database.db
+    .select({ name: workspace.name, color: workspace.color, role: workspaceMember.role })
+    .from(workspaceMember)
+    .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
+    .where(eq(workspaceMember.userId, row.id));
+  expect(rows).toEqual([{ name: "Personnel", color: "blue", role: "owner" }]);
 });
