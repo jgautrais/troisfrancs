@@ -226,13 +226,12 @@ test("a request that changes data must come from the app and carry JSON", async 
   const raw = (headers: Record<string, string>, method = "POST", path = "/api/workspaces", body = JSON.stringify({ name: "Forged" })) =>
     f.app.request(path, { method, headers: { cookie: f.a.cookie, ...headers }, body });
   // A form on another site: text/plain is a "simple" request that a browser sends with the cookie.
-  for (const headers of [
+  const forged: Record<string, string>[] = [
     { origin: "https://evil.example", "content-type": "application/json" },
     { origin: "https://evil.example", "content-type": "text/plain" },
     { "content-type": "application/json" },
-  ]) {
-    expect((await raw(headers)).status).toBe(403);
-  }
+  ];
+  for (const headers of forged) expect((await raw(headers)).status).toBe(403);
   expect((await raw({ origin: BASE_URL, "content-type": "text/plain" })).status).toBe(415);
   expect((await raw({ origin: BASE_URL, "content-type": "text/plain" }, "PATCH", `/api/workspaces/${f.a.workspaceId}`)).status).toBe(415);
   expect((await raw({ origin: "https://evil.example" }, "POST", `/api/workspaces/${f.a.workspaceId}/last-used`, undefined)).status).toBe(403);
