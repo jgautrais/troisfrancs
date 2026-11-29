@@ -1,21 +1,24 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { m } from "./paraglide/messages";
-  import { fetchMe, saveLocale, signOut, type CurrentUser } from "./lib/api";
+  import { fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
+  import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
   import Profile from "./pages/Profile.svelte";
   import Home from "./pages/Home.svelte";
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
+  import WorkspaceNotFound from "./pages/WorkspaceNotFound.svelte";
   import Logo from "./components/Logo.svelte";
 
   const path = location.pathname;
-  const page = path === "/profile" ? "profile" : "home";
+  const route = parseRoute(path);
   const publicPage = path === "/login" ? "login" : path === "/setup" ? "setup" : path === "/signup" ? "signup" : null;
 
   let version = $state("");
   let user = $state<CurrentUser | null>(null);
+  let workspace = $state<WorkspaceSummary | null>(null);
   let ready = $state(publicPage !== null);
 
   onMount(async () => {
@@ -31,9 +34,24 @@
       if (!user) location.assign("/login");
       // The saved choice wins over the browser language.
       else if (user.locale) applyLocale(user.locale);
+      if (user && route.page !== "profile") await openRoute();
       ready = true;
     }
   });
+
+  /** The server already sends `/` to a workspace; this covers the other addresses and a workspace gone meanwhile. */
+  async function openRoute() {
+    const list = await fetchWorkspaces();
+    if (!list) return;
+    if (route.page === "workspace") {
+      const opened = openWorkspace(list, route.workspaceId);
+      workspace = opened.workspace;
+      if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
+      return;
+    }
+    const home = homeWorkspace(list);
+    if (home) location.replace(workspacePath(home.id));
+  }
 
   async function chooseLocale(locale: "fr" | "en") {
     if (!user) return;
@@ -57,10 +75,10 @@
     </a>
     {#if user}
       <nav aria-label={m.nav_main_label()} class="flex flex-1 items-stretch">
-        <a href="/" class="cell" aria-current={page === "home" ? "page" : undefined}>{m.nav_home()}</a>
+        <a href="/" class="cell" aria-current={route.page === "workspace" ? "page" : undefined}>{m.nav_home()}</a>
         <details class="relative ml-auto flex">
           <summary class="cell cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
-            aria-current={page === "profile" ? "page" : undefined}>{user.name}</summary>
+            aria-current={route.page === "profile" ? "page" : undefined}>{user.name}</summary>
           <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
             <p class="mb-3 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
             <a href="/profile" class="btn btn-secondary mb-3 w-full no-underline">{m.user_profile()}</a>
@@ -87,10 +105,12 @@
       <Signup />
     {:else if publicPage === "login"}
       <Login />
-    {:else if user && page === "profile"}
+    {:else if user && route.page === "profile"}
       <Profile />
-    {:else if user}
-      <Home {user} />
+    {:else if user && route.page === "workspace" && workspace}
+      <Home {user} {workspace} />
+    {:else if user && route.page === "workspace"}
+      <WorkspaceNotFound />
     {/if}
   </main>
 

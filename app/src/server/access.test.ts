@@ -111,7 +111,7 @@ test("a signed-in user is sent away from the sign-up page", async () => {
   const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   const page = await f.request("/signup", { headers: { cookie } });
   expect(page.status).toBe(302);
-  expect(page.headers.get("location")).toBe("/");
+  expect(page.headers.get("location")).toMatch(/^\/w\/[0-9A-Za-z]{12}$/);
 });
 
 test("with PASSWORD_LOGIN off, password sign-in is refused even with the right password", async () => {

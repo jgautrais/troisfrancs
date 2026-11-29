@@ -57,5 +57,8 @@
   "swatch_violet": "Violet",
   "swatch_olive": "Olive",
   "swatch_brick": "Brique",
-  "swatch_slate": "Ardoise"
+  "swatch_slate": "Ardoise",
+  "workspace_not_found_title": "Portefeuille introuvable",
+  "workspace_not_found_text": "Ce portefeuille n'existe pas, ou ce n'est pas le vôtre.",
+  "workspace_not_found_back": "Retour à mes portefeuilles"
 }

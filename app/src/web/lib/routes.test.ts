@@ -1,0 +1,33 @@
+import { expect, test } from "bun:test";
+import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./routes";
+
+const list = (lastWorkspaceId: string | null) => ({
+  workspaces: [
+    { id: "idPersonnel1", name: "Personnel", color: "blue" },
+    { id: "idAssociation", name: "association", color: "ochre" },
+  ],
+  lastWorkspaceId,
+});
+
+test("addresses map to pages", () => {
+  expect(parseRoute("/profile")).toEqual({ page: "profile" });
+  expect(parseRoute("/w/abc123")).toEqual({ page: "workspace", workspaceId: "abc123" });
+  expect(parseRoute("/w/abc123/")).toEqual({ page: "workspace", workspaceId: "abc123" });
+  expect(parseRoute("/")).toEqual({ page: "root" });
+  expect(parseRoute("/nowhere")).toEqual({ page: "root" });
+  expect(parseRoute("/w/")).toEqual({ page: "root" });
+  expect(workspacePath("abc")).toBe("/w/abc");
+});
+
+test("the root leads to the last used workspace, else the first alphabetically without case", () => {
+  expect(homeWorkspace(list(null))?.id).toBe("idAssociation");
+  expect(homeWorkspace(list("idPersonnel1"))?.id).toBe("idPersonnel1");
+  expect(homeWorkspace(list("deleted"))?.id).toBe("idAssociation");
+  expect(homeWorkspace({ workspaces: [], lastWorkspaceId: null })).toBeNull();
+});
+
+test("an unknown workspace is not found, and the last used one is only written when it changes", () => {
+  expect(openWorkspace(list(null), "nope")).toEqual({ workspace: null, remember: false });
+  expect(openWorkspace(list(null), "idPersonnel1").remember).toBe(true);
+  expect(openWorkspace(list("idPersonnel1"), "idPersonnel1").remember).toBe(false);
+});

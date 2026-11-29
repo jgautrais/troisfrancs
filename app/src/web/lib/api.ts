@@ -107,3 +107,23 @@ export async function fetchConfig(): Promise<AccessConfig> {
   if (!res.ok) throw new Error("config unavailable");
   return res.json();
 }
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface WorkspaceList {
+  workspaces: WorkspaceSummary[];
+  lastWorkspaceId: string | null;
+}
+
+export async function fetchWorkspaces(): Promise<WorkspaceList | null> {
+  const res = await fetch("/api/workspaces");
+  return res.ok ? res.json() : null;
+}
+
+/** Remembers the workspace as the last one used. */
+export const saveLastWorkspace = (id: string) =>
+  fetch(`/api/workspaces/${encodeURIComponent(id)}/last-used`, { method: "POST" }).then(() => undefined);

@@ -11,6 +11,7 @@ import { user } from "./db/schema";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
 import { workspaceRoutes } from "./workspaces/routes";
+import { resolveHomeWorkspace } from "./workspaces/service";
 
 export interface AppOptions {
   version: string;
@@ -154,9 +155,13 @@ export function createApp(options: AppOptions) {
     if (!["GET", "HEAD"].includes(c.req.method) || path.split("/").pop()!.includes(".")) return next();
     if (!(await hasAccount())) return path === "/setup" ? next() : c.redirect("/setup");
     if (path === "/setup") return c.redirect("/login");
-    const signedIn = !!(await auth.api.getSession({ headers: c.req.raw.headers }));
-    if (path === "/login") return signedIn ? c.redirect("/") : next();
-    if (path === "/signup") return signedIn ? c.redirect("/") : isSignupAllowed(access) ? next() : c.redirect("/login");
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const signedIn = !!current;
+    // Where a signed-in user lands: the last used workspace.
+    const home = async () => c.redirect(`/w/${await resolveHomeWorkspace(database, current!.user.id)}`);
+    if (normalizePath(path) === "") return signedIn ? home() : c.redirect("/login");
+    if (path === "/login") return signedIn ? home() : next();
+    if (path === "/signup") return signedIn ? home() : isSignupAllowed(access) ? next() : c.redirect("/login");
     return signedIn ? next() : c.redirect("/login");
   });
 

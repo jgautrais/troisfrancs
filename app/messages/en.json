@@ -57,5 +57,8 @@
   "swatch_violet": "Violet",
   "swatch_olive": "Olive",
   "swatch_brick": "Brick",
-  "swatch_slate": "Slate"
+  "swatch_slate": "Slate",
+  "workspace_not_found_title": "Workspace not found",
+  "workspace_not_found_text": "This workspace does not exist, or it is not yours.",
+  "workspace_not_found_back": "Back to my workspaces"
 }

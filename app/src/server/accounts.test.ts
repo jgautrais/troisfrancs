@@ -158,9 +158,14 @@ test("pages redirect to sign-in without a session, and setup is closed once an a
   expect((await f.request("/login")).status).toBe(200);
 
   const authed = await f.request("/", { headers: { cookie } });
-  expect(authed.status).toBe(200);
-  expect(await authed.text()).toContain("<title>shell</title>");
-  expect((await f.request("/login", { headers: { cookie } })).headers.get("location")).toBe("/");
+  expect(authed.status).toBe(302);
+  const target = authed.headers.get("location")!;
+  expect(target).toMatch(/^\/w\/[0-9A-Za-z]{12}$/);
+  const page = await f.request(target, { headers: { cookie } });
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain("<title>shell</title>");
+  expect((await f.request(target)).headers.get("location")).toBe("/login");
+  expect((await f.request("/login", { headers: { cookie } })).headers.get("location")).toMatch(/^\/w\/[0-9A-Za-z]{12}$/);
 });
 
 test("sessions last 30 days and are extended with use", async () => {

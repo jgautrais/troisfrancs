@@ -3,7 +3,7 @@ import type { Database } from "../db";
 import { user, workspace, workspaceMember } from "../db/schema";
 import { generateId } from "../ids";
 import { DEFAULT_SWATCH, SWATCHES, type Swatch } from "../swatches";
-import { OWNER_ROLE } from "../workspaces";
+import { createDefaultWorkspace, OWNER_ROLE } from "../workspaces";
 
 export const NAME_MAX = 40;
 export const WORKSPACES_MAX = 20;
@@ -115,4 +115,21 @@ export function deleteWorkspace(database: Database, userId: string, id: string, 
 
 export async function setLastWorkspace(database: Database, userId: string, id: string) {
   await database.db.update(user).set({ lastWorkspaceId: id }).where(eq(user.id, userId));
+}
+
+/**
+ * Where `/` leads: the last used workspace when the user still belongs to it, else the first one in alphabetical
+ * order. A user without any workspace (the Default workspace hook failed) gets a new Default workspace.
+ */
+export function resolveHomeWorkspace(database: Database, userId: string): Promise<string> {
+  return forUser(database, userId, async (tx) => {
+    const [workspaces, [row]] = await Promise.all([
+      listOf(tx, userId),
+      tx.select({ last: user.lastWorkspaceId, locale: user.locale }).from(user).where(eq(user.id, userId)),
+    ]);
+    const last = workspaces.find((w) => w.id === row?.last);
+    if (last) return last.id;
+    if (workspaces.length > 0) return workspaces[0].id;
+    return createDefaultWorkspace(tx, userId, row?.locale);
+  });
 }

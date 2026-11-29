@@ -31,7 +31,7 @@ test("setup, sign in, home, sign out", async ({ page }) => {
   await page.getByLabel("Email").fill(admin.email);
   await page.getByLabel("Password").fill(admin.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/);
   await expect(page.getByRole("heading", { name: `Hello ${admin.name}` })).toBeVisible();
 
   // Sign out: back to the sign-in page, and the home page is protected again.
@@ -77,7 +77,7 @@ test("with sign-up open, a new user creates an account and signs in", async ({ p
 
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/);
   await expect(page.getByRole("heading", { name: "Hello Linus Local" })).toBeVisible();
 
   // Signing in again works with the same password.
