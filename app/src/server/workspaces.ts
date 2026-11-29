@@ -14,7 +14,7 @@ export function defaultWorkspaceName(locale: string | null | undefined): string 
 
 type Db = Database["db"];
 /** Either the database or a transaction of it. */
-type Executor = Pick<Db, "insert" | "select" | "delete">;
+type Executor = Pick<Db, "transaction">;
 
 /** Creates the Default workspace of a user, with the user as its owner. */
 export async function createDefaultWorkspace(
@@ -23,8 +23,11 @@ export async function createDefaultWorkspace(
   locale: string | null | undefined,
 ): Promise<string> {
   const id = generateId();
-  await executor.insert(workspace).values({ id, name: defaultWorkspaceName(locale), color: DEFAULT_SWATCH });
-  await executor.insert(workspaceMember).values({ workspaceId: id, userId, role: OWNER_ROLE });
+  // Together or not at all: a workspace without member could never be reached again.
+  await executor.transaction(async (tx) => {
+    await tx.insert(workspace).values({ id, name: defaultWorkspaceName(locale), color: DEFAULT_SWATCH });
+    await tx.insert(workspaceMember).values({ workspaceId: id, userId, role: OWNER_ROLE });
+  });
   return id;
 }
 

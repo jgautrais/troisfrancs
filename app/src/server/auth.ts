@@ -50,8 +50,14 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
             if (row.n === 0) return false;
           },
           // Every path that creates a user (setup, seed, sign-up form, identity provider) ends here.
+          // Best effort: a failure here must not undo the account being created (the password is linked right
+          // after this hook). Going to `/` creates the Default workspace of a user who has none.
           after: async (created) => {
-            await createDefaultWorkspace(database.db, created.id, (created as { locale?: string | null }).locale);
+            try {
+              await createDefaultWorkspace(database.db, created.id, (created as { locale?: string | null }).locale);
+            } catch (error) {
+              console.error(`Default workspace not created for user ${created.id}; it is created on first visit`, error);
+            }
           },
         },
       },

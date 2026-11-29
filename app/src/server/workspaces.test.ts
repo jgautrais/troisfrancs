@@ -2,14 +2,15 @@ import { afterAll, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { createAuth, createAccount } from "./auth";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
-import { user, workspace, workspaceMember } from "./db/schema";
+import { account, user, workspace, workspaceMember } from "./db/schema";
 import { createTestDatabase } from "./test-db";
 import { SWATCHES } from "./swatches";
+import { resolveHomeWorkspace } from "./workspaces/service";
 import { createDefaultWorkspace, defaultWorkspaceName, deleteUser } from "./workspaces";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -131,4 +132,27 @@ test("the last used workspace becomes null when the workspace disappears", async
   await database.db.delete(workspace).where(eq(workspace.id, own.id));
   const [row] = await database.db.select().from(user).where(eq(user.id, ada.id));
   expect(row.lastWorkspaceId).toBeNull();
+});
+
+test("a failing Default workspace does not break account creation: the password is linked and / recreates it", async () => {
+  const { database, auth } = await withAuth();
+  await database.db.execute(sql`CREATE FUNCTION refuse_workspace() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await database.db.execute(sql`CREATE TRIGGER refuse BEFORE INSERT ON workspace FOR EACH ROW EXECUTE FUNCTION refuse_workspace()`);
+  const created = await createAccount(auth, { name: "Ada", email: "ada@example.com", password: "correct horse battery", role: "admin" });
+  const accounts = await database.db.select().from(account).where(eq(account.userId, created.id));
+  expect(accounts.map((a) => a.providerId)).toEqual(["credential"]);
+  expect(await workspacesOf(database, created.id)).toHaveLength(0);
+  await database.db.execute(sql`DROP TRIGGER refuse ON workspace`);
+  const id = await resolveHomeWorkspace(database, created.id);
+  expect((await workspacesOf(database, created.id)).map((w) => w.id)).toEqual([id]);
+});
+
+test("the Default workspace and its membership are created together or not at all", async () => {
+  const { database, auth } = await withAuth();
+  const created = await createAccount(auth, { name: "Ada", email: "ada@example.com", password: "correct horse battery", role: "admin" });
+  await database.db.delete(workspace);
+  await database.db.execute(sql`CREATE FUNCTION refuse_member() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await database.db.execute(sql`CREATE TRIGGER refuse BEFORE INSERT ON workspace_member FOR EACH ROW EXECUTE FUNCTION refuse_member()`);
+  await expect(createDefaultWorkspace(database.db, created.id, "fr")).rejects.toThrow();
+  expect(await database.db.select().from(workspace)).toHaveLength(0);
 });
