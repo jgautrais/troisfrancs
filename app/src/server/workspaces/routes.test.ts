@@ -22,7 +22,7 @@ afterAll(async () => {
   await Promise.all(cleanups.map((c) => c()));
 }, 60_000);
 
-async function fresh() {
+async function fresh(wrap: (database: ReturnType<typeof createDb>) => ReturnType<typeof createDb> = (d) => d) {
   const testDb = await createTestDatabase();
   const database = createDb(testDb.url);
   await runMigrations(database);
@@ -34,7 +34,7 @@ async function fresh() {
   const app = createApp({
     version: "test",
     webRoot,
-    database,
+    database: wrap(database),
     baseUrl: BASE_URL,
     secret: "test-secret-test-secret-test-secret-0123",
     setupToken,
@@ -190,4 +190,33 @@ test("the last used workspace is stored, and forgotten when that workspace is de
   expect(b.last).toBeNull();
   await api(f.a, "DELETE", `/api/workspaces/${body.id}`, { name: "Asso" });
   expect((await api(f.a, "GET", "/api/workspaces")).body.lastWorkspaceId).toBeNull();
+});
+
+test("the membership check runs once per request, on the workspace itself and below it", async () => {
+  let checks = 0;
+  // Counts the reads of workspace_member (only the workspace middleware makes any on these routes).
+  const counting = (database: ReturnType<typeof createDb>) => ({
+    ...database,
+    db: new Proxy(database.db, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (key !== "select") return value;
+        return (...args: unknown[]) => {
+          const builder = (value as (...a: unknown[]) => any).apply(target, args);
+          const from = builder.from.bind(builder);
+          builder.from = (table: unknown) => {
+            if (table === workspaceMember) checks++;
+            return from(table);
+          };
+          return builder;
+        };
+      },
+    }),
+  });
+  const { f } = await fresh(counting);
+  for (const path of [`/api/workspaces/${f.a.workspaceId}`, `/api/workspaces/${f.a.workspaceId}/nothing`]) {
+    checks = 0;
+    await f.as(f.a, path, {});
+    expect(checks).toBe(1);
+  }
 });

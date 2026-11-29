@@ -15,7 +15,7 @@ export const WORKSPACE_NOT_FOUND = { error: "workspace_not_found" } as const;
 
 /**
  * `/api/workspaces`: the user's own workspaces (list, create) and, under `/:id`, everything that lives in one.
- * The middleware on `/:id` and `/:id/*` is the isolation: session required (401), membership checked (404 otherwise,
+ * The middleware on `/:id/*` (the workspace itself included) is the isolation: session required (401), membership checked (404 otherwise,
  * whatever the role: an administrator gets no exception), then the workspace and its scope are put in the context.
  */
 export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth> }) {
@@ -41,7 +41,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     c.set("scope", createScope(database, row.id));
     return next();
   };
-  routes.use("/:id", resolve);
+  // `/:id/*` also matches `/:id`: registering both would run the check twice.
   routes.use("/:id/*", resolve);
 
   const respond = <T>(c: Context<WorkspaceEnv>, out: Outcome<T>, status: 200 | 201 = 200) =>
