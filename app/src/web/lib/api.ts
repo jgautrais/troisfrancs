@@ -127,3 +127,32 @@ export async function fetchWorkspaces(): Promise<WorkspaceList | null> {
 /** Remembers the workspace as the last one used. */
 export const saveLastWorkspace = (id: string) =>
   fetch(`/api/workspaces/${encodeURIComponent(id)}/last-used`, { method: "POST" }).then(() => undefined);
+
+export type WorkspaceResult = { workspace: WorkspaceSummary } | { code: string };
+
+async function workspaceCall(path: string, method: string, body?: unknown): Promise<{ ok: true; body: any } | { ok: false; code: string }> {
+  const res = await fetch(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  return res.ok ? { ok: true, body: json } : { ok: false, code: json?.error ?? "" };
+}
+
+/** Each call returns the workspace, or the error code of the server. */
+export async function createWorkspace(input: { name: string; color?: string }): Promise<WorkspaceResult> {
+  const out = await workspaceCall("/api/workspaces", "POST", input);
+  return out.ok ? { workspace: out.body } : { code: out.code };
+}
+
+export async function updateWorkspace(id: string, changes: { name?: string; color?: string }): Promise<WorkspaceResult> {
+  const out = await workspaceCall(`/api/workspaces/${encodeURIComponent(id)}`, "PATCH", changes);
+  return out.ok ? { workspace: out.body } : { code: out.code };
+}
+
+/** Null on success, else the error code. */
+export async function deleteWorkspace(id: string, name: string): Promise<string | null> {
+  const out = await workspaceCall(`/api/workspaces/${encodeURIComponent(id)}`, "DELETE", { name });
+  return out.ok ? null : out.code;
+}

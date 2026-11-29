@@ -131,6 +131,35 @@
     border-radius: var(--radius);
   }
 
+  /* Confirmation dialog: a card with an ink border, no shadow; the backdrop only dims the page. */
+  .dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    margin: auto;
+    padding: var(--space-6);
+    color: var(--ink-body);
+    background: var(--bg-card);
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-card);
+  }
+  .dialog::backdrop { background: var(--bg-table); opacity: 0.8; }
+
+  /* Choice of a swatch: dot and name, the chosen one boxed in ink, a focus ring from the keyboard. */
+  .swatch-option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--ink);
+    cursor: pointer;
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius);
+  }
+  .swatch-option:hover { background: var(--bg-active); }
+  .swatch-option:has(input:checked) { border-color: var(--ink); font-weight: var(--weight-semibold); }
+  .swatch-option:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
   /* Entry of the header menus. */
   .menu-item {
     display: flex;

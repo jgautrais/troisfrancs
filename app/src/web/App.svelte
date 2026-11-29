@@ -4,6 +4,7 @@
   import { fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
   import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
+  import Workspaces from "./pages/Workspaces.svelte";
   import Profile from "./pages/Profile.svelte";
   import Home from "./pages/Home.svelte";
   import Login from "./pages/Login.svelte";
@@ -22,6 +23,7 @@
   let user = $state<CurrentUser | null>(null);
   let workspace = $state<WorkspaceSummary | null>(null);
   let workspaces = $state<WorkspaceSummary[]>([]);
+  let lastWorkspaceId = $state<string | null>(null);
   let ready = $state(publicPage !== null);
 
   onMount(async () => {
@@ -47,6 +49,7 @@
     const list = await fetchWorkspaces();
     if (!list) return;
     workspaces = list.workspaces;
+    lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "workspaces") return;
     if (route.page === "workspace") {
@@ -115,6 +118,8 @@
       <Login />
     {:else if user && route.page === "profile"}
       <Profile />
+    {:else if user && route.page === "workspaces"}
+      <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
       <Home {user} {workspace} />
     {:else if user && route.page === "workspace"}
