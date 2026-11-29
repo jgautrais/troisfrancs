@@ -53,7 +53,7 @@ Ultramarine (`--accent`) marks three things only: main actions (the primary butt
 
 The user's palette is eight named swatches, in this order: `--swatch-blue`, `--swatch-teal`, `--swatch-ochre`, `--swatch-plum`, `--swatch-violet`, `--swatch-olive`, `--swatch-brick`, `--swatch-slate`. Workspaces use them first, categories later. Only the swatch key is stored, never a hex value. Each has a value per theme and keeps at least 3:1 against `--bg-paper` and `--bg-card`.
 
-- The dot (pastille) sits next to the name and is never alone: the name always carries the meaning too.
+- The dot (pastille) is a square with `--radius` corners (never a circle), decorative, next to the name and never alone: the name always carries the meaning too.
 - A 3px strip in the swatch colour runs along the top of the header.
 - Surfaces are never tinted: no coloured background, card or band.
 
