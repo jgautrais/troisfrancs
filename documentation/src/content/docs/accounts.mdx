@@ -1,0 +1,57 @@
+---
+title: Accounts
+description: Track where your money is with accounts, each with its own currency and balance.
+sidebar:
+  order: 7
+---
+
+An account is a place where you keep money: a checking account, a savings book, a wallet, a jar of coins. Accounts live inside a [workspace](/workspaces/) and appear on its home page. This page is about these accounts. For the accounts people use to sign in, see [User accounts & sign-in](/user-accounts-and-sign-in/).
+
+## What an account has
+
+- A **name**, for example "Checking".
+- A **colour**, shown as a dot next to the name. Without a choice, troisfrancs picks the first colour you do not use yet in the workspace. Several accounts can share a colour.
+- A **currency**, for example EUR or JPY.
+- An **opening balance**: how much the account holds when you start tracking it. It can be negative, for an overdraft or a credit card.
+
+The **balance** shown for an account is its opening balance plus the operations recorded on it. Operations are not available yet, so for now the balance is the opening balance.
+
+## Create, edit and delete
+
+A workspace without accounts shows an empty page with a **Create an account** button. Once it has accounts, use **Add an account**. Select an account in the list to edit it.
+
+The currency of a new account is the one of the last account you created in the workspace, or EUR for the first one. The currency picker lists EUR, USD, GBP, CHF, CAD and JPY first, then every other currency, with a search field.
+
+## Enter an amount
+
+The amount field works like a cash register: digits enter from the right, so you never type the decimal mark. Typing `1`, `2`, `3`, `4`, `5`, `6` gives `1,234.56` (or `1 234,56` in French). The currency decides how many decimals the field has.
+
+- **Sign.** An amount is positive by default. Use the **+/−** button next to the field to make it negative, or press `-` on a physical keyboard.
+- **Correct.** Backspace removes the last digit, and the **C** button resets the field to zero.
+- **Paste.** A pasted amount is read as a whole: a comma or a point both work as the decimal mark, and spaces are ignored. `-1 234,5` and `-1234.50` are the same amount. A pasted amount with more decimals than the currency has is refused, and JPY has no decimals: `12.5` is refused for a yen account.
+- **Limit.** An amount cannot exceed 10 000 000 000 in the main unit of a currency with two decimals (10^12 of the smallest unit, so 1 000 000 000 000 yen).
+- The field cannot stay empty: it starts at zero.
+
+Behind the scenes troisfrancs only stores whole numbers of the smallest unit of the currency (cents for EUR, whole yen for JPY), never decimals, so sums are always exact.
+
+## Totals by currency
+
+Under the list, troisfrancs shows one total per currency. It never converts: an account in euros and an account in dollars give two totals, not one. Negative balances count in the total.
+
+## Change the currency of an account
+
+You can change the currency of an account in the edit dialog. **Nothing is converted**: the same number is read in the new currency, so 1,250.00 EUR becomes 1,250.00 USD, and 1250 JPY becomes 12.50 EUR. The dialog reminds you of this. When the new currency has fewer decimals, the number is read as written in the smallest unit: check the opening balance after the change.
+
+## Limits
+
+- A name has 1 to 40 characters.
+- Names are unique inside a workspace, and the comparison ignores case: `Checking` and `checking` are the same name. Two workspaces can have accounts with the same name.
+- A workspace holds 50 accounts at most.
+
+## Deletion is permanent
+
+To delete an account, open it, select **Delete**, and retype its exact name. The button stays disabled while the name differs. Deleting an account removes it and its balance immediately: there is no trash and no undo. You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
+
+## Isolation
+
+Accounts belong to one workspace, and a workspace belongs to one user. Nobody sees the accounts of another user's workspace, administrators included. Requests about them get the same "not found" answer as for an account that does not exist. The checks happen on the server for every request, not only in the interface.
