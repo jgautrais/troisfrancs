@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Runs after auth.e2e.ts, which created the account.
 const email = "ada@example.com";
@@ -6,13 +6,17 @@ const name = "Ada Lovelace";
 const oldPassword = "correct horse battery";
 const newPassword = "a much better password";
 
-test("language choice and password change", async ({ page }) => {
-  // Close to the default 30 s: sign-in attempts are rate limited and the run is slow under load.
-  test.setTimeout(90_000);
-  await page.goto("/login");
+// Each test stays short: on a loaded machine every page load and sign-in is slow, and one long
+// story went over the default 30 s (the time is spread over the steps, no single one is slow).
+async function signIn(page: Page, password: string) {
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(oldPassword);
+  await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("the language choice is applied at once and survives signing in again", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Hello ${name}` })).toBeVisible();
 
   // The language changes at once, without a reload.
@@ -26,12 +30,16 @@ test("language choice and password change", async ({ page }) => {
   // It survives signing out and in again (the sign-in page itself follows the browser, which asks for English).
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(oldPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, oldPassword);
+  await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
+});
+
+// Last: it changes the password of the account the other tests sign in with.
+test("the password change refuses a wrong current password, then only the new one signs in", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  // Change the password: a wrong current one is refused.
   await page.getByText(name, { exact: true }).click();
   await page.getByRole("link", { name: "Profil" }).click();
   await expect(page).toHaveURL(/\/profile$/);
@@ -47,9 +55,7 @@ test("language choice and password change", async ({ page }) => {
   // Only the new password works now.
   await page.getByText(name, { exact: true }).click();
   await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(oldPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, oldPassword);
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Password").fill(newPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
