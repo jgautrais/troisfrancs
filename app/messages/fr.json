@@ -89,5 +89,8 @@
   "workspace_error_limit": "Vous avez atteint la limite de 20 portefeuilles.",
   "workspace_error_last": "Le dernier portefeuille ne peut pas être supprimé.",
   "workspace_error_mismatch": "Le nom saisi ne correspond pas.",
-  "workspace_error_gone": "Ce portefeuille n'existe plus."
+  "workspace_error_gone": "Ce portefeuille n'existe plus.",
+  "currency_search_placeholder": "Rechercher par code ou nom",
+  "currency_none_found": "Aucune monnaie ne correspond.",
+  "currency_results": "{count} monnaies"
 }

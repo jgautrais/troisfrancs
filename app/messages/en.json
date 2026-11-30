@@ -89,5 +89,8 @@
   "workspace_error_limit": "You have reached the limit of 20 workspaces.",
   "workspace_error_last": "The last workspace cannot be deleted.",
   "workspace_error_mismatch": "The name you typed does not match.",
-  "workspace_error_gone": "This workspace no longer exists."
+  "workspace_error_gone": "This workspace no longer exists.",
+  "currency_search_placeholder": "Search by code or name",
+  "currency_none_found": "No currency matches.",
+  "currency_results": "{count} currencies"
 }
