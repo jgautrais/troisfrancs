@@ -56,7 +56,10 @@ test("setup, sign in, home, sign out", async ({ page }) => {
 });
 
 async function createAdmin(page: Page, base: string, logFile: string) {
-  const res = await page.request.post(`${base}/api/setup`, { data: { ...admin, token: setupToken(logFile) } });
+  const res = await page.request.post(`${base}/api/setup`, {
+    data: { ...admin, token: setupToken(logFile) },
+    headers: { origin: base },
+  });
   expect(res.ok()).toBe(true);
 }
 

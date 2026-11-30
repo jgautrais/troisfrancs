@@ -8,6 +8,7 @@ import type { OidcSettings } from "./oidc";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
+import { originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
 import { workspaceRoutes } from "./workspaces/routes";
@@ -39,6 +40,8 @@ type Peer = { requestIP?: (req: Request) => { address: string } | null };
 /** The router ignores a trailing slash and the case: compare paths the same way. */
 const normalizePath = (path: string) => path.toLowerCase().replace(/\/+$/, "");
 
+const isAuthPath = (path: string) => /^\/api\/auth(\/|$)/.test(normalizePath(path));
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createApp(options: AppOptions) {
@@ -62,6 +65,10 @@ export function createApp(options: AppOptions) {
     const [row] = await database.db.select({ n: count() }).from(user);
     return row.n > 0;
   };
+
+  // Every write route under /api, now and later; /api/auth/* is covered by Better Auth itself.
+  const guard = originGuard(options.baseUrl);
+  app.use("/api/*", (c, next) => (isAuthPath(c.req.path) ? next() : guard(c, next)));
 
   app.get("/api/health", async (c) => {
     try {
@@ -146,7 +153,7 @@ export function createApp(options: AppOptions) {
     await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
     return c.json({ ok: true });
   });
-  app.route("/api/workspaces", workspaceRoutes({ database, auth, baseUrl: options.baseUrl }));
+  app.route("/api/workspaces", workspaceRoutes({ database, auth }));
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   // Page guard: a page is any path without a file extension.
