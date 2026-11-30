@@ -8,7 +8,7 @@ import type { OidcSettings } from "./oidc";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
-import { originGuard } from "./origin-guard";
+import { isAuthPath, normalizePath, originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
 import { workspaceRoutes } from "./workspaces/routes";
@@ -36,11 +36,6 @@ export interface AppOptions {
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
-
-/** The router ignores a trailing slash and the case: compare paths the same way. */
-const normalizePath = (path: string) => path.toLowerCase().replace(/\/+$/, "");
-
-const isAuthPath = (path: string) => /^\/api\/auth(\/|$)/.test(normalizePath(path));
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

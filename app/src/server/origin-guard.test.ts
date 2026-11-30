@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createApp } from "./app";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
+import { isAuthPath } from "./origin-guard";
 import { createTestDatabase } from "./test-db";
 
 const BASE_URL = "http://tf.test";
@@ -29,17 +30,21 @@ const app = createApp({
   setupToken: "TESTTOKEN123",
 });
 
-const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
-
-/** Every write route registered in the app, whoever mounted it, except the ones of Better Auth (`/api/auth/*`). */
+/**
+ * Every route that may change data and is registered in the app, whoever mounted it, except `/api/auth/*` (Better Auth).
+ * Any method but GET/HEAD counts, unknown ones too; `ALL` entries (`app.all`, `app.use`) are tried as POST.
+ * `ALL` entries outside `/api` (the static files, the page guard) serve pages, not data: they are left out.
+ */
 function writeRoutes() {
   const seen = new Map<string, { method: string; path: string }>();
   for (const r of app.routes) {
-    if (!WRITE_METHODS.includes(r.method)) continue;
-    if (r.path === "/api/auth" || r.path.startsWith("/api/auth/")) continue;
+    if (r.method === "GET" || r.method === "HEAD") continue;
+    if (r.method === "ALL" && !r.path.startsWith("/api")) continue;
+    if (isAuthPath(r.path)) continue;
+    const method = r.method === "ALL" ? "POST" : r.method;
     // `:id` and `*` become a dummy value: a path that matches the route.
     const path = r.path.replace(/:[^/]+/g, "x").replace(/\*/g, "x");
-    seen.set(`${r.method} ${path}`, { method: r.method, path });
+    seen.set(`${method} ${path}`, { method, path });
   }
   return [...seen.values()];
 }
