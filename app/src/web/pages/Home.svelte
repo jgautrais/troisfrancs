@@ -1,12 +1,71 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
-  import type { CurrentUser, WorkspaceSummary } from "../lib/api";
+  import { fetchAccounts, type CurrentUser, type WorkspaceSummary } from "../lib/api";
+  import { accountBalance, sortAccounts, totalsByCurrency, type Account } from "../lib/accounts";
+  import { swatchColor } from "../lib/workspace-menu";
+  import Amount from "../components/Amount.svelte";
 
-  let { user, workspace }: { user: CurrentUser; workspace: WorkspaceSummary } = $props();
+  /**
+   * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
+   * given by the page that hosts the dialog, and do nothing until it exists.
+   */
+  let { user, workspace, oncreate = () => {}, onedit = () => {} }: {
+    user: CurrentUser;
+    workspace: WorkspaceSummary;
+    oncreate?: () => void;
+    onedit?: (account: Account) => void;
+  } = $props();
+
+  /** `null` while loading, `"error"` when the request failed. */
+  let loaded = $state<Account[] | "error" | null>(null);
+
+  $effect(() => {
+    const id = workspace.id;
+    loaded = null;
+    fetchAccounts(id).then((list) => {
+      if (id === workspace.id) loaded = list ?? "error";
+    });
+  });
+
+  const accounts = $derived(Array.isArray(loaded) ? sortAccounts(loaded) : []);
+  const totals = $derived(totalsByCurrency(accounts));
 </script>
 
-<section class="mx-auto max-w-3xl" data-workspace={workspace.id}>
-  <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
-  <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
-  <p class="mt-6 border border-line-strong bg-band p-4 text-ink-muted rounded-field">{m.app_tagline()}</p>
+<section class="mx-auto flex max-w-3xl flex-col gap-8" data-workspace={workspace.id}>
+  <div>
+    <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
+    <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
+  </div>
+
+  <section aria-labelledby="accounts-title">
+    <h2 id="accounts-title" class="label mb-3">{m.accounts_title()}</h2>
+    {#if loaded === null}
+      <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
+    {:else if loaded === "error"}
+      <p role="alert" class="alert alert-danger">{m.accounts_error()}</p>
+    {:else if accounts.length === 0}
+      <div class="flex flex-col items-start gap-4 border border-line-strong bg-band p-6 rounded-field" data-empty="accounts">
+        <p class="text-ink-muted">{m.accounts_empty()}</p>
+        <button type="button" class="btn btn-primary" onclick={oncreate}>{m.accounts_create()}</button>
+      </div>
+    {:else}
+      <ul class="m-0 list-none border-t border-line p-0">
+        {#each accounts as a (a.id)}
+          <li class="border-b border-line" data-account={a.name}>
+            <button type="button" class="flex w-full items-center gap-3 py-3 text-left" aria-label={m.account_edit_aria({ name: a.name })} onclick={() => onedit(a)}>
+              <span class="dot" style:background-color={swatchColor(a.color)} aria-hidden="true"></span>
+              <span class="flex-1 text-ink">{a.name}</span>
+              <Amount value={accountBalance(a)} currency={a.currency} size="small" />
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <div class="mt-6 flex flex-col items-end gap-2" data-totals>
+        <h3 class="label">{m.accounts_totals()}</h3>
+        {#each totals as t (t.currency)}
+          <Amount value={t.total} currency={t.currency} size="large" />
+        {/each}
+      </div>
+    {/if}
+  </section>
 </section>

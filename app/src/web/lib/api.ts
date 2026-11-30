@@ -1,3 +1,5 @@
+import type { Account } from "./accounts";
+
 /** Message catalog key for an error returned by the server. */
 export type ErrorKey =
   | "error_invalid_token"
@@ -155,4 +157,10 @@ export async function updateWorkspace(id: string, changes: { name?: string; colo
 export async function deleteWorkspace(id: string, name: string): Promise<string | null> {
   const out = await workspaceCall(`/api/workspaces/${encodeURIComponent(id)}`, "DELETE", { name });
   return out.ok ? null : out.code;
+}
+
+/** The financial accounts of a workspace, null when the request fails. */
+export async function fetchAccounts(workspaceId: string): Promise<Account[] | null> {
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
+  return res.ok ? (await res.json()).accounts : null;
 }

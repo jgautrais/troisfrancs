@@ -102,5 +102,12 @@
   "amount_error_invalid": "This is not a valid amount.",
   "amount_error_no_decimals": "This currency has no decimals.",
   "amount_error_decimals": "No more than {count} decimals for this currency.",
-  "amount_error_out_of_range": "Amount too large."
+  "amount_error_out_of_range": "Amount too large.",
+  "accounts_title": "Accounts",
+  "accounts_loading": "Loading accounts…",
+  "accounts_error": "Accounts could not be loaded.",
+  "accounts_empty": "This workspace has no account yet.",
+  "accounts_create": "Create an account",
+  "accounts_totals": "Total by currency",
+  "account_edit_aria": "Edit {name}"
 }

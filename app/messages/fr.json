@@ -102,5 +102,12 @@
   "amount_error_invalid": "Ce montant n’est pas valide.",
   "amount_error_no_decimals": "Cette monnaie n’a pas de décimale.",
   "amount_error_decimals": "Pas plus de {count} décimales pour cette monnaie.",
-  "amount_error_out_of_range": "Montant trop grand."
+  "amount_error_out_of_range": "Montant trop grand.",
+  "accounts_title": "Comptes",
+  "accounts_loading": "Chargement des comptes…",
+  "accounts_error": "Impossible de charger les comptes.",
+  "accounts_empty": "Ce portefeuille n'a pas encore de compte.",
+  "accounts_create": "Créer un compte",
+  "accounts_totals": "Total par monnaie",
+  "account_edit_aria": "Modifier {name}"
 }
