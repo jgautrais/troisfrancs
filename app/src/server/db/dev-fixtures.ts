@@ -11,5 +11,14 @@ export const devFixtures: FixtureSet = {
   tables: {
     workspace: [{ id: "SampleAssoc1", name: "Association", color: "ochre" }],
     workspace_member: [{ workspaceId: "SampleAssoc1", userId: { $user: SEED_USER.email }, role: "owner" }],
+    // Amounts are integers in minor units (cents; yen have none). "Personnel" is the Default workspace, by name.
+    financial_account: [
+      { workspaceId: { $workspace: "Personnel" }, name: "Compte courant", color: "blue", currency: "EUR", openingBalance: 124_350 },
+      { workspaceId: { $workspace: "Personnel" }, name: "Livret A", color: "teal", currency: "EUR", openingBalance: 850_000 },
+      { workspaceId: { $workspace: "Personnel" }, name: "Carte de crédit", color: "brick", currency: "EUR", openingBalance: -32_075 },
+      { workspaceId: { $workspace: "Personnel" }, name: "Travel USD", color: "ochre", currency: "USD", openingBalance: 215_000 },
+      { workspaceId: "SampleAssoc1", name: "Trésorerie", color: "plum", currency: "EUR", openingBalance: 420_000 },
+      { workspaceId: "SampleAssoc1", name: "Caisse", color: "olive", currency: "EUR", openingBalance: 6_500 },
+    ],
   },
 };

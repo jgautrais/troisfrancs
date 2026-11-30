@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { createAuth } from "../auth";
 import { createTestDatabase } from "../test-db";
 import { devFixtures, SEED_USER } from "./dev-fixtures";
-import { loadFixtures, resolveDates, resolveRelativeDate } from "./fixtures";
+import { loadFixtures, resolveDates, resolveRelativeDate, validateFinancialAccounts } from "./fixtures";
 import { runSeed } from "./seed";
 import { createDb, type Database } from "./index";
 import { runMigrations } from "./migrate";
@@ -157,6 +157,35 @@ test("the development seed gives exactly two workspaces and does not duplicate t
       { name: "Association", color: "ochre", role: "owner" },
       { name: "Personnel", color: "blue", role: "owner" },
     ]);
+  } finally {
+    await seedDatabase.close();
+    await seedDb.drop();
+  }
+});
+
+const sampleRow = { workspaceId: "W", name: "A", color: "blue", currency: "EUR", openingBalance: 0 };
+
+test("sample accounts follow the rules of the API", () => {
+  expect(() => validateFinancialAccounts([sampleRow, { ...sampleRow, workspaceId: "W2" }])).not.toThrow();
+  expect(() => validateFinancialAccounts([sampleRow, { ...sampleRow, name: " a " }])).toThrow(/already used/);
+  expect(() => validateFinancialAccounts([{ ...sampleRow, name: "x".repeat(41) }])).toThrow(/invalid name/);
+  expect(() => validateFinancialAccounts([{ ...sampleRow, color: "crimson" }])).toThrow(/invalid color/);
+  expect(() => validateFinancialAccounts([{ ...sampleRow, currency: "XXY" }])).toThrow(/invalid currency/);
+  expect(() => validateFinancialAccounts([{ ...sampleRow, openingBalance: 1.5 }])).toThrow(/integer/);
+  expect(() => validateFinancialAccounts([{ ...sampleRow, openingBalance: 10 ** 12 + 1 }])).toThrow(/bounds/);
+});
+
+test("the development seed loads sample accounts, with a USD one and a negative one", async () => {
+  const seedDb = await createTestDatabase();
+  const seedDatabase = createDb(seedDb.url);
+  try {
+    await runMigrations(seedDatabase);
+    await runSeed(seedDatabase, "test");
+    const rows = (await seedDatabase.db.execute(sql`
+      select w.name as workspace, a.currency, a.opening_balance::int as balance from financial_account a join workspace w on w.id = a.workspace_id`)) as unknown as { workspace: string; currency: string; balance: number }[];
+    expect(new Set(rows.map((r) => r.workspace))).toEqual(new Set(["Personnel", "Association"]));
+    expect(rows.some((r) => r.currency === "USD")).toBe(true);
+    expect(rows.some((r) => r.balance < 0)).toBe(true);
   } finally {
     await seedDatabase.close();
     await seedDb.drop();

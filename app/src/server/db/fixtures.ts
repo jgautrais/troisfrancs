@@ -2,7 +2,12 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import type { Auth } from "../auth";
 import { createAccount } from "../auth";
 import type { Database } from "./index";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import { isCurrencyCode } from "../../shared/currency";
+import { isValidMinor } from "../../shared/money";
+import { generateId } from "../ids";
+import { isSwatch } from "../swatches";
+import { cleanName } from "../workspaces/service";
 import { appSettings, financialAccount, user, workspace, workspaceMember } from "./schema";
 
 /**
@@ -103,6 +108,57 @@ export function resolveDates(value: unknown, today: Date): unknown {
   return value;
 }
 
+/** Reference to a workspace of the set (or of the database) by name, resolved to its id once the workspaces exist. */
+export interface WorkspaceRef {
+  $workspace: string;
+}
+
+const isWorkspaceRef = (value: unknown): value is WorkspaceRef =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && "$workspace" in value;
+
+/**
+ * Checks the `financial_account` rows of a set with the rules of the API: name of 1 to 40 characters, unique per
+ * workspace regardless of case, palette key, ISO currency code, integer opening balance within bounds.
+ */
+export function validateFinancialAccounts(rows: Record<string, unknown>[]) {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const label = `financial_account "${String(row.name)}"`;
+    const name = cleanName(row.name);
+    if (!name) throw new Error(`Fixtures: ${label}: invalid name`);
+    if (!isSwatch(row.color)) throw new Error(`Fixtures: ${label}: invalid color`);
+    if (!isCurrencyCode(row.currency)) throw new Error(`Fixtures: ${label}: invalid currency`);
+    if (!isValidMinor(row.openingBalance)) throw new Error(`Fixtures: ${label}: opening balance must be an integer in minor units within bounds`);
+    const owner = isWorkspaceRef(row.workspaceId) ? `ref:${row.workspaceId.$workspace}` : `id:${String(row.workspaceId)}`;
+    if (owner === "id:undefined") throw new Error(`Fixtures: ${label}: needs a workspaceId`);
+    const key = `${owner}\0${name.toLowerCase()}`;
+    if (seen.has(key)) throw new Error(`Fixtures: ${label}: name already used in the workspace`);
+    seen.add(key);
+  }
+}
+
+/**
+ * Resolves `{ $workspace: name }` to an id. A name shared by several workspaces is narrowed to those the
+ * accounts of the set belong to (each account has its own "Personnel"); anything still ambiguous is refused.
+ */
+async function resolveWorkspaces(database: Database, rows: Record<string, unknown>[], setUserIds: string[]) {
+  const all = await database.db
+    .select({ id: workspace.id, name: workspace.name, userId: workspaceMember.userId })
+    .from(workspace)
+    .leftJoin(workspaceMember, eq(workspaceMember.workspaceId, workspace.id));
+  const named = [...new Map(all.map((w) => [w.id, w])).values()];
+  const mine = (id: string) => all.some((w) => w.id === id && w.userId !== null && setUserIds.includes(w.userId));
+  return rows.map((row) => {
+    const ref = row.workspaceId;
+    const base = { id: generateId(), ...row };
+    if (!isWorkspaceRef(ref)) return base;
+    let found = named.filter((w) => w.name === ref.$workspace);
+    if (found.length > 1 && setUserIds.length > 0) found = found.filter((w) => mine(w.id));
+    if (found.length !== 1) throw new Error(`Fixtures: workspace "${ref.$workspace}" matches ${found.length} workspaces, expected exactly one`);
+    return { ...base, workspaceId: found[0].id };
+  });
+}
+
 export interface LoadOptions {
   /** The day the relative dates count from; default: now. */
   today?: Date;
@@ -139,11 +195,15 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   const expected = new Map(ids);
   for (const account of set.accounts ?? []) expected.set(account.email.trim().toLowerCase(), "pending");
   prepare(expected);
+  validateFinancialAccounts(set.tables?.financial_account ?? []);
+  const setUserIds: string[] = [];
   for (const account of set.accounts ?? []) {
     const created = await createAccount(auth!, account);
     ids.set(created.email.toLowerCase(), created.id);
+    setUserIds.push(created.id);
   }
   for (const [name, rows] of prepare(ids)) {
-    if (rows.length > 0) await database.db.insert(FIXTURE_TABLES[name]).values(rows);
+    if (rows.length === 0) continue;
+    await database.db.insert(FIXTURE_TABLES[name]).values(name === "financial_account" ? await resolveWorkspaces(database, rows, setUserIds) : rows);
   }
 }
