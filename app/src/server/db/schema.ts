@@ -1,4 +1,5 @@
-import { bigint, boolean, integer, pgTable, primaryKey, text, timestamp, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, boolean, check, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** Key/value settings of the instance. */
 export const appSettings = pgTable("app_settings", {
@@ -95,4 +96,31 @@ export const workspaceMember = pgTable(
     role: text("role").notNull(),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.userId] })],
+);
+
+/**
+ * A financial account (bank account, cash...) of a workspace. Not to be mixed with the `account` table
+ * of the authentication library, which holds sign-in methods: hence the name. The balance is never stored.
+ */
+export const financialAccount = pgTable(
+  "financial_account",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Swatch key, never a colour value. */
+    color: text("color").notNull(),
+    /** ISO 4217 code. */
+    currency: text("currency").notNull(),
+    /** Integer in minor units of `currency`, negative allowed, at most 10^12 in absolute value. */
+    openingBalance: bigint("opening_balance", { mode: "number" }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("financial_account_workspace_name_unique").on(table.workspaceId, sql`lower(${table.name})`),
+    check("financial_account_opening_balance_range", sql`${table.openingBalance} between -1000000000000 and 1000000000000`),
+  ],
 );

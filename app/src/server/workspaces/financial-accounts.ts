@@ -1,0 +1,84 @@
+import { isCurrencyCode } from "../../shared/currency";
+import { isValidMinor } from "../../shared/money";
+import { isSwatch, type Swatch } from "../swatches";
+import type { AccountInput, AccountView, WorkspaceScope } from "./scoped";
+import { cleanName, pickDefaultSwatch, type Failure, type Outcome } from "./service";
+
+export const ACCOUNTS_MAX = 50;
+export const DEFAULT_CURRENCY = "EUR";
+
+const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
+
+const isCurrency = isCurrencyCode;
+
+const collator = new Intl.Collator("en", { sensitivity: "base" });
+const byName = (a: AccountView, b: AccountView) => collator.compare(a.name, b.name) || a.name.localeCompare(b.name);
+
+type Input = { name?: unknown; color?: unknown; currency?: unknown; openingBalance?: unknown };
+
+export async function listAccounts(scope: WorkspaceScope): Promise<AccountView[]> {
+  return (await scope.accounts.list()).sort(byName);
+}
+
+export function createAccount(scope: WorkspaceScope, input: Input): Promise<Outcome<AccountView>> {
+  const name = cleanName(input.name);
+  if (!name) return Promise.resolve(fail("invalid_name", 400));
+  if (input.color !== undefined && !isSwatch(input.color)) return Promise.resolve(fail("invalid_color", 400));
+  if (input.currency !== undefined && !isCurrency(input.currency)) return Promise.resolve(fail("invalid_currency", 400));
+  if (!isValidMinor(input.openingBalance)) return Promise.resolve(fail("invalid_opening_balance", 400));
+  const openingBalance = input.openingBalance;
+  return scope.locked(async (accounts): Promise<Outcome<AccountView>> => {
+    const existing = await accounts.list();
+    if (existing.length >= ACCOUNTS_MAX) return fail("limit_reached", 409);
+    if (existing.some((a) => a.name.toLowerCase() === name.toLowerCase())) return fail("name_taken", 409);
+    const color = (input.color as Swatch | undefined) ?? pickDefaultSwatch(existing.map((a) => a.color));
+    const currency = (input.currency as string | undefined) ?? (await accounts.lastCurrency()) ?? DEFAULT_CURRENCY;
+    const row = await accounts.insert({ name, color, currency, openingBalance });
+    return row === "name_taken" ? fail("name_taken", 409) : { ok: true, value: row };
+  });
+}
+
+/** Changes the given fields of an account (the currency included: same integer, no conversion). */
+export function updateAccount(scope: WorkspaceScope, id: string, input: Input): Promise<Outcome<AccountView>> {
+  const changes: Partial<AccountInput> = {};
+  if (input.name !== undefined) {
+    const name = cleanName(input.name);
+    if (!name) return Promise.resolve(fail("invalid_name", 400));
+    changes.name = name;
+  }
+  if (input.color !== undefined) {
+    if (!isSwatch(input.color)) return Promise.resolve(fail("invalid_color", 400));
+    changes.color = input.color;
+  }
+  if (input.currency !== undefined) {
+    if (!isCurrency(input.currency)) return Promise.resolve(fail("invalid_currency", 400));
+    changes.currency = input.currency;
+  }
+  if (input.openingBalance !== undefined) {
+    if (!isValidMinor(input.openingBalance)) return Promise.resolve(fail("invalid_opening_balance", 400));
+    changes.openingBalance = input.openingBalance;
+  }
+  if (Object.keys(changes).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
+  return scope.locked(async (accounts): Promise<Outcome<AccountView>> => {
+    if (!(await accounts.get(id))) return fail("account_not_found", 404);
+    if (changes.name) {
+      const clash = (await accounts.list()).some((a) => a.id !== id && a.name.toLowerCase() === changes.name!.toLowerCase());
+      if (clash) return fail("name_taken", 409);
+    }
+    const row = await accounts.update(id, changes);
+    if (row === undefined) return fail("account_not_found", 404);
+    return row === "name_taken" ? fail("name_taken", 409) : { ok: true, value: row };
+  });
+}
+
+/** Deletes an account for good, once the typed name matches. The last account of a workspace can go too. */
+export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown): Promise<Outcome<null>> {
+  return scope.locked(async (accounts): Promise<Outcome<null>> => {
+    const current = await accounts.get(id);
+    if (!current) return fail("account_not_found", 404);
+    if (typeof typedName !== "string" || typedName.trim() !== current.name) return fail("name_mismatch", 400);
+    await accounts.remove(id);
+    return { ok: true, value: null };
+  });
+}
+

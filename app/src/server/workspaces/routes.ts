@@ -3,6 +3,7 @@ import { Hono, type Context, type Next } from "hono";
 import type { createAuth } from "../auth";
 import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
+import { createAccount, deleteAccount, listAccounts, updateAccount } from "./financial-accounts";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
 
@@ -66,6 +67,15 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     if (!(await setLastWorkspace(database, c.get("userId"), c.get("workspace").id))) return c.json(WORKSPACE_NOT_FOUND, 404);
     return c.json({ ok: true });
   });
+
+  routes.get("/:id/accounts", async (c) => c.json({ accounts: await listAccounts(c.get("scope")) }));
+  routes.post("/:id/accounts", async (c) => respond(c, await createAccount(c.get("scope"), await body(c)), 201));
+  routes.patch("/:id/accounts/:accountId", async (c) =>
+    respond(c, await updateAccount(c.get("scope"), c.req.param("accountId"), await body(c))),
+  );
+  routes.delete("/:id/accounts/:accountId", async (c) =>
+    respond(c, await deleteAccount(c.get("scope"), c.req.param("accountId"), (await body(c)).name)),
+  );
 
   return routes;
 }

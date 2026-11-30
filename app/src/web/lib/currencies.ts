@@ -1,3 +1,4 @@
+import { knownCurrencies } from "../../shared/currency";
 import type { Locale } from "./format";
 
 export type CurrencyOption = { code: string; name: string };
@@ -8,7 +9,7 @@ export const HEAD_CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "JPY"] as con
 /** Head currencies, then every other ISO 4217 code the runtime knows, each with its localized name. */
 export function currencyOptions(locale: Locale): CurrencyOption[] {
   const names = new Intl.DisplayNames(locale, { type: "currency" });
-  const known = Intl.supportedValuesOf("currency").filter((c) => /^[A-Z]{3}$/.test(c));
+  const known = knownCurrencies();
   const head = HEAD_CURRENCIES.filter((c) => known.includes(c));
   const rest = known.filter((c) => !head.includes(c as (typeof HEAD_CURRENCIES)[number]));
   return [...head, ...rest].map((code) => ({ code, name: names.of(code) ?? code }));

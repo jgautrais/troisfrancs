@@ -3,7 +3,7 @@ import type { Auth } from "../auth";
 import { createAccount } from "../auth";
 import type { Database } from "./index";
 import { inArray } from "drizzle-orm";
-import { appSettings, user, workspace, workspaceMember } from "./schema";
+import { appSettings, financialAccount, user, workspace, workspaceMember } from "./schema";
 
 /**
  * A date written relative to the day the fixtures are loaded, so that sample data always looks recent.
@@ -52,6 +52,7 @@ export const FIXTURE_TABLES: Record<string, PgTable> = {
   app_settings: appSettings,
   workspace,
   workspace_member: workspaceMember,
+  financial_account: financialAccount,
 };
 
 const DAY_MS = 86_400_000;
