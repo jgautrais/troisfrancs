@@ -5,13 +5,13 @@ const nbsp = /[  ]/g;
 const norm = (s: string) => s.replace(nbsp, " ");
 
 test("amounts use the grouping and decimal marks of the language", () => {
-  expect(formatAmount(1234.5, "en", "EUR")).toBe("€1,234.50");
-  expect(norm(formatAmount(1234.5, "fr", "EUR"))).toBe("1 234,50 €");
+  expect(formatAmount(123450, "en", "EUR")).toBe("€1,234.50");
+  expect(norm(formatAmount(123450, "fr", "EUR"))).toBe("1 234,50 €");
 });
 
 test("negative amounts keep their sign", () => {
-  expect(formatAmount(-3, "en", "EUR")).toBe("-€3.00");
-  expect(norm(formatAmount(-3, "fr", "EUR"))).toBe("-3,00 €");
+  expect(formatAmount(-300, "en", "EUR")).toBe("−€3.00");
+  expect(norm(formatAmount(-300, "fr", "EUR"))).toBe("−3,00 €");
 });
 
 test("dates follow the order of the language, in UTC", () => {
