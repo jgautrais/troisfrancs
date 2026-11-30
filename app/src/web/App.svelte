@@ -14,6 +14,8 @@
   import WorkspaceSwitcher from "./components/WorkspaceSwitcher.svelte";
   import { swatchColor } from "./lib/workspace-menu";
   import Logo from "./components/Logo.svelte";
+  import AccountDialog from "./components/AccountDialog.svelte";
+  import type { Account } from "./lib/accounts";
 
   const path = location.pathname;
   const route = parseRoute(path);
@@ -24,6 +26,9 @@
   let workspace = $state<WorkspaceSummary | null>(null);
   let workspaces = $state<WorkspaceSummary[]>([]);
   let lastWorkspaceId = $state<string | null>(null);
+  /** The account dialog: `{}` creates, `{ account }` edits. `accountsVersion` makes the home fetch the list again. */
+  let accountDialog = $state<{ account?: Account } | null>(null);
+  let accountsVersion = $state(0);
   let ready = $state(publicPage !== null);
 
   onMount(async () => {
@@ -122,7 +127,12 @@
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} />
+      <Home {user} {workspace} reload={accountsVersion} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
+      {#if accountDialog}
+        {#key accountDialog}
+          <AccountDialog workspaceId={workspace.id} account={accountDialog.account} onsaved={() => accountsVersion++} onclose={() => (accountDialog = null)} />
+        {/key}
+      {/if}
     {:else if user && route.page === "workspace"}
       <WorkspaceNotFound />
     {/if}

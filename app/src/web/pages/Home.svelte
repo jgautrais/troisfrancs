@@ -9,9 +9,11 @@
    * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
    * given by the page that hosts the dialog, and do nothing until it exists.
    */
-  let { user, workspace, oncreate = () => {}, onedit = () => {} }: {
+  let { user, workspace, reload = 0, oncreate = () => {}, onedit = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
+    /** Changes whenever the accounts were modified elsewhere: the list is fetched again, without the loading state. */
+    reload?: number;
     oncreate?: () => void;
     onedit?: (account: Account) => void;
   } = $props();
@@ -19,9 +21,13 @@
   /** `null` while loading, `"error"` when the request failed. */
   let loaded = $state<Account[] | "error" | null>(null);
 
+  let shownWorkspace: string | null = null;
+
   $effect(() => {
     const id = workspace.id;
-    loaded = null;
+    void reload;
+    if (shownWorkspace !== id) loaded = null;
+    shownWorkspace = id;
     fetchAccounts(id).then((list) => {
       if (id === workspace.id) loaded = list ?? "error";
     });
@@ -60,6 +66,7 @@
           </li>
         {/each}
       </ul>
+      <button type="button" class="btn btn-secondary mt-4" onclick={oncreate}>{m.account_add()}</button>
       <div class="mt-6 flex flex-col items-end gap-2" data-totals>
         <h3 class="label">{m.accounts_totals()}</h3>
         {#each totals as t (t.currency)}

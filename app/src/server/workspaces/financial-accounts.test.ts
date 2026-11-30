@@ -207,6 +207,14 @@ test("currency: valid ISO code, default is the last created account's, else EUR"
   expect((await api(f.a, "PATCH", `${base(f.a)}/${made.id}`, { currency: "ZZZ" })).status).toBe(400);
 });
 
+test("the list tells the currency of the account created last, null without account", async () => {
+  const { f, api, base, create } = await fresh();
+  expect((await api(f.a, "GET", base(f.a))).body.lastCurrency).toBeNull();
+  await create(f.a, { name: "usd", currency: "USD" });
+  await create(f.a, { name: "jpy", currency: "JPY" });
+  expect((await api(f.a, "GET", base(f.a))).body.lastCurrency).toBe("JPY");
+});
+
 test("changing the currency leaves openingBalance as it is", async () => {
   const { f, create, api, base } = await fresh();
   const { body: made } = await create(f.a, { name: "Courant", openingBalance: 123456, currency: "EUR" });

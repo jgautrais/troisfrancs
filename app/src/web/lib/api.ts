@@ -164,3 +164,44 @@ export async function fetchAccounts(workspaceId: string): Promise<Account[] | nu
   const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
   return res.ok ? (await res.json()).accounts : null;
 }
+
+export interface AccountList {
+  accounts: Account[];
+  /** Currency of the account created last in the workspace, null without account. */
+  lastCurrency: string | null;
+}
+
+/** The accounts with what the creation form needs, null when the request fails. */
+export async function fetchAccountList(workspaceId: string): Promise<AccountList | null> {
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
+  if (!res.ok) return null;
+  const body = await res.json();
+  return { accounts: body.accounts, lastCurrency: body.lastCurrency ?? null };
+}
+
+export interface AccountBody {
+  name: string;
+  color: string;
+  currency: string;
+  /** Integer in minor units. */
+  openingBalance: number;
+}
+
+const accountsPath = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`;
+
+/** Each call returns the account, or the error code of the server. */
+export async function createAccount(workspaceId: string, input: AccountBody): Promise<{ account: Account } | { code: string }> {
+  const out = await workspaceCall(accountsPath(workspaceId), "POST", input);
+  return out.ok ? { account: out.body } : { code: out.code };
+}
+
+export async function updateAccount(workspaceId: string, id: string, changes: Partial<AccountBody>): Promise<{ account: Account } | { code: string }> {
+  const out = await workspaceCall(`${accountsPath(workspaceId)}/${encodeURIComponent(id)}`, "PATCH", changes);
+  return out.ok ? { account: out.body } : { code: out.code };
+}
+
+/** Null on success, else the error code. */
+export async function deleteAccount(workspaceId: string, id: string, name: string): Promise<string | null> {
+  const out = await workspaceCall(`${accountsPath(workspaceId)}/${encodeURIComponent(id)}`, "DELETE", { name });
+  return out.ok ? null : out.code;
+}

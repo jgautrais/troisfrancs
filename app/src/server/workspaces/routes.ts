@@ -68,7 +68,11 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     return c.json({ ok: true });
   });
 
-  routes.get("/:id/accounts", async (c) => c.json({ accounts: await listAccounts(c.get("scope")) }));
+  routes.get("/:id/accounts", async (c) => {
+    const scope = c.get("scope");
+    // `lastCurrency` lets the creation form propose the same default as the server.
+    return c.json({ accounts: await listAccounts(scope), lastCurrency: (await scope.accounts.lastCurrency()) ?? null });
+  });
   routes.post("/:id/accounts", async (c) => respond(c, await createAccount(c.get("scope"), await body(c)), 201));
   routes.patch("/:id/accounts/:accountId", async (c) =>
     respond(c, await updateAccount(c.get("scope"), c.req.param("accountId"), await body(c))),
