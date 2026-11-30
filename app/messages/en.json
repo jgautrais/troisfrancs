@@ -92,5 +92,15 @@
   "workspace_error_gone": "This workspace no longer exists.",
   "currency_search_placeholder": "Search by code or name",
   "currency_none_found": "No currency matches.",
-  "currency_results": "{count} currencies"
+  "currency_results": "{count} currencies",
+  "amount_sign_button": "Negative amount",
+  "amount_sign_positive": "Positive",
+  "amount_sign_negative": "Negative",
+  "amount_clear": "Reset to zero",
+  "amount_hint": "Digits enter from the right.",
+  "amount_error_empty": "Enter an amount.",
+  "amount_error_invalid": "This is not a valid amount.",
+  "amount_error_no_decimals": "This currency has no decimals.",
+  "amount_error_decimals": "No more than {count} decimals for this currency.",
+  "amount_error_out_of_range": "Amount too large."
 }

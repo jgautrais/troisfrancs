@@ -169,10 +169,16 @@ export function formatAmount(minor: number, locale: MoneyLocale, currency: strin
 
 /**
  * The number alone: no currency, no grouping, decimal mark of the locale, `−` for negatives
- * (`−1234,56`). Meant to prefill an input; `parseAmount` reads it back.
+ * (`−1234,56`). Meant to prefill an input; `parseAmount` reads it back. `{ grouping: true }` adds
+ * the thousands separator (`−1 234,56`), which `parseAmount` also reads back.
  */
-export function formatAmountPlain(minor: number, locale: MoneyLocale, currency: string): string {
-  return formatExact(minor, locale, currency, { style: "decimal", useGrouping: false });
+export function formatAmountPlain(
+  minor: number,
+  locale: MoneyLocale,
+  currency: string,
+  { grouping = false }: { grouping?: boolean } = {},
+): string {
+  return formatExact(minor, locale, currency, { style: "decimal", useGrouping: grouping });
 }
 
 const MINUS_WORD: Record<string, string> = { en: "minus", fr: "moins" };

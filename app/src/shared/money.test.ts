@@ -159,3 +159,12 @@ describe("round trip", () => {
     }
   }
 });
+
+describe("formatAmountPlain grouping option", () => {
+  test("groups thousands on request, and parseAmount reads it back", () => {
+    expect(formatAmountPlain(123456, "fr", "EUR", { grouping: true })).toBe("1\u202f234,56");
+    expect(formatAmountPlain(-123456, "en", "EUR", { grouping: true })).toBe("−1,234.56");
+    expect(formatAmountPlain(123456, "fr", "EUR")).toBe("1234,56");
+    expect(parseAmount(formatAmountPlain(-123456, "fr", "EUR", { grouping: true }), "fr", "EUR")).toEqual({ ok: true, minor: -123456 });
+  });
+});

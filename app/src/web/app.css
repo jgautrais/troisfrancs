@@ -183,6 +183,103 @@
   .currency-option[aria-selected="true"] { font-weight: var(--weight-semibold); border-left: 3px solid var(--ink); }
   .currency-code { min-width: 3rem; font-family: var(--font-mono); letter-spacing: var(--tracking-label); }
 
+  /* Amount (DESIGN.md, "Amounts"): tabular figures, colour by sign, never wraps. */
+  .amount {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--amount-neg);
+  }
+  .amount[data-tone="pos"] { color: var(--amount-pos); }
+  .amount[data-tone="zero"] { color: var(--ink-muted); }
+  .amount-large {
+    font-family: var(--font-display);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-display);
+  }
+  .amount-small { font-family: var(--font-sans); font-size: var(--text-base); font-weight: var(--weight-regular); }
+
+  /* Amount input: sign cell, right-aligned digits, reset, currency code. */
+  .amount-input { display: flex; flex-direction: column; gap: var(--space-2); }
+  .amount-box {
+    display: flex;
+    align-items: stretch;
+    min-height: 3.5rem;
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius);
+    background: var(--bg-input);
+  }
+  .amount-box:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .amount-box[data-invalid="true"] { border-color: var(--alert-danger); }
+  .amount-sign {
+    min-width: 4rem;
+    border: 0;
+    border-right: 1px solid var(--line-input);
+    border-radius: var(--radius) 0 0 var(--radius);
+    background: var(--bg-sunken);
+    color: var(--amount-pos);
+    font-family: var(--font-display);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-semibold);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .amount-sign[aria-pressed="true"] { background: var(--bg-active); color: var(--amount-neg); }
+  .amount-field {
+    flex: 1;
+    min-width: 0;
+    padding: 0 var(--space-3);
+    border: 0;
+    background: transparent;
+    text-align: right;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-display);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    outline: 0;
+  }
+  .amount-field::placeholder { color: var(--ink-muted); }
+  .amount-box[data-tone="pos"] .amount-field { color: var(--amount-pos); }
+  .amount-box[data-tone="neg"] .amount-field { color: var(--amount-neg); }
+  .amount-clear {
+    min-width: 2.75rem;
+    border: 0;
+    border-left: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+  .amount-clear:hover, .amount-sign:hover { background: var(--bg-active); }
+  .amount-currency {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-3) 0 var(--space-1);
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+  .amount-tag-row { margin: 0; min-height: 1.75rem; }
+  .amount-tag {
+    display: inline-block;
+    padding: 2px var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--amount-pos);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+  }
+  .amount-tag[data-negative="true"] { color: var(--ink); border-color: var(--ink); }
+
   /* Entry of the header menus. */
   .menu-item {
     display: flex;

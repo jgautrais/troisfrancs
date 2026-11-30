@@ -92,5 +92,15 @@
   "workspace_error_gone": "Ce portefeuille n'existe plus.",
   "currency_search_placeholder": "Rechercher par code ou nom",
   "currency_none_found": "Aucune monnaie ne correspond.",
-  "currency_results": "{count} monnaies"
+  "currency_results": "{count} monnaies",
+  "amount_sign_button": "Montant négatif",
+  "amount_sign_positive": "Positif",
+  "amount_sign_negative": "Négatif",
+  "amount_clear": "Remettre à zéro",
+  "amount_hint": "Les chiffres entrent par la droite.",
+  "amount_error_empty": "Saisissez un montant.",
+  "amount_error_invalid": "Ce montant n’est pas valide.",
+  "amount_error_no_decimals": "Cette monnaie n’a pas de décimale.",
+  "amount_error_decimals": "Pas plus de {count} décimales pour cette monnaie.",
+  "amount_error_out_of_range": "Montant trop grand."
 }
