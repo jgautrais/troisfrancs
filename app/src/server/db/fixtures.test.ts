@@ -191,3 +191,56 @@ test("the development seed loads sample accounts, with a USD one and a negative 
     await seedDb.drop();
   }
 });
+
+const countRows = async (table: string) =>
+  ((await database.db.execute(sql.raw(`select count(*)::int as n from ${table}`))) as unknown as { n: number }[])[0].n;
+
+test("an account row aimed at an unknown workspace is refused before anything is inserted, accounts included", async () => {
+  const users = await countRows('"user"');
+  const settings = await countRows("app_settings");
+  const auth = createAuth({ database, baseUrl: "http://localhost:3000", secret: "fixtures-test-secret-fixtures-test-00" });
+  const row = { name: "A", color: "blue", currency: "EUR", openingBalance: 0 };
+  for (const workspaceId of [{ $workspace: "Nowhere" }, "Nowhere00001"]) {
+    await expect(
+      loadFixtures(
+        database,
+        {
+          accounts: [{ name: "Late", email: "late@example.com", password: "late-password-1", role: "user" }],
+          tables: { app_settings: [{ key: "half", value: "v" }], financial_account: [{ ...row, workspaceId }] },
+        },
+        { today, auth },
+      ),
+    ).rejects.toThrow(/Nowhere/);
+    expect(await countRows('"user"')).toBe(users);
+    expect(await countRows("app_settings")).toBe(settings);
+  }
+});
+
+test("a failure while inserting the tables leaves none of them half loaded", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  const settings = await countRows("app_settings");
+  const account = { workspaceId: row.id, name: "Dup test", color: "blue", currency: "EUR", openingBalance: 0 };
+  // The name is already taken in the database: the unique index refuses the row, after app_settings went in.
+  await database.db.execute(sql`insert into financial_account (id, workspace_id, name, color, currency, opening_balance) values ('PreExisting01', ${row.id}, 'dup test', 'blue', 'EUR', 0)`);
+  await expect(
+    loadFixtures(database, { tables: { app_settings: [{ key: "half2", value: "v" }], financial_account: [account] } }, { today }),
+  ).rejects.toThrow();
+  expect(await countRows("app_settings")).toBe(settings);
+});
+
+test("the account name is stored cleaned, and the list order gives distinct creation dates", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  const base = { workspaceId: row.id, color: "blue", openingBalance: 0 };
+  await loadFixtures(database, {
+    tables: {
+      financial_account: [
+        { ...base, name: "  Spaced out  ", currency: "EUR" },
+        { ...base, name: "Second order", currency: "USD" },
+        { ...base, name: "Third order", currency: "JPY" },
+      ],
+    },
+  }, { today });
+  const rows = (await database.db.execute(sql`select name, currency from financial_account where workspace_id = ${row.id} order by created_at desc, id limit 3`)) as unknown as { name: string; currency: string }[];
+  expect(rows.map((r) => r.currency)).toEqual(["JPY", "USD", "EUR"]);
+  expect((await database.db.execute(sql`select 1 from financial_account where workspace_id = ${row.id} and name = 'Spaced out'`)) as unknown as unknown[]).toHaveLength(1);
+});

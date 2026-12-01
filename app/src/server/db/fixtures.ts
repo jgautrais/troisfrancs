@@ -8,6 +8,7 @@ import { isValidMinor } from "../../shared/money";
 import { generateId } from "../ids";
 import { isSwatch } from "../swatches";
 import { cleanName } from "../workspaces/service";
+import { defaultWorkspaceName } from "../workspaces";
 import { appSettings, financialAccount, user, workspace, workspaceMember } from "./schema";
 
 /**
@@ -148,15 +149,41 @@ async function resolveWorkspaces(database: Database, rows: Record<string, unknow
     .leftJoin(workspaceMember, eq(workspaceMember.workspaceId, workspace.id));
   const named = [...new Map(all.map((w) => [w.id, w])).values()];
   const mine = (id: string) => all.some((w) => w.id === id && w.userId !== null && setUserIds.includes(w.userId));
-  return rows.map((row) => {
+  // One INSERT would give every row the same creation date: the order of the list is the order of creation.
+  const start = Date.now();
+  return rows.map((row, i) => {
     const ref = row.workspaceId;
-    const base = { id: generateId(), ...row };
+    const when = new Date(start + i);
+    const base = { id: generateId(), createdAt: when, updatedAt: when, ...row, name: cleanName(row.name) };
     if (!isWorkspaceRef(ref)) return base;
     let found = named.filter((w) => w.name === ref.$workspace);
     if (found.length > 1 && setUserIds.length > 0) found = found.filter((w) => mine(w.id));
     if (found.length !== 1) throw new Error(`Fixtures: workspace "${ref.$workspace}" matches ${found.length} workspaces, expected exactly one`);
     return { ...base, workspaceId: found[0].id };
   });
+}
+
+/**
+ * The workspace an account row points to must exist somewhere: in the set, in the database, or (by name) be the
+ * Default workspace of an account of the set. Checked before the accounts are created, so a typo creates nothing.
+ */
+const DEFAULT_WORKSPACE_NAMES = [defaultWorkspaceName("fr"), defaultWorkspaceName("en")];
+
+async function checkWorkspaceTargets(database: Database, set: FixtureSet, listedIds: Set<unknown>) {
+  const rows = set.tables?.financial_account ?? [];
+  if (rows.length === 0) return;
+  const stored = await database.db.select({ id: workspace.id, name: workspace.name }).from(workspace);
+  const ids = new Set<unknown>([...listedIds, ...stored.map((w) => w.id)]);
+  const names = new Set<string>([...stored.map((w) => w.name), ...(set.tables?.workspace ?? []).map((w) => String(w.name))]);
+  if (set.accounts?.length) for (const name of DEFAULT_WORKSPACE_NAMES) names.add(name);
+  for (const row of rows) {
+    const target = row.workspaceId;
+    if (isWorkspaceRef(target)) {
+      if (!names.has(target.$workspace)) throw new Error(`Fixtures: financial_account "${String(row.name)}": no workspace named "${target.$workspace}"`);
+    } else if (!ids.has(target)) {
+      throw new Error(`Fixtures: financial_account "${String(row.name)}": workspace "${String(target)}" is not a workspace of the set or of the database`);
+    }
+  }
 }
 
 export interface LoadOptions {
@@ -196,14 +223,20 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   for (const account of set.accounts ?? []) expected.set(account.email.trim().toLowerCase(), "pending");
   prepare(expected);
   validateFinancialAccounts(set.tables?.financial_account ?? []);
+  await checkWorkspaceTargets(database, set, listed);
   const setUserIds: string[] = [];
   for (const account of set.accounts ?? []) {
     const created = await createAccount(auth!, account);
     ids.set(created.email.toLowerCase(), created.id);
     setUserIds.push(created.id);
   }
-  for (const [name, rows] of prepare(ids)) {
-    if (rows.length === 0) continue;
-    await database.db.insert(FIXTURE_TABLES[name]).values(name === "financial_account" ? await resolveWorkspaces(database, rows, setUserIds) : rows);
-  }
+  // Every row is resolved before the first insert, and the tables go in together: a failure leaves none of them.
+  const ready = await Promise.all(
+    prepare(ids).map(async ([name, rows]) => [name, name === "financial_account" ? await resolveWorkspaces(database, rows, setUserIds) : rows] as const),
+  );
+  await database.db.transaction(async (tx) => {
+    for (const [name, rows] of ready) {
+      if (rows.length > 0) await tx.insert(FIXTURE_TABLES[name]).values(rows);
+    }
+  });
 }
