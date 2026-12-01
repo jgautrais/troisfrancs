@@ -75,10 +75,10 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
       ? eq(financialAccount.workspaceId, workspaceId)
       : and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, id));
   // A write that loses the race on the name hits the unique index: the transaction is then unusable, so it runs in
-  // a savepoint of its own.
-  const guarded = async <T>(write: () => Promise<T>): Promise<T | "name_taken"> => {
+  // a savepoint of its own, and uses that handle (not the outer one) for its queries.
+  const guarded = async <T>(write: (handle: Pick<Database["db"], "insert" | "update">) => Promise<T>): Promise<T | "name_taken"> => {
     try {
-      return await db.transaction(write);
+      return await db.transaction((handle) => write(handle));
     } catch (error) {
       if (isUniqueViolation(error)) return "name_taken";
       throw error;
@@ -98,8 +98,8 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
           .limit(1)
       )[0]?.currency,
     insert: (input) =>
-      guarded(async () => {
-        const [row] = await db
+      guarded(async (handle) => {
+        const [row] = await handle
           .insert(financialAccount)
           // clock_timestamp(): microseconds, so "the last created" is never a tie.
           .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
@@ -107,8 +107,8 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
         return row;
       }),
     update: (id, changes) =>
-      guarded(async () => {
-        const [row] = await db
+      guarded(async (handle) => {
+        const [row] = await handle
           .update(financialAccount)
           .set({ ...changes, updatedAt: new Date() })
           .where(mine(id))

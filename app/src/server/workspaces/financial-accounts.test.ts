@@ -10,6 +10,7 @@ import { financialAccount, workspace } from "../db/schema";
 import { generateSetupToken } from "../setup-token";
 import { createTestDatabase } from "../test-db";
 import { MAX_MINOR as AMOUNT_MAX_MINOR } from "../../shared/money";
+import { createScope } from "./scoped";
 import { ACCOUNTS_MAX } from "./financial-accounts";
 import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
 
@@ -140,6 +141,22 @@ test("concurrent creations with one name: one wins, the other gets 409", async (
   const results = await Promise.all([1, 2, 3, 4].map(() => create(f.a, { name: "Same" })));
   expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
   expect((await api(f.a, "GET", base(f.a))).body.accounts).toHaveLength(1);
+});
+
+test("a refused name inside a locked scope rolls back to its savepoint only: the transaction stays usable", async () => {
+  const { f, database } = await fresh();
+  const scope = createScope(database, f.a.workspaceId);
+  const input = { name: "Courant", color: "blue", currency: "EUR", openingBalance: 0 };
+  const out = await scope.locked(async (accounts) => {
+    const first = await accounts.insert(input);
+    const dup = await accounts.insert({ ...input, name: "COURANT" });
+    const other = await accounts.insert({ ...input, name: "Livret" });
+    return { first, dup, other };
+  });
+  expect(typeof out.first).toBe("object");
+  expect(out.dup).toBe("name_taken");
+  expect(typeof out.other).toBe("object");
+  expect((await scope.accounts.list()).map((a) => a.name).sort()).toEqual(["Courant", "Livret"]);
 });
 
 test("at most 50 accounts per workspace: the 50th is accepted, the 51st refused", async () => {
