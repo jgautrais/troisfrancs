@@ -39,7 +39,11 @@ export const accountConfirmationMatches = (typed: string, name: string) => typed
 export function accountErrorKey(code: string | undefined) {
   switch (code) {
     case "invalid_name":
-      return "account_error_too_long";
+      return "account_error_name_invalid";
+    case "invalid_currency":
+      return "account_error_currency_invalid";
+    case "invalid_color":
+      return "account_error_color_invalid";
     case "name_taken":
       return "account_error_taken";
     case "limit_reached":

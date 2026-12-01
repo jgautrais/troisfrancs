@@ -134,5 +134,8 @@
   "account_error_mismatch": "Le nom saisi ne correspond pas.",
   "account_error_gone": "Ce compte n'existe plus.",
   "account_error_balance": "Ce solde initial n'est pas valide.",
+  "account_error_name_invalid": "Ce nom n'est pas valide.",
+  "account_error_currency_invalid": "Cette monnaie n'est pas valide.",
+  "account_error_color_invalid": "Cette couleur n'est pas valide.",
   "account_error_balance_empty": "Saisissez un solde initial (0 convient)."
 }

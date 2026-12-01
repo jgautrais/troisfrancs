@@ -134,5 +134,8 @@
   "account_error_mismatch": "The name you typed does not match.",
   "account_error_gone": "This account no longer exists.",
   "account_error_balance": "This opening balance is not valid.",
+  "account_error_name_invalid": "This name is not valid.",
+  "account_error_currency_invalid": "This currency is not valid.",
+  "account_error_color_invalid": "This color is not valid.",
   "account_error_balance_empty": "Enter an opening balance (0 is fine)."
 }

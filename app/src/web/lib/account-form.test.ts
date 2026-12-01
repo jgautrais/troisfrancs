@@ -76,6 +76,9 @@ describe("deletion", () => {
     expect(accountErrorKey("limit_reached")).toBe("account_error_limit");
     expect(accountErrorKey("name_taken")).toBe("account_error_taken");
     expect(accountErrorKey("name_mismatch")).toBe("account_error_mismatch");
+    expect(accountErrorKey("invalid_name")).toBe("account_error_name_invalid");
+    expect(accountErrorKey("invalid_currency")).toBe("account_error_currency_invalid");
+    expect(accountErrorKey("invalid_color")).toBe("account_error_color_invalid");
     expect(accountErrorKey("boom")).toBe("error_generic");
   });
 });

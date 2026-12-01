@@ -46,7 +46,7 @@
   let view = $state<"form" | "delete">("form");
   let typed = $state("");
   const canDelete = $derived(!!account && accountConfirmationMatches(typed, account.name));
-  const nameInvalid = $derived(["account_error_empty", "account_error_too_long", "account_error_taken"].includes(error ?? ""));
+  const nameInvalid = $derived(["account_error_empty", "account_error_too_long", "account_error_taken", "account_error_name_invalid"].includes(error ?? ""));
   const currencyChanged = $derived(!!account && currency !== account.currency);
 
   onMount(() => {
