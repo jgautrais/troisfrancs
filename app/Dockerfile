@@ -17,6 +17,12 @@ FROM deps AS build
 COPY . .
 RUN bun run build
 
+# Everything the server runs, whatever the folder: all of src except the web sources (already built
+# into dist/web) and the tests. A new folder of src is picked up without touching this file.
+FROM deps AS server-src
+COPY src ./src
+RUN rm -rf src/web && find src -name '*.test.ts' -delete
+
 FROM oven/bun:1.4.5-slim
 WORKDIR /app
 
@@ -27,8 +33,7 @@ ENV VERSION=$VERSION NODE_ENV=production PORT=3000 WEB_ROOT=/app/dist/web
 
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
-COPY src/server ./src/server
-COPY src/shared ./src/shared
+COPY --from=server-src /app/src ./src
 COPY drizzle ./drizzle
 COPY --from=build /app/dist/web ./dist/web
 
