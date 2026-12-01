@@ -51,18 +51,20 @@
 
   onMount(() => {
     dialog.showModal();
-    fetchAccountList(workspaceId).then((result) => {
-      if (!result) {
-        loadFailed = true;
-        return;
-      }
-      list = result;
-      // Defaults of a new account depend on the others of the workspace.
-      if (!account) {
-        color = firstUnusedAccountSwatch(result.accounts);
-        currency = defaultCurrency(result.lastCurrency);
-      }
-    });
+    fetchAccountList(workspaceId)
+      .catch(() => null)
+      .then((result) => {
+        if (!result) {
+          loadFailed = true;
+          return;
+        }
+        list = result;
+        // Defaults of a new account depend on the others of the workspace.
+        if (!account) {
+          color = firstUnusedAccountSwatch(result.accounts);
+          currency = defaultCurrency(result.lastCurrency);
+        }
+      });
   });
 
   async function save(event: SubmitEvent) {
@@ -73,8 +75,14 @@
     if (error) return;
     busy = true;
     const body = accountPayload(fields);
-    const out = account ? await updateAccount(workspaceId, account.id, body) : await createAccount(workspaceId, body);
-    busy = false;
+    let out: Awaited<ReturnType<typeof createAccount>>;
+    try {
+      out = account ? await updateAccount(workspaceId, account.id, body) : await createAccount(workspaceId, body);
+    } catch {
+      out = { code: "network" };
+    } finally {
+      busy = false;
+    }
     if ("code" in out) {
       error = accountErrorKey(out.code);
       return;
@@ -87,8 +95,14 @@
     event.preventDefault();
     if (!account || !canDelete || busy) return;
     busy = true;
-    const code = await deleteAccount(workspaceId, account.id, typed);
-    busy = false;
+    let code: string | null;
+    try {
+      code = await deleteAccount(workspaceId, account.id, typed);
+    } catch {
+      code = "network";
+    } finally {
+      busy = false;
+    }
     if (code) {
       error = accountErrorKey(code);
       return;

@@ -19,9 +19,10 @@
       e.preventDefault();
       active = nextIndex(active, e.key, shown.length);
       document.getElementById(optionId(shown[active]?.code))?.scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" && shown[active]) {
+    } else if (e.key === "Enter") {
+      // Enter never submits the surrounding form from the search field.
       e.preventDefault();
-      onchoose(shown[active].code);
+      if (shown[active]) onchoose(shown[active].code);
     }
   }
 </script>

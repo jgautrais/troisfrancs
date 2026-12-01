@@ -133,11 +133,16 @@ export const saveLastWorkspace = (id: string) =>
 export type WorkspaceResult = { workspace: WorkspaceSummary } | { code: string };
 
 async function workspaceCall(path: string, method: string, body?: unknown): Promise<{ ok: true; body: any } | { ok: false; code: string }> {
-  const res = await fetch(path, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, code: "network" };
+  }
   const json = await res.json().catch(() => null);
   return res.ok ? { ok: true, body: json } : { ok: false, code: json?.error ?? "" };
 }
@@ -161,8 +166,8 @@ export async function deleteWorkspace(id: string, name: string): Promise<string 
 
 /** The financial accounts of a workspace, null when the request fails. */
 export async function fetchAccounts(workspaceId: string): Promise<Account[] | null> {
-  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
-  return res.ok ? (await res.json()).accounts : null;
+  const list = await fetchAccountList(workspaceId);
+  return list ? list.accounts : null;
 }
 
 export interface AccountList {
@@ -173,10 +178,14 @@ export interface AccountList {
 
 /** The accounts with what the creation form needs, null when the request fails. */
 export async function fetchAccountList(workspaceId: string): Promise<AccountList | null> {
-  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
-  if (!res.ok) return null;
-  const body = await res.json();
-  return { accounts: body.accounts, lastCurrency: body.lastCurrency ?? null };
+  try {
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    return { accounts: body.accounts, lastCurrency: body.lastCurrency ?? null };
+  } catch {
+    return null;
+  }
 }
 
 export interface AccountBody {

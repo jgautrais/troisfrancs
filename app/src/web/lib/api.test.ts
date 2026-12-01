@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import en from "../../../messages/en.json";
 import fr from "../../../messages/fr.json";
-import { callbackErrorKey, errorKey } from "./api";
+import { callbackErrorKey, createAccount, deleteAccount, errorKey, fetchAccountList, fetchAccounts, updateAccount } from "./api";
 
 test("server error codes map to a message of the catalog", () => {
   expect(errorKey(403, { error: "invalid_token" })).toBe("error_invalid_token");
@@ -27,4 +27,25 @@ test("errors returned to the sign-in page by the identity provider map to a mess
     expect(key in en).toBe(true);
     expect(key in fr).toBe(true);
   }
+});
+
+describe("a network failure is an error value, never an exception", () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => {
+    globalThis.fetch = (() => Promise.reject(new TypeError("network down"))) as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  test("reads give null", async () => {
+    expect(await fetchAccounts("w")).toBeNull();
+    expect(await fetchAccountList("w")).toBeNull();
+  });
+  test("writes give an error code that maps to the generic message", async () => {
+    const body = { name: "A", color: "blue", currency: "EUR", openingBalance: 0 };
+    expect(await createAccount("w", body)).toEqual({ code: "network" });
+    expect(await updateAccount("w", "a", body)).toEqual({ code: "network" });
+    expect(await deleteAccount("w", "a", "A")).toBe("network");
+  });
 });

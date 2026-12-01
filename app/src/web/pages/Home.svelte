@@ -3,6 +3,7 @@
   import { fetchAccounts, type CurrentUser, type WorkspaceSummary } from "../lib/api";
   import { accountBalance, sortAccounts, totalsByCurrency, type Account } from "../lib/accounts";
   import { swatchColor } from "../lib/workspace-menu";
+  import { latestOnly } from "../lib/latest";
   import Amount from "../components/Amount.svelte";
 
   /**
@@ -22,15 +23,20 @@
   let loaded = $state<Account[] | "error" | null>(null);
 
   let shownWorkspace: string | null = null;
+  const nextRequest = latestOnly();
 
   $effect(() => {
     const id = workspace.id;
     void reload;
     if (shownWorkspace !== id) loaded = null;
     shownWorkspace = id;
-    fetchAccounts(id).then((list) => {
-      if (id === workspace.id) loaded = list ?? "error";
-    });
+    // Answers can come back in any order, or fail: only the latest request counts.
+    const isLatest = nextRequest();
+    fetchAccounts(id)
+      .catch(() => null)
+      .then((list) => {
+        if (isLatest()) loaded = list ?? "error";
+      });
   });
 
   const accounts = $derived(Array.isArray(loaded) ? sortAccounts(loaded) : []);
