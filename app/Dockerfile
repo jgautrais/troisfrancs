@@ -28,6 +28,7 @@ ENV VERSION=$VERSION NODE_ENV=production PORT=3000 WEB_ROOT=/app/dist/web
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 COPY src/server ./src/server
+COPY src/shared ./src/shared
 COPY drizzle ./drizzle
 COPY --from=build /app/dist/web ./dist/web
 
