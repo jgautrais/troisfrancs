@@ -127,9 +127,9 @@ function toMinor(negative: boolean, intPart: string, fracPart: string, digits: n
 
 // ---- Formatting ----
 
+/** Display accepts any safe integer, not only the input bound: a total of several accounts may exceed MAX_MINOR. */
 function assertMinor(minor: number): void {
-  const error = minorBoundsError(minor);
-  if (error) throw new RangeError(`Amount must be an integer of minor units within ±${MAX_MINOR}, got ${minor} (${error})`);
+  if (!Number.isSafeInteger(minor)) throw new RangeError(`Amount must be a safe integer of minor units, got ${minor}`);
 }
 
 /** Exact decimal string of |minor| in the currency's precision ("1234.56"), no float division. */
@@ -160,8 +160,8 @@ function formatExact(minor: number, locale: MoneyLocale, currency: string, optio
 /**
  * Display text through Intl, currency included, with a true minus sign: `−€3.00` (en),
  * `−3,00 €` (fr), `1 234,56 $US` (fr, USD; grouping and the space before the symbol are
- * narrow no-break spaces). Zero has no sign. Throws RangeError unless `minor` is an integer of
- * minor units within bounds, so a decimal can never get through by mistake.
+ * narrow no-break spaces). Zero has no sign. Throws RangeError unless `minor` is a safe integer of
+ * minor units (beyond MAX_MINOR is fine: a total can exceed the bound of one amount), so a decimal can never get through by mistake.
  */
 export function formatAmount(minor: number, locale: MoneyLocale, currency: string): string {
   return formatExact(minor, locale, currency, { style: "currency", currency });

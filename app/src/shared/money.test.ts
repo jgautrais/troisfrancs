@@ -117,9 +117,15 @@ describe("formatAmount", () => {
     expect(formatAmount(MAX_MINOR, "en", "EUR")).toBe("€10,000,000,000.00");
     expect(formatAmount(1, "en", "EUR")).toBe("€0.01");
   });
-  test("refuses a decimal or an out-of-range amount", () => {
+  test("a total above the input bound is still displayed, up to the largest safe integer", () => {
+    expect(formatAmount(1.2e12, "en", "EUR")).toBe("€12,000,000,000.00");
+    expect(formatAmount(MAX_MINOR + 1, "en", "EUR")).toBe("€10,000,000,000.01");
+    expect(formatAmountSpoken(-(MAX_MINOR + 1), "en", "EUR")).toContain("minus");
+    expect(formatAmount(Number.MAX_SAFE_INTEGER, "en", "EUR")).toBe("€90,071,992,547,409.91");
+  });
+  test("refuses a decimal or an unsafe amount", () => {
     expect(() => formatAmount(12.5, "en", "EUR")).toThrow(RangeError);
-    expect(() => formatAmount(MAX_MINOR + 1, "en", "EUR")).toThrow(RangeError);
+    expect(() => formatAmount(Number.MAX_SAFE_INTEGER + 1, "en", "EUR")).toThrow(RangeError);
     expect(() => formatAmount(NaN, "en", "EUR")).toThrow(RangeError);
   });
 });

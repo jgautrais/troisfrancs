@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { amountView } from "./amount";
 import { accountBalance, sortAccounts, totalsByCurrency, type Account } from "./accounts";
 
 const acc = (name: string, currency: string, openingBalance: number): Account => ({ id: name, name, color: "blue", currency, openingBalance });
@@ -21,6 +22,12 @@ describe("accounts home logic", () => {
       { currency: "JPY", total: 7 },
       { currency: "USD", total: 1000 },
     ]);
+  });
+
+  test("totals may exceed the input bound and stay displayable", () => {
+    const [total] = totalsByCurrency([acc("a", "EUR", 9e11), acc("b", "EUR", 9e11)]);
+    expect(Number.isSafeInteger(total.total)).toBe(true);
+    expect(() => amountView(total.total, "EUR", "en")).not.toThrow();
   });
 
   test("no account, no total", () => {
