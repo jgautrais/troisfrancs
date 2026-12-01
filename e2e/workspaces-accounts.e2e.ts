@@ -20,7 +20,7 @@ async function signUp(browser: Browser, name: string, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * (process.env.E2E_SLOW ? 4 : 1) });
   await page.waitForLoadState("networkidle");
   return { context, page, workspaceId: page.url().split("/").pop()! };
 }
