@@ -216,14 +216,14 @@ test("Enter in the currency search does not submit, and a network failure shows 
     await search.fill("zzzz");
     await search.press("Enter");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.locator(".alert")).toHaveCount(0);
     await expect(page.locator('[data-account="Net test"]')).toHaveCount(0);
     await search.fill("");
 
     await page.route("**/api/workspaces/*/accounts", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
     const submit = dialog.getByRole("button", { name: "Create the account" });
     await submit.click();
-    await expect(dialog.getByRole("alert")).toContainText("Something went wrong");
+    await expect(dialog.locator(".alert")).toContainText("Something went wrong");
     await expect(submit).toBeEnabled();
     await page.unroute("**/api/workspaces/*/accounts");
     await submit.click();
