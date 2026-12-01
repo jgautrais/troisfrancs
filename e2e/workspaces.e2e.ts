@@ -140,8 +140,10 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
   const base = "http://web-open:3000";
   const secrets = ["Secret ledger", "Private savings"];
 
+  // Better Auth allows 3 sign-ups per 10 s per client address: each user comes from its own (trusted proxy).
+  let nextClient = 100;
   async function signUp(name: string, email: string) {
-    const context = await browser.newContext({ baseURL: base, locale: "en" });
+    const context = await browser.newContext({ baseURL: base, locale: "en", extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${nextClient++}` } });
     const page = await context.newPage();
     await page.goto("/signup");
     await page.getByLabel("Display name").fill(name);

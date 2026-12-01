@@ -7,8 +7,13 @@ const base = "http://web-open:3000";
 
 const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
 
+// Better Auth allows 3 sign-ups per 10 s per client address. Each user comes from its own address (the browser
+// is on a trusted Docker range, so the app believes X-Forwarded-For), or the 3rd quick sign-up is refused.
+let nextClient = 10;
+const clientAddress = () => ({ "x-forwarded-for": `198.51.100.${nextClient++}` });
+
 async function signUp(browser: Browser, name: string, email: string) {
-  const context = await browser.newContext({ baseURL: base, locale: "en" });
+  const context = await browser.newContext({ baseURL: base, locale: "en", extraHTTPHeaders: clientAddress() });
   const page = await context.newPage();
   await page.goto("/signup");
   await page.getByLabel("Display name").fill(name);
