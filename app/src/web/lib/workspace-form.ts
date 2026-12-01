@@ -27,8 +27,8 @@ export function firstUnusedSwatch(workspaces: WorkspaceSummary[]): SwatchKey {
   return SWATCH_KEYS.find((key) => !workspaces.some((w) => w.color === key)) ?? SWATCH_KEYS[0];
 }
 
-/** The delete confirmation: the typed name must equal the workspace name exactly (surrounding spaces ignored, case kept). */
-export const confirmationMatches = (typed: string, name: string) => typed.trim() === name;
+/** The delete confirmation: the typed name must equal the workspace name (surrounding spaces and case ignored: a user's workspace names are unique without case). */
+export const confirmationMatches = (typed: string, name: string) => typed.trim().toLowerCase() === name.toLowerCase();
 
 /** Message key for an error code returned by `/api/workspaces`. */
 export function workspaceErrorKey(code: string | undefined) {

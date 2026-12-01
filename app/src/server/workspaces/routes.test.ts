@@ -164,15 +164,15 @@ test("concurrent creations cannot exceed the limit or duplicate a name", async (
   expect((await names(f.a)).filter((n: string) => n === "Same")).toHaveLength(1);
 });
 
-test("deleting: the name must match exactly, the last workspace stays, the others are untouched", async () => {
+test("deleting: the name must match (case ignored), the last workspace stays, the others are untouched", async () => {
   const { f, api, names, database } = await fresh();
   expect(await api(f.a, "DELETE", `/api/workspaces/${f.a.workspaceId}`, { name: "Personnel" })).toMatchObject({ status: 409, body: { error: "last_workspace" } });
   const { body } = await api(f.a, "POST", "/api/workspaces", { name: "Asso" });
-  for (const typed of [undefined, "", "Perso", "asso", "Asso!", 5]) {
+  for (const typed of [undefined, "", "Perso", "Ass", "Asso!", 5]) {
     expect(await api(f.a, "DELETE", `/api/workspaces/${body.id}`, typed === undefined ? {} : { name: typed })).toMatchObject({ status: 400, body: { error: "name_mismatch" } });
   }
   expect(await names(f.a)).toEqual(["Asso", "Personnel"]);
-  expect((await api(f.a, "DELETE", `/api/workspaces/${body.id}`, { name: " Asso " })).status).toBe(200);
+  expect((await api(f.a, "DELETE", `/api/workspaces/${body.id}`, { name: " aSSO " })).status).toBe(200);
   expect(await names(f.a)).toEqual(["Personnel"]);
   expect(await database.db.select().from(workspace).where(eq(workspace.id, body.id))).toHaveLength(0);
   expect(await database.db.select().from(workspaceMember).where(eq(workspaceMember.workspaceId, body.id))).toHaveLength(0);

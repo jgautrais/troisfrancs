@@ -36,10 +36,11 @@ test("the default swatch is the first unused one, else the first", () => {
   expect(firstUnusedSwatch(all)).toBe("blue");
 });
 
-test("the confirmation must match the name exactly, case included", () => {
+test("the confirmation must match the name, spaces around and case ignored", () => {
   expect(confirmationMatches("Association", "Association")).toBe(true);
   expect(confirmationMatches(" Association ", "Association")).toBe(true);
-  expect(confirmationMatches("association", "Association")).toBe(false);
+  expect(confirmationMatches("association", "Association")).toBe(true);
+  expect(confirmationMatches("assoc", "Association")).toBe(false);
   expect(confirmationMatches("", "Association")).toBe(false);
 });
 

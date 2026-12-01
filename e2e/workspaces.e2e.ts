@@ -110,10 +110,10 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await expect(dialog).toContainText("définitive");
   const confirm = dialog.getByRole("button", { name: "Supprimer définitivement" });
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel(/retapez/).fill("asso");
+  await dialog.getByLabel(/retapez/).fill("Ass");
   await expect(confirm).toBeDisabled();
   await shoot(page, "delete", false);
-  await dialog.getByLabel(/retapez/).fill("Asso");
+  await dialog.getByLabel(/retapez/).fill("asso");
   await confirm.click();
   await expect(page.locator("[data-workspace]")).toHaveCount(2);
   await expect(page.locator('[data-workspace="Asso"]')).toHaveCount(0);

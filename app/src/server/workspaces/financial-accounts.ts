@@ -76,7 +76,7 @@ export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unkn
   return scope.locked(async (accounts): Promise<Outcome<null>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
-    if (typeof typedName !== "string" || typedName.trim() !== current.name) return fail("name_mismatch", 400);
+    if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);
     await accounts.remove(id);
     return { ok: true, value: null };
   });

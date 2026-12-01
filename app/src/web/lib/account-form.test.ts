@@ -66,10 +66,11 @@ describe("defaults", () => {
 });
 
 describe("deletion", () => {
-  test("the typed name must match exactly, spaces around ignored, case kept", () => {
+  test("the typed name must match, spaces around and case ignored", () => {
     expect(accountConfirmationMatches("Courant", "Courant")).toBe(true);
     expect(accountConfirmationMatches("  Courant ", "Courant")).toBe(true);
-    expect(accountConfirmationMatches("courant", "Courant")).toBe(false);
+    expect(accountConfirmationMatches("courant", "Courant")).toBe(true);
+    expect(accountConfirmationMatches("Cour", "Courant")).toBe(false);
     expect(accountConfirmationMatches("", "Courant")).toBe(false);
   });
   test("server codes map to messages", () => {

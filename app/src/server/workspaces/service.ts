@@ -100,14 +100,14 @@ export function updateWorkspace(database: Database, userId: string, id: string, 
   });
 }
 
-/** Deletes a workspace for good (cascade), after the typed name matches exactly; never the user's last one. */
+/** Deletes a workspace for good (cascade), after the typed name matches (case and surrounding spaces ignored); never the user's last one. */
 export function deleteWorkspace(database: Database, userId: string, id: string, typedName: unknown) {
   return forUser(database, userId, async (tx): Promise<Outcome<null>> => {
     const existing = await listOf(tx, userId);
     const current = existing.find((w) => w.id === id);
     if (!current) return fail("workspace_not_found", 404);
     if (existing.length <= 1) return fail("last_workspace", 409);
-    if (typeof typedName !== "string" || typedName.trim() !== current.name) return fail("name_mismatch", 400);
+    if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);
     await tx.delete(workspace).where(eq(workspace.id, id));
     return { ok: true, value: null };
   });

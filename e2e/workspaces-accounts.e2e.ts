@@ -152,9 +152,11 @@ test.describe.serial("accounts of a workspace", () => {
     await expect(dialog).toContainText("permanent");
     const confirm = dialog.getByRole("button", { name: "Delete permanently" });
     await expect(confirm).toBeDisabled();
-    await dialog.getByLabel(/retype/).fill("travel");
+    await dialog.getByLabel(/retype/).fill("Trave");
     await expect(confirm).toBeDisabled();
-    await dialog.getByLabel(/retype/).fill("Travel");
+    await expect(dialog.locator(".typed-name")).toHaveText("Travel");
+    await expect(dialog.locator(".typed-name")).toHaveCSS("text-transform", "none");
+    await dialog.getByLabel(/retype/).fill(" tRAVEL ");
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect(dialog).toBeHidden();

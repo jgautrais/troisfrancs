@@ -32,8 +32,8 @@ export function firstUnusedAccountSwatch(accounts: { color: string }[]): SwatchK
 /** The currency proposed for a new account: the one of the account created last in the workspace, else EUR. */
 export const defaultCurrency = (lastCurrency: string | null | undefined) => lastCurrency || DEFAULT_CURRENCY;
 
-/** The deletion confirmation: the typed name must equal the account name exactly (surrounding spaces ignored, case kept). */
-export const accountConfirmationMatches = (typed: string, name: string) => typed.trim() === name;
+/** The deletion confirmation: the typed name must equal the account name (surrounding spaces and case ignored: names are unique without case). */
+export const accountConfirmationMatches = (typed: string, name: string) => typed.trim().toLowerCase() === name.toLowerCase();
 
 /** Message key for an error code returned by `/api/workspaces/:id/accounts`. */
 export function accountErrorKey(code: string | undefined) {

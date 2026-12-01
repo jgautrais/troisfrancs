@@ -38,6 +38,7 @@ Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`.
 - **Space Grotesk** (`--font-display`): titles and the big figures.
 - **Inter** (`--font-sans`): running text, UI, and every column of amounts.
 - **JetBrains Mono** (`--font-mono`): labels, headings of sections, dates, code, in spaced capitals (`--tracking-label`).
+- A user-typed name inside a `.label` (the name to retype before a deletion) keeps its real case: it is set apart in quotes, Inter semibold, without capitals (`.typed-name`).
 - Section numbers `01`, `02`... in mono, in the accent colour, in a box with a rule on its right.
 - Fonts are self-hosted woff2 (`design/fonts/`, licences in `design/OFL.txt`). No external font service, no CDN.
 

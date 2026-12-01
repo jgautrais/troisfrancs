@@ -65,6 +65,17 @@
     color: var(--ink);
   }
 
+  /* A name to retype inside a `.label`: real case, set apart by quotes and the sans face. */
+  .typed-name {
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .typed-name::before { content: "\201C"; }
+  .typed-name::after { content: "\201D"; }
+
   .input {
     width: 100%;
     min-height: 2.75rem;

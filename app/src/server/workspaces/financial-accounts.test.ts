@@ -275,13 +275,13 @@ test("update: partial, nothing to change is 400, unknown account is 404", async 
 test("delete: wrong name refused and nothing deleted; right name deletes, even the last account", async () => {
   const { f, create, api, base } = await fresh();
   const { body: made } = await create(f.a, { name: "Courant" });
-  for (const body of [{ name: "courant" }, { name: "" }, {}, { name: 3 }]) {
+  for (const body of [{ name: "Couran" }, { name: "" }, {}, { name: 3 }]) {
     const res = await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, body);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("name_mismatch");
   }
   expect((await api(f.a, "GET", base(f.a))).body.accounts).toHaveLength(1);
-  expect((await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, { name: " Courant " })).status).toBe(200);
+  expect((await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, { name: " cOURANT " })).status).toBe(200);
   expect((await api(f.a, "GET", base(f.a))).body.accounts).toEqual([]);
   expect((await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, { name: "Courant" })).status).toBe(404);
 });
