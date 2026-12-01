@@ -12,6 +12,8 @@ const indexable = process.env.DOCS_INDEXABLE === 'true';
 
 export default defineConfig({
   site,
+  // The page was renamed: its old address still leads to it.
+  redirects: { '/accounts-and-sign-in/': '/user-accounts-and-sign-in/' },
   vite: {
     // Read from pages and examples as `import.meta.env.DOCS_VERSION`.
     define: {
