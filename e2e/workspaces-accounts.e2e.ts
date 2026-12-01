@@ -204,3 +204,32 @@ test("a user cannot see or reach the accounts of another", async ({ browser }) =
   await a.context.close();
   await b.context.close();
 });
+
+test("Enter in the currency search does not submit, and a network failure shows an error and frees the button", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { context, page } = await signUp(browser, "Dave Network", "dave@example.com");
+  try {
+    const dialog = await openCreate(page);
+    await dialog.getByLabel("Name").fill("Net test");
+    // No match in the list: Enter still must not submit the form (no account created, no validation message).
+    const search = dialog.getByRole("combobox", { name: "Currency" });
+    await search.fill("zzzz");
+    await search.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator('[data-account="Net test"]')).toHaveCount(0);
+    await search.fill("");
+
+    await page.route("**/api/workspaces/*/accounts", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+    const submit = dialog.getByRole("button", { name: "Create the account" });
+    await submit.click();
+    await expect(dialog.getByRole("alert")).toContainText("Something went wrong");
+    await expect(submit).toBeEnabled();
+    await page.unroute("**/api/workspaces/*/accounts");
+    await submit.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-account="Net test"]')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
