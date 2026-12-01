@@ -123,7 +123,7 @@
     <form class="flex flex-col gap-4" onsubmit={confirmDelete}>
       <h2 id="account-dialog-title" class="text-xl">{m.account_delete_title({ name: account.name })}</h2>
       <p class="alert alert-danger">{m.account_delete_warning()}</p>
-      <label class="label flex flex-col gap-2">{m.account_delete_confirm_label()} <span class="typed-name">{account.name}</span>
+      <label class="label flex flex-col gap-2"><span>{m.account_delete_confirm_label()} <span class="typed-name">{account.name}</span></span>
         <input name="confirm" class="input" bind:value={typed} autocomplete="off" />
       </label>
       {#if error}<p role="alert" class="alert alert-danger">{text(error)}</p>{/if}

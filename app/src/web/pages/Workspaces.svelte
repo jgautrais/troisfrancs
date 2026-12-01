@@ -169,7 +169,7 @@
     <form class="flex flex-col gap-4" onsubmit={confirmDelete}>
       <h2 id="ws-del-title" class="text-xl">{m.workspace_delete_title({ name: target.name })}</h2>
       <p class="alert alert-danger">{m.workspace_delete_warning()}</p>
-      <label class="label flex flex-col gap-2">{m.workspace_delete_confirm_label()} <span class="typed-name">{target.name}</span>
+      <label class="label flex flex-col gap-2"><span>{m.workspace_delete_confirm_label()} <span class="typed-name">{target.name}</span></span>
         <input name="confirm" class="input" bind:value={typed} autocomplete="off" />
       </label>
       {#if deleteError}<p role="alert" class="alert alert-danger">{text(deleteError)}</p>{/if}

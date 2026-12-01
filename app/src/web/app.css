@@ -68,7 +68,7 @@
   /* A name to retype inside a `.label`: real case, set apart by quotes and the sans face. */
   .typed-name {
     font-family: var(--font-sans);
-    font-size: var(--text-base);
+    font-size: inherit;
     font-weight: var(--weight-semibold);
     letter-spacing: normal;
     text-transform: none;
