@@ -207,7 +207,7 @@ test("a user cannot see or reach the accounts of another", async ({ browser }) =
 
 test("Enter in the currency search does not submit, and a network failure shows an error and frees the button", async ({ browser }) => {
   test.setTimeout(60_000);
-  const { context, page } = await signUp(browser, "Dave Network", "dave@example.com");
+  const { context, page } = await signUp(browser, "Frank Network", "frank@example.com");
   try {
     const dialog = await openCreate(page);
     await dialog.getByLabel("Name").fill("Net test");
