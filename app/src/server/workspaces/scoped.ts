@@ -267,8 +267,14 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       );
     },
     list: async (q) => {
-      const conditions: (SQL | undefined)[] = [eq(operation.workspaceId, workspaceId)];
-      if (q.accountId !== undefined) conditions.push(eq(operation.accountId, q.accountId));
+      // An account is restricted to the workspace through the account itself, so the filter reads the index only
+      // (no `workspace_id` on the operation row to check): an account of another workspace has no operation here.
+      const ownAccount = (accountId: string) =>
+        eq(
+          operation.accountId,
+          sql`(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.id} = ${accountId} and ${financialAccount.workspaceId} = ${workspaceId})`,
+        );
+      const conditions: (SQL | undefined)[] = [q.accountId !== undefined ? ownAccount(q.accountId) : eq(operation.workspaceId, workspaceId)];
       if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
       if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
       if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
@@ -276,35 +282,67 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       if (q.direction === "out") conditions.push(lt(operation.amount, 0));
       if (q.q) {
         // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
+        // `unaccent_immutable` is the function of the trigram index (migration 0007).
         const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
-        conditions.push(sql`unaccent(${operation.description}) ilike unaccent(${pattern}::text)`);
+        conditions.push(sql`unaccent_immutable(${operation.description}) ilike unaccent_immutable(${pattern}::text)`);
       }
       const where = and(...conditions);
       // Column names come from this table, never from the request.
       const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
       const order = q.dir === "asc" ? asc : desc;
-      // The balance is computed before the page is cut, over every operation of the (only) account in the stable order.
-      const running = q.runningBalance
-        ? sql<string>`(${financialAccount.openingBalance} + sum(${operation.amount}) over (order by ${operation.date}, ${operation.createdAt}, ${operation.id}))::text`
-        : sql<null>`null`;
+      const ordering = [order(column), order(operation.createdAt), order(operation.id)] as const;
+      // The page is cut on the ids alone (an index-only scan when the filters allow it, which keeps a deep OFFSET
+      // cheap), then the rows and their account are read for those 50 ids only.
+      const page = db
+        .select({ id: operation.id })
+        .from(operation)
+        .where(where)
+        .orderBy(...ordering)
+        .limit(q.pageSize)
+        .offset((q.page - 1) * q.pageSize)
+        .as("page");
+      // The microseconds of `created_at` do not survive a JS Date: it travels as text.
       const rows = await db
         .select({
           ...operationColumns,
+          createdAt: sql<string>`${operation.createdAt}::text`,
           accountName: financialAccount.name,
           accountColor: financialAccount.color,
           currency: financialAccount.currency,
-          runningBalance: running,
+          openingBalance: financialAccount.openingBalance,
         })
-        .from(operation)
+        .from(page)
+        .innerJoin(operation, eq(operation.id, page.id))
         .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
-        .where(where)
-        .orderBy(order(column), order(operation.createdAt), order(operation.id))
-        .limit(q.pageSize)
-        .offset((q.page - 1) * q.pageSize);
+        .where(eq(operation.workspaceId, workspaceId))
+        .orderBy(...ordering);
       const [{ n }] = await db.select({ n: count() }).from(operation).where(where);
+      let balances: (number | null)[] = rows.map(() => null);
+      if (q.runningBalance && q.accountId !== undefined && rows.length > 0) {
+        // Balance after a row = opening balance + every operation up to it in the stable order. One range sum up to
+        // the newest row of the page, then the amounts of the page rows that come after each row are taken off.
+        const ascending = q.dir === "asc" ? rows : [...rows].reverse();
+        const newest = ascending[ascending.length - 1];
+        const [{ upTo }] = await db
+          .select({ upTo: sql<string>`coalesce(sum(${operation.amount}), 0)::text` })
+          .from(operation)
+          .where(
+            and(
+              ownAccount(q.accountId),
+              sql`(${operation.date}, ${operation.createdAt}, ${operation.id}) <= (${newest.date}::date, ${newest.createdAt}::timestamp, ${newest.id})`,
+            ),
+          );
+        let balance = BigInt(newest.openingBalance) + BigInt(upTo);
+        const byId = new Map<string, number>();
+        for (let i = ascending.length - 1; i >= 0; i--) {
+          byId.set(ascending[i].id, sumToInteger(balance.toString()));
+          balance -= BigInt(ascending[i].amount);
+        }
+        balances = rows.map((r) => byId.get(r.id) ?? null);
+      }
       return {
         total: n,
-        rows: rows.map((r) => ({ ...r, runningBalance: r.runningBalance === null ? null : sumToInteger(r.runningBalance) })),
+        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
       };
     },
   };

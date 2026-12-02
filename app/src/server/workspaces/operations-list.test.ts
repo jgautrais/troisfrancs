@@ -214,6 +214,9 @@ test("running balance: exact on a deep page, only for one account, date sort, no
   expect(p3.body.hasRunningBalance).toBe(true);
   expect(p3.body.operations.map((o: any) => o.runningBalance)).toEqual(all.slice(0, 20).reverse().map((o) => o.runningBalance));
   expect(p3.body.operations[19].runningBalance).toBe(1000 + all[0].amount);
+  // A page in the middle, newest first: the same balances as the rows of the ascending read.
+  const p2 = await list(`accountId=${acc.id}&page=2`);
+  expect(p2.body.operations.map((o: any) => o.runningBalance)).toEqual(all.slice(20, 70).reverse().map((o) => o.runningBalance));
   // No account, another sort, a filter: absent and flagged.
   for (const q of ["", `accountId=${acc.id}&sort=amount`, `accountId=${acc.id}&sort=description`, `accountId=${acc.id}&cleared=no`, `accountId=${acc.id}&q=op`, `accountId=${acc.id}&from=2026-01-01`, `accountId=${acc.id}&to=2026-12-31`, `accountId=${acc.id}&direction=in`, `accountId=${acc.id}&cleared=yes`]) {
     const r = await list(q);

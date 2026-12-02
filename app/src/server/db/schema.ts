@@ -151,8 +151,14 @@ export const operation = pgTable(
   (table) => [
     check("operation_amount_range", sql`${table.amount} <> 0 and abs(${table.amount}) <= 1000000000000`),
     check("operation_description_length", sql`char_length(${table.description}) between 1 and 200`),
-    // Stable order of the table and running balances of an account.
-    index("operation_account_order").on(table.accountId, table.date, table.createdAt, table.id),
+    // Stable order of the table and running balances of an account. `amount` rides along so the sum of a range of
+    // the order is answered by the index alone.
+    index("operation_account_order").on(table.accountId, table.date, table.createdAt, table.id, table.amount),
+    // Sorts by amount and by description (same tie-breakers, read forwards or backwards).
+    index("operation_account_amount").on(table.accountId, table.amount, table.createdAt, table.id),
+    index("operation_account_description").on(table.accountId, table.description, table.createdAt, table.id),
+    // Search in the description: trigrams of the unaccented text (see `unaccent_immutable` in the migration).
+    index("operation_description_trgm").using("gin", sql`unaccent_immutable(${table.description}) gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
   ],

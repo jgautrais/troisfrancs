@@ -87,6 +87,7 @@ perf(
         ["filter period + cleared + money out + amount sort", list({ from: day(-730), to: day(365), cleared: false, direction: "out", sort: "amount" }), true],
         ["search q accented query (café)", list({ q: "café" }), true],
         ["search q unaccented query, rare term (mollat)", list({ q: "mollat" }), true],
+        ["search q, no match (zorglub)", list({ q: "zorglub" }), true],
         ["search q + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
         ["search q, whole workspace (café)", workspaceList({ q: "café" }), true],
         ["balances: GET accounts (today and until)", async () => {

@@ -96,7 +96,7 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
       from dated`);
     accounts.push({ id, name, operations: size });
   }
-  // What autovacuum would do before the first real request: plans are chosen on fresh statistics.
-  await db.execute(sql`analyze operation`);
+  // What autovacuum does soon after a bulk load: fresh statistics, and the visibility map that index-only scans need.
+  await db.execute(sql`vacuum analyze operation`);
   return { accounts };
 }
