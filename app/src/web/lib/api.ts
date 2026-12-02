@@ -1,4 +1,5 @@
 import type { Account, AccountWithBalances, CurrencyTotal } from "./accounts";
+import type { HomeOperation, Section } from "./dashboard";
 import { localToday } from "./today";
 
 /** Message catalog key for an error returned by the server. */
@@ -180,9 +181,9 @@ export interface AccountList {
 }
 
 /** The accounts with what the creation form needs, null when the request fails. */
-export async function fetchAccountList(workspaceId: string): Promise<AccountList | null> {
+export async function fetchAccountList(workspaceId: string, today = localToday(), until?: string): Promise<AccountList | null> {
   try {
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${localToday()}`);
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${today}${until ? `&until=${until}` : ""}`);
     if (!res.ok) return null;
     const body = await res.json();
     return { accounts: body.accounts, totals: body.totals ?? [], lastCurrency: body.lastCurrency ?? null };
@@ -216,4 +217,22 @@ export async function updateAccount(workspaceId: string, id: string, changes: Pa
 export async function deleteAccount(workspaceId: string, id: string, name: string): Promise<string | null> {
   const out = await workspaceCall(`${accountsPath(workspaceId)}/${encodeURIComponent(id)}`, "DELETE", { name });
   return out.ok ? null : out.code;
+}
+
+/** One section of the home page: a page of the operation list, null when the request fails. */
+export async function fetchOperations(workspaceId: string, query: string): Promise<Section | null> {
+  try {
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/operations?${query}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    return { rows: body.operations, total: body.total };
+  } catch {
+    return null;
+  }
+}
+
+/** Clears or un-clears an operation: the operation as saved, or null when the request fails. */
+export async function setCleared(workspaceId: string, operationId: string, cleared: boolean): Promise<HomeOperation | null> {
+  const out = await workspaceCall(`/api/workspaces/${encodeURIComponent(workspaceId)}/operations/${encodeURIComponent(operationId)}`, "PATCH", { cleared });
+  return out.ok ? out.body : null;
 }

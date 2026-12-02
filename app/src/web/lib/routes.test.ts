@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./routes";
+import { accountPath, homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./routes";
 
 const list = (lastWorkspaceId: string | null) => ({
   workspaces: [
@@ -39,4 +39,8 @@ test("an address with a broken percent escape is an unknown workspace, not an er
     expect(route.page).toBe("workspace");
     expect(openWorkspace(list(null), route.page === "workspace" ? route.workspaceId : "").workspace).toBeNull();
   }
+});
+
+test("the page of an account sits under its workspace", () => {
+  expect(accountPath("ws1", "acc 2")).toBe("/w/ws1/accounts/acc%202");
 });

@@ -29,6 +29,10 @@ export function parseRoute(pathname: string): Route {
 
 export const workspacePath = (id: string) => `/w/${encodeURIComponent(id)}`;
 
+/** The page of one account of a workspace. */
+export const accountPath = (workspaceId: string, accountId: string) =>
+  `${workspacePath(workspaceId)}/accounts/${encodeURIComponent(accountId)}`;
+
 const collator = new Intl.Collator("en", { sensitivity: "base" });
 
 /** Where `/` leads: the last used workspace if it still exists, else the first in alphabetical order (case ignored). */
