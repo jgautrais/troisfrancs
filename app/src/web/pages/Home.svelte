@@ -284,47 +284,38 @@
         <button type="button" class="btn btn-primary" onclick={oncreate}>{m.accounts_create()}</button>
       </div>
     {:else}
-      <div role="table" class="acct-table" aria-label={m.home_accounts_table()}>
-        <div role="row" class="acct-head">
-          <span role="columnheader">{m.home_account_col()}</span>
-          <span role="columnheader">{m.home_balance_col()}</span>
-          <span role="columnheader">{m.home_projected_col()}</span>
-          <span role="presentation"></span>
-        </div>
+      <ul class="acct-cards" aria-label={m.accounts_title()}>
         {#each accounts as a (a.id)}
-          <div role="row" class="acct-row" data-account={a.name}>
-            <div role="cell" class="acct-name">
+          <li class="acct-card" data-account={a.name}>
+            <div class="acct-card-head">
               <span class="dot" style:background-color={swatchColor(a.color)} aria-hidden="true"></span>
               <a class="acct-link" href={accountPath(workspace.id, a.id)}>{a.name}</a>
               <span class="acct-cur">{a.currency}</span>
-            </div>
-            <div role="cell" class="acct-num"><span class="acct-lab" aria-hidden="true">{m.home_balance_col()}</span><Amount value={a.balance} currency={a.currency} size="small" /></div>
-            <div role="cell" class="acct-num">
-              <span class="acct-lab" aria-hidden="true">{m.home_projected_short()}</span>
-              {#if a.projectedBalance !== null}<Amount value={a.projectedBalance} currency={a.currency} size="small" />{/if}
-            </div>
-            <div role="cell" class="acct-edit-cell">
               <button type="button" class="acct-edit" aria-label={m.account_edit_aria({ name: a.name })} onclick={() => onedit(a)}>{m.home_edit()}</button>
             </div>
-          </div>
+            <Amount value={a.balance} currency={a.currency} size="large" />
+            {#if a.projectedBalance !== null}
+              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" /></p>
+            {/if}
+          </li>
         {/each}
-      </div>
+      </ul>
       <button type="button" class="btn btn-secondary mt-4" onclick={oncreate}>{m.account_add()}</button>
       <div class="mt-6 flex flex-col gap-2" data-totals>
         <h3 class="label">{m.accounts_totals()}</h3>
-        <div class="acct-table">
+        <dl class="acct-ticker">
           {#each totals as t (t.currency)}
-            <div class="acct-total" role="group" aria-label={t.currency}>
-              <span class="acct-cur">{t.currency}</span>
-              <span class="acct-num"><span class="acct-lab" aria-hidden="true">{m.home_balance_col()}</span><Amount value={t.balance} currency={t.currency} size="small" /></span>
-              <span class="acct-num">
-                <span class="acct-lab" aria-hidden="true">{m.home_projected_short()}</span>
-                {#if t.projectedBalance !== undefined}<Amount value={t.projectedBalance} currency={t.currency} size="small" />{/if}
-              </span>
-              <span></span>
+            <div role="group" aria-label={t.currency}>
+              <dt class="acct-cur">{t.currency}</dt>
+              <dd>
+                <Amount value={t.balance} currency={t.currency} size="large" />
+                {#if t.projectedBalance !== undefined}
+                  <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" /></span>
+                {/if}
+              </dd>
             </div>
           {/each}
-        </div>
+        </dl>
       </div>
     {/if}
   </section>
