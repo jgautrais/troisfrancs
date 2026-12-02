@@ -20,7 +20,7 @@ export function formatTable(measures: Measure[], budgetMs: number): string {
   const width = Math.max(5, ...measures.map((m) => m.name.length));
   const head = `${"query".padEnd(width)}  ${"median".padStart(9)}  ${"max".padStart(9)}  budget ${budgetMs} ms`;
   const lines = measures.map((m) => {
-    const over = m.median >= m.budget ? "  OVER" : "";
+    const over = m.budget === Number.POSITIVE_INFINITY ? "  not budgeted" : m.median >= m.budget ? "  OVER" : "";
     return `${m.name.padEnd(width)}  ${`${m.median.toFixed(1)} ms`.padStart(9)}  ${`${m.max.toFixed(1)} ms`.padStart(9)}${over}`;
   });
   return [head, "-".repeat(head.length), ...lines].join("\n");

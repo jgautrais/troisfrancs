@@ -19,6 +19,7 @@ test("the table lines up names and flags what is over the budget", () => {
     [
       { name: "page 1", median: 4.2, max: 9, budget: 100 },
       { name: "search", median: 140.55, max: 200, budget: 100 },
+      { name: "all", median: 300, max: 310, budget: Number.POSITIVE_INFINITY },
     ],
     100,
   );
@@ -28,4 +29,7 @@ test("the table lines up names and flags what is over the budget", () => {
   expect(lines[2]).not.toContain("OVER");
   expect(lines[3]).toContain("140.6");
   expect(lines[3]).toContain("OVER");
+  // A figure without a budget is reported, never flagged.
+  expect(lines[4]).toContain("not budgeted");
+  expect(lines[4]).not.toContain("OVER");
 });

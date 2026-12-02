@@ -69,7 +69,9 @@ perf(
 
       const list = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(big), ...query });
       const workspaceList = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(undefined), ...query });
-      // [name, run, budgeted]: a figure that is not budgeted is reported only (see the notes in perf.md).
+      // [name, run, budgeted]. Not budgeted, reported only: the lists of the whole workspace (a page of all operations
+      // is out of the milestone; the dashboard only reads filtered lists of 20 rows). Searching "café" there matches
+      // 15,000 rows, the heaviest case there is.
       const queries: [string, () => Promise<unknown>, boolean][] = [
         ["table date desc, running balance, page 1", list({ runningBalance: true }), true],
         [`table date desc, running balance, page ${DEEP_PAGE}`, list({ runningBalance: true, page: DEEP_PAGE }), true],
@@ -89,7 +91,7 @@ perf(
         ["search q unaccented query, rare term (mollat)", list({ q: "mollat" }), true],
         ["search q, no match (zorglub)", list({ q: "zorglub" }), true],
         ["search q + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
-        ["search q, whole workspace (café)", workspaceList({ q: "café" }), true],
+        ["search q, whole workspace (café)", workspaceList({ q: "café" }), false],
         ["balances: GET accounts (today and until)", async () => {
           const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, until: day(31) });
           if (!out.ok) throw new Error("balances refused");
@@ -97,7 +99,7 @@ perf(
         }, true],
         ["section To clear (not cleared, to today + 7, 20 rows)", workspaceList({ cleared: false, to: day(7), dir: "asc", pageSize: 20 }), true],
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
-        ["total of the whole workspace list (page 1)", workspaceList({}), true],
+        ["total of the whole workspace list (page 1)", workspaceList({}), false],
       ];
 
       const measures: Measure[] = [];
