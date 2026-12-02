@@ -58,6 +58,7 @@ async function fresh() {
   return { f, api, base, create, database };
 }
 
+const TODAY_QUERY = "?today=2026-06-15";
 const json = { "content-type": "application/json" };
 
 test("isolation: every account route answers 404 to B and the administrator, 401 without a session", async () => {
@@ -65,7 +66,7 @@ test("isolation: every account route answers 404 to B and the administrator, 401
   const made = await create(f.a, { name: "Courant" });
   expect(made.status).toBe(201);
   const id = made.body.id as string;
-  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/accounts`);
+  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/accounts${TODAY_QUERY}`);
   await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/accounts`, {
     method: "POST",
     headers: json,
@@ -93,9 +94,9 @@ test("an account of A reached through B's workspace is a 404, and stays untouche
     expect(res.status).toBe(404);
     expect(res.body).toEqual(missing.body);
   }
-  const list = await api(f.a, "GET", base(f.a));
-  expect(list.body.accounts).toEqual([made]);
-  expect((await api(f.b, "GET", base(f.b))).body.accounts).toEqual([]);
+  const list = await api(f.a, "GET", base(f.a) + TODAY_QUERY);
+  expect(list.body.accounts).toEqual([{ ...made, balance: 500, clearedBalance: 500, projectedBalance: null }]);
+  expect((await api(f.b, "GET", base(f.b) + TODAY_QUERY)).body.accounts).toEqual([]);
 });
 
 test("creates an account and lists it with integer amounts", async () => {
@@ -103,15 +104,15 @@ test("creates an account and lists it with integer amounts", async () => {
   const res = await create(f.a, { name: "Courant", currency: "USD", color: "plum", openingBalance: -1500 });
   expect(res.status).toBe(201);
   expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), name: "Courant", color: "plum", currency: "USD", openingBalance: -1500 });
-  const list = await api(f.a, "GET", base(f.a));
+  const list = await api(f.a, "GET", base(f.a) + TODAY_QUERY);
   expect(list.status).toBe(200);
-  expect(list.body.accounts).toEqual([res.body]);
+  expect(list.body.accounts).toEqual([{ ...res.body, balance: -1500, clearedBalance: -1500, projectedBalance: null }]);
 });
 
 test("the list is sorted by name, ignoring case and accents", async () => {
   const { f, api, base, create } = await fresh();
   for (const name of ["épargne", "Zèbre", "banque", "Alpha"]) await create(f.a, { name });
-  expect((await api(f.a, "GET", base(f.a))).body.accounts.map((a: any) => a.name)).toEqual(["Alpha", "banque", "épargne", "Zèbre"]);
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.accounts.map((a: any) => a.name)).toEqual(["Alpha", "banque", "épargne", "Zèbre"]);
 });
 
 test("names: trimmed, 1 to 40 characters, unique per workspace without case", async () => {
@@ -140,7 +141,7 @@ test("concurrent creations with one name: one wins, the other gets 409", async (
   const { f, create, api, base } = await fresh();
   const results = await Promise.all([1, 2, 3, 4].map(() => create(f.a, { name: "Same" })));
   expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
-  expect((await api(f.a, "GET", base(f.a))).body.accounts).toHaveLength(1);
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.accounts).toHaveLength(1);
 });
 
 test("a refused name inside a locked scope rolls back to its savepoint only: the transaction stays usable", async () => {
@@ -226,10 +227,10 @@ test("currency: valid ISO code, default is the last created account's, else EUR"
 
 test("the list tells the currency of the account created last, null without account", async () => {
   const { f, api, base, create } = await fresh();
-  expect((await api(f.a, "GET", base(f.a))).body.lastCurrency).toBeNull();
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.lastCurrency).toBeNull();
   await create(f.a, { name: "usd", currency: "USD" });
   await create(f.a, { name: "jpy", currency: "JPY" });
-  expect((await api(f.a, "GET", base(f.a))).body.lastCurrency).toBe("JPY");
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.lastCurrency).toBe("JPY");
 });
 
 test("changing the currency leaves openingBalance as it is", async () => {
@@ -238,7 +239,7 @@ test("changing the currency leaves openingBalance as it is", async () => {
   const res = await api(f.a, "PATCH", `${base(f.a)}/${made.id}`, { currency: "JPY" });
   expect(res.status).toBe(200);
   expect(res.body).toEqual({ ...made, currency: "JPY" });
-  expect((await api(f.a, "GET", base(f.a))).body.accounts[0].openingBalance).toBe(123456);
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.accounts[0].openingBalance).toBe(123456);
 });
 
 test("color: a swatch key; default is the first one not used in the workspace", async () => {
@@ -280,9 +281,9 @@ test("delete: wrong name refused and nothing deleted; right name deletes, even t
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("name_mismatch");
   }
-  expect((await api(f.a, "GET", base(f.a))).body.accounts).toHaveLength(1);
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.accounts).toHaveLength(1);
   expect((await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, { name: " cOURANT " })).status).toBe(200);
-  expect((await api(f.a, "GET", base(f.a))).body.accounts).toEqual([]);
+  expect((await api(f.a, "GET", base(f.a) + TODAY_QUERY)).body.accounts).toEqual([]);
   expect((await api(f.a, "DELETE", `${base(f.a)}/${made.id}`, { name: "Courant" })).status).toBe(404);
 });
 

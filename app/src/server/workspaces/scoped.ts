@@ -71,6 +71,22 @@ export interface OperationQueries {
   count(): Promise<number>;
   /** Number of operations of one account (of this workspace). */
   countOfAccount(accountId: string): Promise<number>;
+  /**
+   * Sums of the operations of every account of the workspace, in one grouped query. Accounts without operation are
+   * absent from the map (their sums are 0). `today` and `until` are "YYYY-MM-DD" dates validated by the caller.
+   * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
+   */
+  sums(dates: { today: string; until?: string }): Promise<Map<string, OperationSums>>;
+}
+
+/** Sums of the operations of one account, in minor units (all integers). */
+export interface OperationSums {
+  /** Operations dated up to and including `today`. */
+  upToToday: number;
+  /** Cleared operations, whatever their date. */
+  cleared: number;
+  /** Operations dated up to and including `until`; 0 when `until` is not given. */
+  upToUntil: number;
 }
 
 export interface WorkspaceScope {
@@ -196,7 +212,34 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
     countOfAccount: async (accountId) =>
       (await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId))))[0].n,
+    sums: async ({ today, until }) => {
+      const total = (condition: SQL) => sql<string | null>`sum(${operation.amount}) filter (where ${condition})::text`;
+      const rows = await db
+        .select({
+          accountId: operation.accountId,
+          upToToday: total(sql`${operation.date} <= ${today}::date`),
+          cleared: total(sql`${operation.cleared}`),
+          upToUntil: until === undefined ? sql<null>`null` : total(sql`${operation.date} <= ${until}::date`),
+        })
+        .from(operation)
+        .where(eq(operation.workspaceId, workspaceId))
+        .groupBy(operation.accountId);
+      return new Map(
+        rows.map((r) => [
+          r.accountId,
+          { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
+        ]),
+      );
+    },
   };
+}
+
+/** A `SUM(bigint)` is a numeric (a string for the driver): back to an integer, refused when it is not a safe one. */
+export function sumToInteger(value: string | null): number {
+  const text = value ?? "0";
+  const n = Number(text);
+  if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(n)) throw new RangeError(`Sum out of the safe integer range: ${text}`);
+  return n;
 }
 
 export function createScope(database: Database, workspaceId: string): WorkspaceScope {

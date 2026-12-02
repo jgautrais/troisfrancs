@@ -49,3 +49,21 @@ describe("a network failure is an error value, never an exception", () => {
     expect(await deleteAccount("w", "a", "A")).toBe("network");
   });
 });
+
+describe("the account list asks for the balances of the browser's day", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  test("today is sent, totals are passed through", async () => {
+    let url = "";
+    globalThis.fetch = ((input: string) => {
+      url = input;
+      return Promise.resolve(new Response(JSON.stringify({ accounts: [], totals: [{ currency: "EUR", balance: 5 }], lastCurrency: null })));
+    }) as unknown as typeof fetch;
+    const list = await fetchAccountList("w 1");
+    expect(url).toMatch(/^\/api\/workspaces\/w%201\/accounts\?today=\d{4}-\d{2}-\d{2}$/);
+    expect(list?.totals).toEqual([{ currency: "EUR", balance: 5 }]);
+  });
+});

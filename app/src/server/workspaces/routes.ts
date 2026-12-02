@@ -3,7 +3,7 @@ import { Hono, type Context, type Next } from "hono";
 import type { createAuth } from "../auth";
 import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
-import { createAccount, deleteAccount, listAccounts, updateAccount } from "./financial-accounts";
+import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation, deleteOperation, updateOperation } from "./operations";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
@@ -72,7 +72,9 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.get("/:id/accounts", async (c) => {
     const scope = c.get("scope");
     // `lastCurrency` lets the creation form propose the same default as the server.
-    return c.json({ accounts: await listAccounts(scope), lastCurrency: (await scope.accounts.lastCurrency()) ?? null });
+    const out = await listAccountsWithBalances(scope, { today: c.req.query("today"), until: c.req.query("until") });
+    if (!out.ok) return c.json({ error: out.error }, out.status);
+    return c.json({ ...out.value, lastCurrency: (await scope.accounts.lastCurrency()) ?? null });
   });
   routes.post("/:id/accounts", async (c) => respond(c, await createAccount(c.get("scope"), await body(c)), 201));
   routes.patch("/:id/accounts/:accountId", async (c) =>

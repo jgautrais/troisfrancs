@@ -1,4 +1,5 @@
-import type { Account } from "./accounts";
+import type { Account, AccountWithBalances, CurrencyTotal } from "./accounts";
+import { localToday } from "./today";
 
 /** Message catalog key for an error returned by the server. */
 export type ErrorKey =
@@ -165,13 +166,15 @@ export async function deleteWorkspace(id: string, name: string): Promise<string 
 }
 
 /** The financial accounts of a workspace, null when the request fails. */
-export async function fetchAccounts(workspaceId: string): Promise<Account[] | null> {
+export async function fetchAccounts(workspaceId: string): Promise<AccountWithBalances[] | null> {
   const list = await fetchAccountList(workspaceId);
   return list ? list.accounts : null;
 }
 
 export interface AccountList {
-  accounts: Account[];
+  accounts: AccountWithBalances[];
+  /** Totals per currency, by currency code, computed by the server. */
+  totals: CurrencyTotal[];
   /** Currency of the account created last in the workspace, null without account. */
   lastCurrency: string | null;
 }
@@ -179,10 +182,10 @@ export interface AccountList {
 /** The accounts with what the creation form needs, null when the request fails. */
 export async function fetchAccountList(workspaceId: string): Promise<AccountList | null> {
   try {
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${localToday()}`);
     if (!res.ok) return null;
     const body = await res.json();
-    return { accounts: body.accounts, lastCurrency: body.lastCurrency ?? null };
+    return { accounts: body.accounts, totals: body.totals ?? [], lastCurrency: body.lastCurrency ?? null };
   } catch {
     return null;
   }

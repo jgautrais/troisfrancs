@@ -10,29 +10,23 @@ export interface Account {
 const collator = new Intl.Collator("en", { sensitivity: "base" });
 
 /** The list order: alphabetical, case and accents ignored. */
-export function sortAccounts(accounts: Account[]): Account[] {
+export function sortAccounts<T extends Account>(accounts: T[]): T[] {
   return [...accounts].sort((a, b) => collator.compare(a.name, b.name));
 }
 
-/**
- * Balance of an account, in minor units: opening balance plus operations. Operations do not exist yet,
- * so it is the opening balance; this is the one place to extend once they do.
- */
-export function accountBalance(account: Account): number {
-  return account.openingBalance;
+/** An account as the list answers: the server computes every balance, in minor units. */
+export interface AccountWithBalances extends Account {
+  /** Opening balance plus the operations up to today. */
+  balance: number;
+  /** Opening balance plus the cleared operations, whatever their date. */
+  clearedBalance: number;
+  /** Balance at the `until` date asked for; null without it. */
+  projectedBalance: number | null;
 }
 
+/** Total of one currency, computed by the server: currencies are never summed together. */
 export interface CurrencyTotal {
   currency: string;
-  /** Minor units. */
-  total: number;
-}
-
-/** One total per currency present, by currency code order, never converted or summed across currencies. */
-export function totalsByCurrency(accounts: Account[]): CurrencyTotal[] {
-  const totals = new Map<string, number>();
-  for (const a of accounts) totals.set(a.currency, (totals.get(a.currency) ?? 0) + accountBalance(a));
-  return [...totals]
-    .map(([currency, total]) => ({ currency, total }))
-    .sort((a, b) => (a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0));
+  balance: number;
+  projectedBalance?: number;
 }

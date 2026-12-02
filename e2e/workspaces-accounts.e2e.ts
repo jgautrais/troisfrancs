@@ -170,7 +170,7 @@ test("a user cannot see or reach the accounts of another", async ({ browser }) =
   const secrets = ["Secret ledger", "Offshore savings"];
   const a = await signUp(browser, "Dave Owner", "dave@example.com");
   for (const name of secrets) await addAccount(a.page, name, { digits: "12345" });
-  const listed = await a.page.request.get(`/api/workspaces/${a.workspaceId}/accounts`);
+  const listed = await a.page.request.get(`/api/workspaces/${a.workspaceId}/accounts?today=2026-06-15`);
   expect(listed.status()).toBe(200);
   const accounts = (await listed.json()).accounts as { id: string }[];
   expect(accounts).toHaveLength(2);
@@ -180,7 +180,7 @@ test("a user cannot see or reach the accounts of another", async ({ browser }) =
   const html = await b.page.content();
   await expect(b.page.locator('[data-empty="accounts"]')).toBeVisible();
   for (const name of secrets) expect(html).not.toContain(name);
-  const own = await (await b.page.request.get(`/api/workspaces/${b.workspaceId}/accounts`)).text();
+  const own = await (await b.page.request.get(`/api/workspaces/${b.workspaceId}/accounts?today=2026-06-15`)).text();
   for (const name of secrets) expect(own).not.toContain(name);
 
   // A's workspace: the page is "not found", the API answers 404 to every method, with no name in it.

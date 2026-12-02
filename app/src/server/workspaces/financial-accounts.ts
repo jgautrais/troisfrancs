@@ -20,6 +20,67 @@ export async function listAccounts(scope: WorkspaceScope): Promise<AccountView[]
   return (await scope.accounts.list()).sort(byName);
 }
 
+export interface AccountWithBalances extends AccountView {
+  /** Opening balance plus the operations dated up to and including `today`. */
+  balance: number;
+  /** Opening balance plus the cleared operations, whatever their date. */
+  clearedBalance: number;
+  /** Opening balance plus the operations dated up to and including `until`; null without `until`. */
+  projectedBalance: number | null;
+}
+
+export interface CurrencyTotals {
+  currency: string;
+  balance: number;
+  /** Only with `until`. */
+  projectedBalance?: number;
+}
+
+/** A calendar date "YYYY-MM-DD". Only the format is checked: the server's clock is never consulted. */
+export function isDateText(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+const safe = (n: number): number => {
+  if (!Number.isSafeInteger(n)) throw new RangeError(`Balance out of the safe integer range: ${n}`);
+  return n;
+};
+
+/**
+ * The accounts with their balances, and the totals per currency (never summed across currencies, sorted by code).
+ * `today` and `until` come from the browser: `today` is required, `until` (optional) must not precede it.
+ */
+export async function listAccountsWithBalances(
+  scope: WorkspaceScope,
+  query: { today?: unknown; until?: unknown },
+): Promise<Outcome<{ accounts: AccountWithBalances[]; totals: CurrencyTotals[] }>> {
+  if (!isDateText(query.today)) return fail("invalid_today", 400);
+  const today = query.today;
+  if (query.until !== undefined && (!isDateText(query.until) || query.until < today)) return fail("invalid_until", 400);
+  const until = query.until as string | undefined;
+  const [accounts, sums] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until })]);
+  const withBalances = accounts.map((a): AccountWithBalances => {
+    const s = sums.get(a.id);
+    return {
+      ...a,
+      balance: safe(a.openingBalance + (s?.upToToday ?? 0)),
+      clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
+      projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
+    };
+  });
+  const byCurrency = new Map<string, CurrencyTotals>();
+  for (const a of withBalances) {
+    const t = byCurrency.get(a.currency) ?? { currency: a.currency, balance: 0, ...(until === undefined ? {} : { projectedBalance: 0 }) };
+    t.balance = safe(t.balance + a.balance);
+    if (t.projectedBalance !== undefined) t.projectedBalance = safe(t.projectedBalance + (a.projectedBalance ?? 0));
+    byCurrency.set(a.currency, t);
+  }
+  const totals = [...byCurrency.values()].sort((x, y) => (x.currency < y.currency ? -1 : x.currency > y.currency ? 1 : 0));
+  return { ok: true, value: { accounts: withBalances, totals } };
+}
+
 export function createAccount(scope: WorkspaceScope, input: Input): Promise<Outcome<AccountView>> {
   const name = cleanName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));

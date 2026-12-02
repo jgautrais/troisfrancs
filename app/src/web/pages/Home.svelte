@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
-  import { fetchAccounts, type CurrentUser, type WorkspaceSummary } from "../lib/api";
-  import { accountBalance, sortAccounts, totalsByCurrency, type Account } from "../lib/accounts";
+  import { fetchAccountList, type CurrentUser, type WorkspaceSummary } from "../lib/api";
+  import { sortAccounts, type Account, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
   import { swatchColor } from "../lib/workspace-menu";
   import { latestOnly } from "../lib/latest";
   import Amount from "../components/Amount.svelte";
@@ -20,7 +20,7 @@
   } = $props();
 
   /** `null` while loading, `"error"` when the request failed. */
-  let loaded = $state<Account[] | "error" | null>(null);
+  let loaded = $state<{ accounts: AccountWithBalances[]; totals: CurrencyTotal[] } | "error" | null>(null);
 
   let shownWorkspace: string | null = null;
   const nextRequest = latestOnly();
@@ -32,15 +32,15 @@
     shownWorkspace = id;
     // Answers can come back in any order, or fail: only the latest request counts.
     const isLatest = nextRequest();
-    fetchAccounts(id)
+    fetchAccountList(id)
       .catch(() => null)
       .then((list) => {
         if (isLatest()) loaded = list ?? "error";
       });
   });
 
-  const accounts = $derived(Array.isArray(loaded) ? sortAccounts(loaded) : []);
-  const totals = $derived(totalsByCurrency(accounts));
+  const accounts = $derived(loaded && loaded !== "error" ? sortAccounts(loaded.accounts) : []);
+  const totals = $derived(loaded && loaded !== "error" ? loaded.totals : []);
 </script>
 
 <section class="mx-auto flex max-w-3xl flex-col gap-8" data-workspace={workspace.id}>
@@ -67,7 +67,7 @@
             <button type="button" class="flex w-full items-center gap-3 py-3 text-left" aria-label={m.account_edit_aria({ name: a.name })} onclick={() => onedit(a)}>
               <span class="dot" style:background-color={swatchColor(a.color)} aria-hidden="true"></span>
               <span class="flex-1 text-ink">{a.name}</span>
-              <Amount value={accountBalance(a)} currency={a.currency} size="small" />
+              <Amount value={a.balance} currency={a.currency} size="small" />
             </button>
           </li>
         {/each}
@@ -76,7 +76,7 @@
       <div class="mt-6 flex flex-col items-end gap-2" data-totals>
         <h3 class="label">{m.accounts_totals()}</h3>
         {#each totals as t (t.currency)}
-          <Amount value={t.total} currency={t.currency} size="large" />
+          <Amount value={t.balance} currency={t.currency} size="large" />
         {/each}
       </div>
     {/if}
