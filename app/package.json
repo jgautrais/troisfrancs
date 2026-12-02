@@ -10,6 +10,7 @@
     "check": "paraglide-js compile --project ./project.inlang --outdir ./src/web/paraglide --strategy globalVariable baseLocale && tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:seed": "bun src/server/db/seed.ts",
+    "db:reset": "bun src/server/db/reset.ts",
     "user:reset-password": "bun src/server/cli/reset-password.ts"
   },
   "dependencies": {
