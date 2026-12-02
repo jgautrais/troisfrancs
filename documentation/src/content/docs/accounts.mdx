@@ -18,7 +18,7 @@ The **balance** shown for an account is its opening balance plus the operations 
 
 ## Create, edit and delete
 
-A workspace without accounts shows an empty page with a **Create an account** button. Once it has accounts, use **Add an account**. Select an account in the list to edit it.
+A workspace without accounts shows an empty page with a **Create an account** button. Once it has accounts, use **Add an account**. Select **Edit** on an account's row to edit it; its name leads to the page of the account.
 
 The currency of a new account is the one of the last account you created in the workspace, or EUR for the first one. The currency picker lists EUR, USD, GBP, CHF, CAD and JPY first, then every other currency, with a search field.
 
@@ -33,6 +33,17 @@ The amount field works like a cash register: digits enter from the right, so you
 - The field cannot stay empty: it starts at zero.
 
 Behind the scenes troisfrancs only stores whole numbers of the smallest unit of the currency (cents for EUR, whole yen for JPY), never decimals, so sums are always exact.
+
+## Balances on the home page
+
+The home page lists your accounts with two figures: the **Balance** (the opening balance plus the operations dated up to today) and the **Projected balance** at the end of the current month. Both are computed by the server. Today is the date of your browser.
+
+Two lists follow, each showing 20 operations at most with the count "20 of 134" when there are more:
+
+- **To clear** holds the operations that are not cleared yet and dated up to 7 days from today, late ones included, oldest first. A late operation carries a "late" tag and its date in the alert colour.
+- **Recently cleared** holds the operations cleared over the last 7 days, newest first.
+
+Tick the box of a row to clear it: the row stays a moment with a note telling where it goes, then moves to the other list, and the balances update. An operation older than 7 days leaves the page when cleared, and a message with an **Undo** button says so.
 
 ## Totals by currency
 
