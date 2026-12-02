@@ -1,0 +1,86 @@
+import { Hono } from "hono";
+import type { OperationListQuery } from "./scoped";
+import type { WorkspaceEnv } from "./routes";
+
+export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
+export const OPERATIONS_PAGE_SIZE_MAX = 50;
+/** Far beyond any real list; keeps the offset a small integer. */
+const PAGE_MAX = 1_000_000;
+const SEARCH_MAX = 200;
+
+const SORTS = ["date", "amount", "description"] as const;
+const DIRS = ["asc", "desc"] as const;
+const CLEARED = ["all", "yes", "no"] as const;
+const DIRECTIONS = ["in", "out"] as const;
+
+const invalid = { error: "invalid_query" } as const;
+
+const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
+
+/** "YYYY-MM-DD" naming a real day. */
+function isDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+const integer = (value: string, min: number, max: number): number | undefined =>
+  /^\d{1,9}$/.test(value) && Number(value) >= min && Number(value) <= max ? Number(value) : undefined;
+
+/** The query string as an `OperationListQuery`, or undefined when a value is outside what the API accepts. */
+export function parseOperationsQuery(params: URLSearchParams): Omit<OperationListQuery, "runningBalance"> | undefined {
+  const get = (name: string) => params.get(name) ?? undefined;
+  const sort = get("sort") === undefined ? "date" : oneOf(SORTS, get("sort")!);
+  const dir = get("dir") === undefined ? "desc" : oneOf(DIRS, get("dir")!);
+  const cleared = get("cleared") === undefined ? "all" : oneOf(CLEARED, get("cleared")!);
+  const direction = get("direction") === undefined ? null : (oneOf(DIRECTIONS, get("direction")!) ?? undefined);
+  const page = get("page") === undefined ? 1 : integer(get("page")!, 1, PAGE_MAX);
+  const pageSize =
+    get("pageSize") === undefined ? OPERATIONS_PAGE_SIZE_DEFAULT : integer(get("pageSize")!, 1, OPERATIONS_PAGE_SIZE_MAX);
+  const from = get("from");
+  const to = get("to");
+  const q = get("q");
+  const accountId = get("accountId");
+  if (!sort || !dir || !cleared || direction === undefined || !page || !pageSize) return undefined;
+  if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
+  if (q !== undefined && q.length > SEARCH_MAX) return undefined;
+  if (accountId !== undefined && accountId === "") return undefined;
+  return {
+    accountId,
+    from,
+    to,
+    cleared: cleared === "all" ? undefined : cleared === "yes",
+    direction: direction ?? undefined,
+    q: q ? q : undefined,
+    sort,
+    dir,
+    page,
+    pageSize,
+  };
+}
+
+/** `GET /:id/operations`: filtered, sorted, paginated operations of the workspace (see `OperationListQuery`). */
+export function operationsListRoutes() {
+  const routes = new Hono<WorkspaceEnv>();
+  routes.get("/:id/operations", async (c) => {
+    const query = parseOperationsQuery(new URL(c.req.url).searchParams);
+    if (!query) return c.json(invalid, 400);
+    const scope = c.get("scope");
+    if (query.accountId !== undefined && !(await scope.accounts.get(query.accountId))) {
+      return c.json({ error: "account_not_found" }, 404);
+    }
+    // The balance of a row only means something in the whole account, in date order, unfiltered.
+    const hasRunningBalance =
+      query.accountId !== undefined &&
+      query.sort === "date" &&
+      query.from === undefined &&
+      query.to === undefined &&
+      query.cleared === undefined &&
+      query.direction === undefined &&
+      query.q === undefined;
+    const { rows, total } = await scope.operations.list({ ...query, runningBalance: hasRunningBalance });
+    return c.json({ operations: rows, total, page: query.page, pageSize: query.pageSize, hasRunningBalance });
+  });
+  return routes;
+}
+

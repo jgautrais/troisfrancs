@@ -1,0 +1,263 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../app";
+import { createDb } from "../db";
+import { runMigrations } from "../db/migrate";
+import { generateSetupToken } from "../setup-token";
+import { createTestDatabase } from "../test-db";
+import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
+import { createScope, type OperationInput } from "./scoped";
+
+const BASE_URL = "http://tf.test";
+const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
+
+const cleanups: (() => Promise<void>)[] = [];
+afterAll(async () => {
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
+
+async function fresh() {
+  const testDb = await createTestDatabase();
+  const database = createDb(testDb.url);
+  await runMigrations(database);
+  cleanups.push(async () => {
+    await database.close();
+    await testDb.drop();
+  });
+  const setupToken = generateSetupToken();
+  const app = createApp({
+    version: "test",
+    webRoot,
+    database,
+    baseUrl: BASE_URL,
+    secret: "test-secret-test-secret-test-secret-0123",
+    setupToken,
+    access: { allowSignup: true },
+  });
+  const request = (path: string, init: RequestInit = {}) =>
+    app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) });
+  const f = await createIsolationFixture({ request, database, baseUrl: BASE_URL, setupToken });
+  const scope = createScope(database, f.a.workspaceId);
+  const account = async (name = "Courant", openingBalance = 0, s = scope) => {
+    const made = await s.accounts.insert({ name, color: "blue", currency: "EUR", openingBalance });
+    if (made === "name_taken") throw new Error("name taken");
+    return made;
+  };
+  const add = async (accountId: string, extra: Partial<OperationInput> = {}) => {
+    const made = await scope.operations.insert({ accountId, amount: -100, date: "2026-03-01", description: "Op", ...extra });
+    if (!made) throw new Error("insert refused");
+    return made;
+  };
+  const list = async (query = "", who: IsolationUser | undefined = f.a, workspaceId = f.a.workspaceId) => {
+    const res = await f.as(who, `/api/workspaces/${workspaceId}/operations${query ? `?${query}` : ""}`);
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  return { f, scope, account, add, list };
+}
+
+const descriptions = (body: any) => body.operations.map((o: { description: string }) => o.description);
+
+test("pagination: 120 operations give 50, 50, 20 and a total of 120; pageSize above 50 is refused", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  for (let i = 0; i < 120; i++) await add(acc.id, { description: `Op ${i}`, date: "2026-03-01" });
+  const p1 = await list(`accountId=${acc.id}`);
+  expect(p1.status).toBe(200);
+  expect(p1.body).toMatchObject({ total: 120, page: 1, pageSize: 50 });
+  expect(p1.body.operations).toHaveLength(50);
+  const p3 = await list(`accountId=${acc.id}&page=3`);
+  expect(p3.body.operations).toHaveLength(20);
+  expect(p3.body.total).toBe(120);
+  expect((await list(`accountId=${acc.id}&page=4`)).body.operations).toHaveLength(0);
+  expect((await list(`pageSize=20`)).body).toMatchObject({ pageSize: 20 });
+  expect((await list(`pageSize=20`)).body.operations).toHaveLength(20);
+  for (const bad of ["pageSize=51", "pageSize=0", "pageSize=x", "page=0", "page=-1", "page=1.5", "page=abc"]) {
+    expect((await list(bad)).status).toBe(400);
+  }
+  // Pages never overlap.
+  const ids = new Set([...p1.body.operations, ...p3.body.operations, ...(await list(`accountId=${acc.id}&page=2`)).body.operations].map((o: any) => o.id));
+  expect(ids.size).toBe(120);
+});
+
+test("rows carry the account, the date and the cleared flag", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account("Livret", 0);
+  const made = await add(acc.id, { amount: 4200, date: "2026-02-03", description: "Salaire", cleared: true });
+  const { body } = await list();
+  expect(body.operations).toEqual([
+    {
+      id: made.id,
+      accountId: acc.id,
+      accountName: "Livret",
+      accountColor: "blue",
+      currency: "EUR",
+      date: "2026-02-03",
+      description: "Salaire",
+      amount: 4200,
+      cleared: true,
+      runningBalance: null,
+    },
+  ]);
+  expect(body.hasRunningBalance).toBe(false);
+});
+
+test("sorting: date desc by default, each sort and its tie-break (created_at, id), the same on every call", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  await add(acc.id, { description: "b", amount: 300, date: "2026-03-02" });
+  await add(acc.id, { description: "a", amount: -500, date: "2026-03-03" });
+  await add(acc.id, { description: "c", amount: 100, date: "2026-03-02" });
+  await add(acc.id, { description: "d", amount: 100, date: "2026-03-02" });
+  expect(descriptions((await list()).body)).toEqual(["a", "d", "c", "b"]);
+  expect(descriptions((await list("sort=date&dir=asc")).body)).toEqual(["b", "c", "d", "a"]);
+  expect(descriptions((await list("sort=amount&dir=asc")).body)).toEqual(["a", "c", "d", "b"]);
+  expect(descriptions((await list("sort=amount&dir=desc")).body)).toEqual(["b", "d", "c", "a"]);
+  expect(descriptions((await list("sort=description&dir=desc")).body)).toEqual(["d", "c", "b", "a"]);
+  expect(descriptions((await list("sort=description&dir=asc")).body)).toEqual(["a", "b", "c", "d"]);
+  const again = await list("sort=amount&dir=asc");
+  expect(descriptions(again.body)).toEqual(descriptions((await list("sort=amount&dir=asc")).body));
+});
+
+test("a sort or direction outside the white list is a 400", async () => {
+  const { list } = await fresh();
+  for (const bad of ["sort=password", "dir=sideways", "sort=created_at", "sort=;drop", "sort=", "sort=date&dir=ASC"]) {
+    expect(await list(bad)).toMatchObject({ status: 400, body: { error: "invalid_query" } });
+  }
+});
+
+test("filters: period with both edge days, cleared, direction", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  await add(acc.id, { description: "before", date: "2026-10-31" });
+  await add(acc.id, { description: "first", date: "2026-11-01", cleared: true, amount: 50 });
+  await add(acc.id, { description: "mid", date: "2026-11-15" });
+  await add(acc.id, { description: "last", date: "2026-11-30", cleared: true });
+  await add(acc.id, { description: "after", date: "2026-12-01" });
+  const sorted = (q: string) => list(`${q}&sort=date&dir=asc`).then((r) => descriptions(r.body));
+  expect(await sorted("from=2026-11-01&to=2026-11-30")).toEqual(["first", "mid", "last"]);
+  expect(await sorted("from=2026-11-15")).toEqual(["mid", "last", "after"]);
+  expect(await sorted("to=2026-11-01")).toEqual(["before", "first"]);
+  expect((await list("from=2026-11-01&to=2026-11-30")).body.total).toBe(3);
+  expect(await sorted("cleared=yes")).toEqual(["first", "last"]);
+  expect(await sorted("cleared=no")).toEqual(["before", "mid", "after"]);
+  expect(await sorted("cleared=all")).toHaveLength(5);
+  expect(await sorted("direction=in")).toEqual(["first"]);
+  expect(await sorted("direction=out")).toEqual(["before", "mid", "last", "after"]);
+  expect(await sorted("cleared=yes&direction=out&from=2026-11-02")).toEqual(["last"]);
+  for (const bad of ["from=2026-13-01", "to=2026-02-30", "from=01/11/2026", "from=2026-1-1", "cleared=maybe", "direction=up"]) {
+    expect((await list(bad)).status).toBe(400);
+  }
+});
+
+test("accountId restricts to one account; the list spans accounts otherwise", async () => {
+  const { account, add, list } = await fresh();
+  const one = await account("Un");
+  const two = await account("Deux");
+  await add(one.id, { description: "x" });
+  await add(two.id, { description: "y", date: "2026-03-02" });
+  expect(descriptions((await list()).body)).toEqual(["y", "x"]);
+  expect(descriptions((await list(`accountId=${two.id}`)).body)).toEqual(["y"]);
+});
+
+test("search: contains, without regard to case or accents, % and _ taken literally", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  for (const d of ["Café du coin", "CAFE", "ecole", "100% bio", "1000 bio", "a_b", "axb", "back\\slash", "Taxi"]) {
+    await add(acc.id, { description: d });
+  }
+  const found = async (q: string) => descriptions((await list(`q=${encodeURIComponent(q)}&sort=description&dir=asc`)).body).sort();
+  expect(await found("cafe")).toEqual(["CAFE", "Café du coin"]);
+  expect(await found("CAFÉ")).toEqual(["CAFE", "Café du coin"]);
+  expect(await found("ÉCOLE")).toEqual(["ecole"]);
+  expect(await found("100%")).toEqual(["100% bio"]);
+  expect(await found("a_b")).toEqual(["a_b"]);
+  expect(await found("\\")).toEqual(["back\\slash"]);
+  expect(await found("%")).toEqual(["100% bio"]);
+  expect((await list(`q=${"x".repeat(201)}`)).status).toBe(400);
+  expect((await list("q=")).body.total).toBe(9);
+  const withQ = await list("q=cafe");
+  expect(withQ.body.total).toBe(2);
+});
+
+test("running balance: exact on a deep page, only for one account, date sort, no filter", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account("Courant", 1000);
+  const other = await account("Autre", 0);
+  await add(other.id, { amount: 99999 });
+  let expected = 1000;
+  const balances: number[] = [];
+  for (let i = 0; i < 120; i++) {
+    const amount = i % 3 === 0 ? 700 : -(i + 1);
+    expected += amount;
+    balances.push(expected);
+    await add(acc.id, { amount, description: `Op ${i}`, date: `2026-01-${String(1 + (i % 28)).padStart(2, "0")}` });
+  }
+  // Order in the stable order (date, created_at, id).
+  const asc = await list(`accountId=${acc.id}&sort=date&dir=asc&pageSize=50&page=1`);
+  const all = [
+    ...asc.body.operations,
+    ...(await list(`accountId=${acc.id}&sort=date&dir=asc&page=2`)).body.operations,
+    ...(await list(`accountId=${acc.id}&sort=date&dir=asc&page=3`)).body.operations,
+  ];
+  let running = 1000;
+  for (const o of all) {
+    running += o.amount;
+    expect(o.runningBalance).toBe(running);
+  }
+  expect(running).toBe(expected);
+  expect(asc.body.hasRunningBalance).toBe(true);
+  // Page 3 in the default (desc) order holds the 20 oldest rows, newest first.
+  const p3 = await list(`accountId=${acc.id}&page=3`);
+  expect(p3.body.hasRunningBalance).toBe(true);
+  expect(p3.body.operations.map((o: any) => o.runningBalance)).toEqual(all.slice(0, 20).reverse().map((o) => o.runningBalance));
+  expect(p3.body.operations[19].runningBalance).toBe(1000 + all[0].amount);
+  // No account, another sort, a filter: absent and flagged.
+  for (const q of ["", `accountId=${acc.id}&sort=amount`, `accountId=${acc.id}&sort=description`, `accountId=${acc.id}&cleared=no`, `accountId=${acc.id}&q=op`, `accountId=${acc.id}&from=2026-01-01`, `accountId=${acc.id}&to=2026-12-31`, `accountId=${acc.id}&direction=in`, `accountId=${acc.id}&cleared=yes`]) {
+    const r = await list(q);
+    expect(r.body.hasRunningBalance).toBe(false);
+    expect(r.body.operations.every((o: any) => o.runningBalance === null)).toBe(true);
+  }
+  // `cleared=all` is no filter.
+  expect((await list(`accountId=${acc.id}&cleared=all`)).body.hasRunningBalance).toBe(true);
+});
+
+test("home sections: to clear (late, today, D+7, not D+8) and recently cleared (D-7..today)", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  const day = (n: number) => new Date(Date.UTC(2026, 5, 15 + n)).toISOString().slice(0, 10);
+  for (const [name, n, cleared] of [
+    ["late", -40, false],
+    ["today", 0, false],
+    ["d7", 7, false],
+    ["d8", 8, false],
+    ["c-8", -8, true],
+    ["c-7", -7, true],
+    ["c0", 0, true],
+    ["c+1", 1, true],
+  ] as const) {
+    await add(acc.id, { description: name, date: day(n), cleared });
+  }
+  const toClear = await list(`cleared=no&to=${day(7)}&sort=date&dir=asc&pageSize=20`);
+  expect(descriptions(toClear.body)).toEqual(["late", "today", "d7"]);
+  const recent = await list(`cleared=yes&from=${day(-7)}&to=${day(0)}&sort=date&dir=desc&pageSize=20`);
+  expect(descriptions(recent.body)).toEqual(["c0", "c-7"]);
+  expect(recent.body.total).toBe(2);
+});
+
+test("isolation: another workspace's list is a 404, accountId of another workspace is a 404, nothing leaks", async () => {
+  const { f, account, add, list, scope } = await fresh();
+  const mine = await account("Mine");
+  await add(mine.id, { description: "secret" });
+  await expectWorkspaceIsolated(f, (id) => `/api/workspaces/${id}/operations`);
+  // B's own workspace lists nothing of A's.
+  expect(await list("", f.b, f.b.workspaceId)).toMatchObject({ status: 200, body: { total: 0, operations: [] } });
+  // B asks with A's account id in B's workspace: unknown.
+  expect((await list(`accountId=${mine.id}`, f.b, f.b.workspaceId)).status).toBe(404);
+  expect((await list("accountId=nope")).status).toBe(404);
+  const theirs = await createScope(f.app.database, f.b.workspaceId).accounts.insert({ name: "B", color: "blue", currency: "EUR", openingBalance: 0 });
+  expect((await list(`accountId=${(theirs as { id: string }).id}`)).status).toBe(404);
+  expect(await scope.operations.count()).toBe(1);
+});

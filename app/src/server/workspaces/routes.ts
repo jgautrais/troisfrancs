@@ -5,6 +5,7 @@ import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation, deleteOperation, updateOperation } from "./operations";
+import { operationsListRoutes } from "./operations-list";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
 
@@ -91,6 +92,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.delete("/:id/operations/:operationId", async (c) =>
     respond(c, await deleteOperation(c.get("scope"), c.req.param("operationId"))),
   );
+  routes.route("/", operationsListRoutes());
 
   return routes;
 }

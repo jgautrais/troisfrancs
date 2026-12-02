@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { financialAccount, operation, workspace } from "../db/schema";
@@ -77,6 +77,8 @@ export interface OperationQueries {
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
   sums(dates: { today: string; until?: string }): Promise<Map<string, OperationSums>>;
+  /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
+  list(query: OperationListQuery): Promise<OperationPage>;
 }
 
 /** Sums of the operations of one account, in minor units (all integers). */
@@ -87,6 +89,39 @@ export interface OperationSums {
   cleared: number;
   /** Operations dated up to and including `until`; 0 when `until` is not given. */
   upToUntil: number;
+}
+
+/** A page of the operations of a workspace; every field was validated by `operations-list.ts`. */
+export interface OperationListQuery {
+  accountId?: string;
+  /** "YYYY-MM-DD", both bounds included. */
+  from?: string;
+  to?: string;
+  cleared?: boolean;
+  direction?: "in" | "out";
+  /** Raw text to search for in the description (wildcards are escaped here). */
+  q?: string;
+  sort: "date" | "amount" | "description";
+  dir: "asc" | "desc";
+  /** Offset pagination, `page` from 1. */
+  page: number;
+  pageSize: number;
+  /** Balance of the account after each row: only meaningful for one account and no filter (the caller checks). */
+  runningBalance: boolean;
+}
+
+export interface OperationListRow extends OperationView {
+  accountName: string;
+  accountColor: string;
+  currency: string;
+  /** Balance of the account after this operation in the stable order, when asked for. */
+  runningBalance: number | null;
+}
+
+export interface OperationPage {
+  rows: OperationListRow[];
+  /** Number of rows after the filters, whatever the page. */
+  total: number;
 }
 
 export interface WorkspaceScope {
@@ -230,6 +265,47 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
         ]),
       );
+    },
+    list: async (q) => {
+      const conditions: (SQL | undefined)[] = [eq(operation.workspaceId, workspaceId)];
+      if (q.accountId !== undefined) conditions.push(eq(operation.accountId, q.accountId));
+      if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
+      if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
+      if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
+      if (q.direction === "in") conditions.push(gt(operation.amount, 0));
+      if (q.direction === "out") conditions.push(lt(operation.amount, 0));
+      if (q.q) {
+        // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
+        const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
+        conditions.push(sql`unaccent(${operation.description}) ilike unaccent(${pattern}::text)`);
+      }
+      const where = and(...conditions);
+      // Column names come from this table, never from the request.
+      const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
+      const order = q.dir === "asc" ? asc : desc;
+      // The balance is computed before the page is cut, over every operation of the (only) account in the stable order.
+      const running = q.runningBalance
+        ? sql<string>`(${financialAccount.openingBalance} + sum(${operation.amount}) over (order by ${operation.date}, ${operation.createdAt}, ${operation.id}))::text`
+        : sql<null>`null`;
+      const rows = await db
+        .select({
+          ...operationColumns,
+          accountName: financialAccount.name,
+          accountColor: financialAccount.color,
+          currency: financialAccount.currency,
+          runningBalance: running,
+        })
+        .from(operation)
+        .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
+        .where(where)
+        .orderBy(order(column), order(operation.createdAt), order(operation.id))
+        .limit(q.pageSize)
+        .offset((q.page - 1) * q.pageSize);
+      const [{ n }] = await db.select({ n: count() }).from(operation).where(where);
+      return {
+        total: n,
+        rows: rows.map((r) => ({ ...r, runningBalance: r.runningBalance === null ? null : sumToInteger(r.runningBalance) })),
+      };
     },
   };
 }
