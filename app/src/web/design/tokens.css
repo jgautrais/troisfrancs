@@ -21,6 +21,7 @@
   --line: rgb(17 17 17 / .12);
   --line-strong: rgb(17 17 17 / .2);
   --line-input: rgb(17 17 17 / .55);
+  --overlay: rgb(17 17 17 / .55);
   --focus-ring: #1d3fd1;
 
   --accent: #1d3fd1;
@@ -100,6 +101,7 @@
     --line: rgb(242 242 242 / .12);
     --line-strong: rgb(242 242 242 / .2);
     --line-input: rgb(242 242 242 / .5);
+    --overlay: rgb(0 0 0 / .7);
     --focus-ring: #8fa6ff;
 
     --accent: #5b7bff;
