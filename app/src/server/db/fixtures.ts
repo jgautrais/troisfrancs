@@ -9,7 +9,7 @@ import { generateId } from "../ids";
 import { isSwatch } from "../swatches";
 import { cleanName } from "../workspaces/service";
 import { defaultWorkspaceName } from "../workspaces";
-import { appSettings, financialAccount, user, workspace, workspaceMember } from "./schema";
+import { appSettings, financialAccount, operation, user, workspace, workspaceMember } from "./schema";
 
 /**
  * A date written relative to the day the fixtures are loaded, so that sample data always looks recent.
@@ -59,6 +59,7 @@ export const FIXTURE_TABLES: Record<string, PgTable> = {
   workspace,
   workspace_member: workspaceMember,
   financial_account: financialAccount,
+  operation,
 };
 
 const DAY_MS = 86_400_000;
@@ -138,28 +139,88 @@ export function validateFinancialAccounts(rows: Record<string, unknown>[]) {
   }
 }
 
+/** Reference to a financial account of the same workspace by name (case-insensitive), or by id when a string. */
+export interface AccountRef {
+  $account: string;
+}
+
+const isAccountRef = (value: unknown): value is AccountRef =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && "$account" in value;
+
+/**
+ * Checks the `operation` rows of a set with the rules of the service: non-zero integer amount within bounds, valid
+ * calendar day, description of 1 to 200 characters once trimmed, a workspace and an account.
+ */
+export function validateOperations(rows: Record<string, unknown>[]) {
+  rows.forEach((row, i) => {
+    const label = `operation #${i + 1}`;
+    if (!isValidMinor(row.amount) || row.amount === 0) throw new Error(`Fixtures: ${label}: amount must be a non-zero integer in minor units within bounds`);
+    const day = typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? new Date(`${row.date}T00:00:00Z`) : undefined;
+    if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== row.date) throw new Error(`Fixtures: ${label}: date must be a valid YYYY-MM-DD day`);
+    const description = typeof row.description === "string" ? row.description.trim() : "";
+    if (description.length < 1 || description.length > 200) throw new Error(`Fixtures: ${label}: description must have 1 to 200 characters`);
+    if (row.workspaceId === undefined) throw new Error(`Fixtures: ${label}: needs a workspaceId`);
+    if (row.accountId === undefined) throw new Error(`Fixtures: ${label}: needs an accountId`);
+    if (row.cleared !== undefined && typeof row.cleared !== "boolean") throw new Error(`Fixtures: ${label}: cleared must be a boolean`);
+  });
+}
+
 /**
  * Resolves `{ $workspace: name }` to an id. A name shared by several workspaces is narrowed to those the
  * accounts of the set belong to (each account has its own "Personnel"); anything still ambiguous is refused.
  */
-async function resolveWorkspaces(database: Database, rows: Record<string, unknown>[], setUserIds: string[]) {
+async function workspaceResolver(database: Database, setUserIds: string[]) {
   const all = await database.db
     .select({ id: workspace.id, name: workspace.name, userId: workspaceMember.userId })
     .from(workspace)
     .leftJoin(workspaceMember, eq(workspaceMember.workspaceId, workspace.id));
   const named = [...new Map(all.map((w) => [w.id, w])).values()];
   const mine = (id: string) => all.some((w) => w.id === id && w.userId !== null && setUserIds.includes(w.userId));
-  // One INSERT would give every row the same creation date: the order of the list is the order of creation.
-  const start = Date.now();
-  return rows.map((row, i) => {
-    const ref = row.workspaceId;
-    const when = new Date(start + i);
-    const base = { id: generateId(), createdAt: when, updatedAt: when, ...row, name: cleanName(row.name) };
-    if (!isWorkspaceRef(ref)) return base;
+  return (ref: unknown): unknown => {
+    if (!isWorkspaceRef(ref)) return ref;
     let found = named.filter((w) => w.name === ref.$workspace);
     if (found.length > 1 && setUserIds.length > 0) found = found.filter((w) => mine(w.id));
     if (found.length !== 1) throw new Error(`Fixtures: workspace "${ref.$workspace}" matches ${found.length} workspaces, expected exactly one`);
-    return { ...base, workspaceId: found[0].id };
+    return found[0].id;
+  };
+}
+
+type Row = Record<string, unknown>;
+
+async function resolveWorkspaces(database: Database, rows: Row[], setUserIds: string[]) {
+  const resolve = await workspaceResolver(database, setUserIds);
+  // One INSERT would give every row the same creation date: the order of the list is the order of creation.
+  const start = Date.now();
+  return rows.map((row, i) => {
+    const when = new Date(start + i);
+    return { id: generateId(), createdAt: when, updatedAt: when, ...row, name: cleanName(row.name), workspaceId: resolve(row.workspaceId) } as Row;
+  });
+}
+
+/**
+ * Operations: the workspace by name or id, the account by `{ $account: name }` (among the accounts of that workspace,
+ * in the set or already stored) or by id, the description trimmed. `accounts` are the resolved account rows of the set.
+ */
+async function resolveOperations(database: Database, rows: Row[], setUserIds: string[], accounts: Row[]) {
+  const resolve = await workspaceResolver(database, setUserIds);
+  const stored = await database.db
+    .select({ id: financialAccount.id, name: financialAccount.name, workspaceId: financialAccount.workspaceId })
+    .from(financialAccount);
+  const known = [...stored, ...accounts.map((a) => ({ id: String(a.id), name: String(a.name), workspaceId: String(a.workspaceId) }))];
+  const start = Date.now();
+  return rows.map((row, i) => {
+    const workspaceId = resolve(row.workspaceId) as string;
+    let accountId = row.accountId;
+    if (isAccountRef(accountId)) {
+      const wanted = accountId.$account.trim().toLowerCase();
+      const found = known.filter((a) => a.workspaceId === workspaceId && a.name.toLowerCase() === wanted);
+      if (found.length !== 1) throw new Error(`Fixtures: operation #${i + 1}: account "${accountId.$account}" matches ${found.length} accounts of its workspace, expected exactly one`);
+      accountId = found[0].id;
+    } else if (!known.some((a) => a.id === accountId && a.workspaceId === workspaceId)) {
+      throw new Error(`Fixtures: operation #${i + 1}: account "${String(accountId)}" is not an account of its workspace`);
+    }
+    const when = new Date(start + i);
+    return { id: generateId(), createdAt: when, updatedAt: when, ...row, workspaceId, accountId, description: String(row.description).trim() } as Row;
   });
 }
 
@@ -170,18 +231,20 @@ async function resolveWorkspaces(database: Database, rows: Record<string, unknow
 const DEFAULT_WORKSPACE_NAMES = [defaultWorkspaceName("fr"), defaultWorkspaceName("en")];
 
 async function checkWorkspaceTargets(database: Database, set: FixtureSet, listedIds: Set<unknown>) {
-  const rows = set.tables?.financial_account ?? [];
+  const rows = [
+    ...(set.tables?.financial_account ?? []).map((row) => ({ label: `financial_account "${String(row.name)}"`, target: row.workspaceId })),
+    ...(set.tables?.operation ?? []).map((row, i) => ({ label: `operation #${i + 1}`, target: row.workspaceId })),
+  ];
   if (rows.length === 0) return;
   const stored = await database.db.select({ id: workspace.id, name: workspace.name }).from(workspace);
   const ids = new Set<unknown>([...listedIds, ...stored.map((w) => w.id)]);
   const names = new Set<string>([...stored.map((w) => w.name), ...(set.tables?.workspace ?? []).map((w) => String(w.name))]);
   if (set.accounts?.length) for (const name of DEFAULT_WORKSPACE_NAMES) names.add(name);
-  for (const row of rows) {
-    const target = row.workspaceId;
+  for (const { label, target } of rows) {
     if (isWorkspaceRef(target)) {
-      if (!names.has(target.$workspace)) throw new Error(`Fixtures: financial_account "${String(row.name)}": no workspace named "${target.$workspace}"`);
+      if (!names.has(target.$workspace)) throw new Error(`Fixtures: ${label}: no workspace named "${target.$workspace}"`);
     } else if (!ids.has(target)) {
-      throw new Error(`Fixtures: financial_account "${String(row.name)}": workspace "${String(target)}" is not a workspace of the set or of the database`);
+      throw new Error(`Fixtures: ${label}: workspace "${String(target)}" is not a workspace of the set or of the database`);
     }
   }
 }
@@ -223,6 +286,7 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   for (const account of set.accounts ?? []) expected.set(account.email.trim().toLowerCase(), "pending");
   prepare(expected);
   validateFinancialAccounts(set.tables?.financial_account ?? []);
+  validateOperations(prepare(expected).find(([name]) => name === "operation")?.[1] ?? []);
   await checkWorkspaceTargets(database, set, listed);
   const setUserIds: string[] = [];
   for (const account of set.accounts ?? []) {
@@ -231,9 +295,14 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
     setUserIds.push(created.id);
   }
   // Every row is resolved before the first insert, and the tables go in together: a failure leaves none of them.
-  const ready = await Promise.all(
-    prepare(ids).map(async ([name, rows]) => [name, name === "financial_account" ? await resolveWorkspaces(database, rows, setUserIds) : rows] as const),
-  );
+  const prepared = prepare(ids);
+  const accountRows = await resolveWorkspaces(database, prepared.find(([name]) => name === "financial_account")?.[1] ?? [], setUserIds);
+  const ready: (readonly [string, Row[]])[] = [];
+  for (const [name, rows] of prepared) {
+    if (name === "financial_account") ready.push([name, accountRows]);
+    else if (name === "operation") ready.push([name, await resolveOperations(database, rows, setUserIds, accountRows)]);
+    else ready.push([name, rows]);
+  }
   await database.db.transaction(async (tx) => {
     for (const [name, rows] of ready) {
       if (rows.length > 0) await tx.insert(FIXTURE_TABLES[name]).values(rows);

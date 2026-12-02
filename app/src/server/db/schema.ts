@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** Key/value settings of the instance. */
 export const appSettings = pgTable("app_settings", {
@@ -122,5 +122,38 @@ export const financialAccount = pgTable(
   (table) => [
     uniqueIndex("financial_account_workspace_name_unique").on(table.workspaceId, sql`lower(${table.name})`),
     check("financial_account_opening_balance_range", sql`${table.openingBalance} between -1000000000000 and 1000000000000`),
+  ],
+);
+
+/**
+ * A bank operation on a financial account. The currency is the account's.
+ * Reads and writes go through `workspaces/scoped.ts` only.
+ */
+export const operation = pgTable(
+  "operation",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => financialAccount.id, { onDelete: "cascade" }),
+    /** Signed integer in minor units (negative: money out), never 0, at most 10^12 in absolute value. */
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    /** Calendar day "YYYY-MM-DD", no time of day and no time zone: read and written as a string. */
+    date: date("date", { mode: "string" }).notNull(),
+    description: text("description").notNull(),
+    cleared: boolean("cleared").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("operation_amount_range", sql`${table.amount} <> 0 and abs(${table.amount}) <= 1000000000000`),
+    check("operation_description_length", sql`char_length(${table.description}) between 1 and 200`),
+    // Stable order of the table and running balances of an account.
+    index("operation_account_order").on(table.accountId, table.date, table.createdAt, table.id),
+    // Dashboard sections (to clear, recently cleared) and workspace balances.
+    index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
   ],
 );

@@ -244,3 +244,45 @@ test("the account name is stored cleaned, and the list order gives distinct crea
   expect(rows.map((r) => r.currency)).toEqual(["JPY", "USD", "EUR"]);
   expect((await database.db.execute(sql`select 1 from financial_account where workspace_id = ${row.id} and name = 'Spaced out'`)) as unknown as unknown[]).toHaveLength(1);
 });
+
+test("operation rows reference their workspace and account by name, and dates are relative", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  await loadFixtures(database, {
+    tables: {
+      financial_account: [{ workspaceId: row.id, name: "Ops account", color: "blue", currency: "EUR", openingBalance: 0 }],
+      operation: [
+        { workspaceId: row.id, accountId: { $account: "Ops account" }, amount: -500, date: { $days: -1, $as: "date" }, description: "First" },
+        { workspaceId: row.id, accountId: { $account: "ops ACCOUNT" }, amount: 1200, date: { $days: 2, $as: "date" }, description: " Second ", cleared: true },
+      ],
+    },
+  }, { today });
+  const rows = (await database.db.execute(sql`
+    select o.amount::int as amount, to_char(o.date, 'YYYY-MM-DD') as date, o.description, o.cleared, a.name
+    from operation o join financial_account a on a.id = o.account_id where o.workspace_id = ${row.id} order by o.created_at`)) as unknown as
+    { amount: number; date: string; description: string; cleared: boolean; name: string }[];
+  expect(rows).toEqual([
+    { amount: -500, date: "2026-03-14", description: "First", cleared: false, name: "Ops account" },
+    { amount: 1200, date: "2026-03-17", description: "Second", cleared: true, name: "Ops account" },
+  ]);
+});
+
+test("a bad operation row is refused before anything is inserted", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  const settings = await countRows("app_settings");
+  const ok = { workspaceId: row.id, accountId: { $account: "Ops account" }, amount: 1, date: "2026-03-01", description: "x" };
+  for (const bad of [
+    { amount: 0 },
+    { amount: 10 ** 12 + 1 },
+    { amount: 1.5 },
+    { description: "" },
+    { description: "y".repeat(201) },
+    { date: "2026-13-45" },
+    { accountId: { $account: "Missing" } },
+    { workspaceId: undefined },
+  ]) {
+    await expect(
+      loadFixtures(database, { tables: { app_settings: [{ key: "half3", value: "v" }], operation: [{ ...ok, ...bad }] } }, { today }),
+    ).rejects.toThrow();
+    expect(await countRows("app_settings")).toBe(settings);
+  }
+});

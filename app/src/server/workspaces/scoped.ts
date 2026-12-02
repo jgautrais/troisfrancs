@@ -1,11 +1,11 @@
 import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { financialAccount, workspace } from "../db/schema";
+import { financialAccount, operation, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
- * The only code allowed to read or write business tables (the future accounts, transactions, ...).
+ * The only code allowed to read or write business tables (accounts, operations, ...).
  * It is built from the workspace the middleware resolved (`c.get("scope")`), never from a request value,
  * so a query cannot leave that workspace. A query on a business table anywhere else is a bug.
  *
@@ -40,9 +40,42 @@ export interface AccountQueries {
   remove(id: string): Promise<boolean>;
 }
 
+export interface OperationView {
+  id: string;
+  accountId: string;
+  /** Signed integer in minor units. */
+  amount: number;
+  /** "YYYY-MM-DD", never converted through a time zone. */
+  date: string;
+  description: string;
+  cleared: boolean;
+}
+
+export interface OperationInput {
+  accountId: string;
+  amount: number;
+  date: string;
+  description: string;
+  cleared?: boolean;
+}
+
+/**
+ * Queries on the operations of one workspace. An `accountId` of another workspace is as unknown as a missing one:
+ * `insert` and `update` answer `undefined`. Lists and balances come with their own queries.
+ */
+export interface OperationQueries {
+  insert(input: OperationInput): Promise<OperationView | undefined>;
+  get(id: string): Promise<OperationView | undefined>;
+  update(id: string, changes: Partial<OperationInput>): Promise<OperationView | undefined>;
+  remove(id: string): Promise<boolean>;
+  count(): Promise<number>;
+}
+
 export interface WorkspaceScope {
   readonly workspaceId: string;
   readonly db: Database["db"];
+  /** Operation queries of the workspace. */
+  readonly operations: OperationQueries;
   /** Account queries outside of any lock (reads). */
   readonly accounts: AccountQueries;
   /**
@@ -119,12 +152,56 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
   };
 }
 
+const operationColumns = {
+  id: operation.id,
+  accountId: operation.accountId,
+  amount: operation.amount,
+  date: operation.date,
+  description: operation.description,
+  cleared: operation.cleared,
+};
+
+function operationQueries(db: Database["db"], workspaceId: string): OperationQueries {
+  const mine = (id: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.id, id));
+  const ownsAccount = async (accountId: string) =>
+    (
+      await db
+        .select({ id: financialAccount.id })
+        .from(financialAccount)
+        .where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, accountId)))
+    ).length > 0;
+  return {
+    insert: async (input) => {
+      if (!(await ownsAccount(input.accountId))) return undefined;
+      const [row] = await db
+        .insert(operation)
+        // clock_timestamp(): microseconds, so two operations never share a creation time.
+        .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+        .returning(operationColumns);
+      return row;
+    },
+    get: async (id) => (await db.select(operationColumns).from(operation).where(mine(id)))[0],
+    update: async (id, changes) => {
+      if (changes.accountId !== undefined && !(await ownsAccount(changes.accountId))) return undefined;
+      const [row] = await db
+        .update(operation)
+        .set({ ...changes, updatedAt: new Date() })
+        .where(mine(id))
+        .returning(operationColumns);
+      return row;
+    },
+    remove: async (id) => (await db.delete(operation).where(mine(id)).returning({ id: operation.id })).length > 0,
+    count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
+  };
+}
+
 export function createScope(database: Database, workspaceId: string): WorkspaceScope {
   return {
     workspaceId,
     db: database.db,
     inWorkspace: (column) => eq(column, workspaceId),
     accounts: accountQueries(database.db, workspaceId),
+    operations: operationQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
