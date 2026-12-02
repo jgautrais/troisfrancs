@@ -1,0 +1,218 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { createApp } from "../app";
+import { createDb } from "../db";
+import { runMigrations } from "../db/migrate";
+import { financialAccount, operation } from "../db/schema";
+import { generateSetupToken } from "../setup-token";
+import { createTestDatabase } from "../test-db";
+import { MAX_MINOR } from "../../shared/money";
+import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
+
+const BASE_URL = "http://tf.test";
+const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
+
+const cleanups: (() => Promise<void>)[] = [];
+afterAll(async () => {
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
+
+async function fresh() {
+  const testDb = await createTestDatabase();
+  const database = createDb(testDb.url);
+  await runMigrations(database);
+  cleanups.push(async () => {
+    await database.close();
+    await testDb.drop();
+  });
+  const setupToken = generateSetupToken();
+  const app = createApp({
+    version: "test",
+    webRoot,
+    database,
+    baseUrl: BASE_URL,
+    secret: "test-secret-test-secret-test-secret-0123",
+    setupToken,
+    access: { allowSignup: true },
+  });
+  const request = (path: string, init: RequestInit = {}) =>
+    app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) });
+  const f = await createIsolationFixture({ request, database, baseUrl: BASE_URL, setupToken });
+  const api = async (who: IsolationUser | undefined, method: string, path: string, body?: unknown) => {
+    const res = await f.as(who, path, {
+      method,
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const accounts = (u: IsolationUser) => `/api/workspaces/${u.workspaceId}/accounts`;
+  const ops = (u: IsolationUser) => `/api/workspaces/${u.workspaceId}/operations`;
+  const account = async (u: IsolationUser, name: string, currency = "EUR") =>
+    (await api(u, "POST", accounts(u), { name, currency, openingBalance: 0 })).body.id as string;
+  const make = (u: IsolationUser, accountId: string, body: Record<string, unknown> = {}) =>
+    api(u, "POST", ops(u), { accountId, amount: -4250, date: "2026-12-01", description: "Courses", ...body });
+  const count = async () => (await database.db.select().from(operation)).length;
+  return { f, api, accounts, ops, account, make, count, database };
+}
+
+
+const json = { "content-type": "application/json" };
+
+test("creates an operation with a trimmed description and the same integers back", async () => {
+  const { f, account, make, count } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const res = await make(f.a, acc, { description: " Courses " });
+  expect(res.status).toBe(201);
+  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false });
+  expect(await count()).toBe(1);
+});
+
+test("invalid values are refused without any write", async () => {
+  const { f, account, make, count } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const bad: Record<string, unknown>[] = [
+    { amount: 0 }, { amount: 12.5 }, { amount: "12" }, { amount: MAX_MINOR + 1 }, { amount: -MAX_MINOR - 1 }, { amount: null },
+    { date: "2026-02-30" }, { date: "2026-2-3" }, { date: "01/12/2026" }, { date: 20261201 }, { date: null },
+    { description: "" }, { description: "   " }, { description: "x".repeat(201) }, { description: 5 },
+    { cleared: "yes" }, { cleared: 1 },
+  ];
+  for (const b of bad) expect([b, (await make(f.a, acc, b)).status]).toEqual([b, 400]);
+  for (const k of ["amount", "date", "description"]) {
+    const res = await f.as(f.a, `/api/workspaces/${f.a.workspaceId}/operations`, {
+      method: "POST", headers: json, body: JSON.stringify(Object.fromEntries(Object.entries({ accountId: acc, amount: 1, date: "2026-12-01", description: "x" }).filter(([key]) => key !== k))),
+    });
+    expect(res.status).toBe(400);
+  }
+  expect((await make(f.a, "unknown")).status).toBe(404);
+  expect((await make(f.a, "")).status).toBe(404);
+  expect(await count()).toBe(0);
+  expect((await make(f.a, acc, { amount: MAX_MINOR, description: "x".repeat(200) })).status).toBe(201);
+  expect((await make(f.a, acc, { amount: -MAX_MINOR })).status).toBe(201);
+});
+
+test("future dates and an already cleared operation are accepted", async () => {
+  const { f, account, make } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const res = await make(f.a, acc, { date: "2099-01-31", cleared: true });
+  expect(res.status).toBe(201);
+  expect(res.body).toMatchObject({ date: "2099-01-31", cleared: true });
+});
+
+test("an account of another workspace is as unknown as a missing one", async () => {
+  const { f, account, make, count, api, ops } = await fresh();
+  const theirs = await account(f.b, "Autre");
+  const mine = await account(f.a, "Courant");
+  const missing = await make(f.a, "unknown");
+  const res = await make(f.a, theirs);
+  expect(res.status).toBe(404);
+  expect(res.body).toEqual(missing.body);
+  const op = (await make(f.a, mine)).body;
+  const moved = await api(f.a, "PATCH", `${ops(f.a)}/${op.id}`, { accountId: theirs });
+  expect(moved.status).toBe(404);
+  expect(await count()).toBe(1);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/${op.id}`, {})).status).toBe(400);
+});
+
+test("patch takes a subset of fields; clearing toggles without locking the amount", async () => {
+  const { f, account, make, api, ops, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const op = (await make(f.a, acc)).body;
+  const url = `${ops(f.a)}/${op.id}`;
+  const [before] = await database.db.select().from(operation).where(eq(operation.id, op.id));
+  const on = await api(f.a, "PATCH", url, { cleared: true });
+  expect(on.status).toBe(200);
+  expect(on.body).toEqual({ ...op, cleared: true });
+  expect((await api(f.a, "PATCH", url, { amount: 1000 })).body).toEqual({ ...op, cleared: true, amount: 1000 });
+  expect((await api(f.a, "PATCH", url, { cleared: false })).body.cleared).toBe(false);
+  const all = await api(f.a, "PATCH", url, { amount: 5, date: "2027-01-02", description: " Loyer " });
+  expect(all.body).toMatchObject({ amount: 5, date: "2027-01-02", description: "Loyer" });
+  const [after] = await database.db.select().from(operation).where(eq(operation.id, op.id));
+  expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+  for (const b of [{ amount: 0 }, { amount: 1.5 }, { date: "2026-02-30" }, { description: "" }, { cleared: "x" }]) {
+    expect((await api(f.a, "PATCH", url, b)).status).toBe(400);
+  }
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/nope`, { cleared: true })).status).toBe(404);
+});
+
+test("moving to an account of the same currency works; another currency is a 409", async () => {
+  const { f, account, make, api, ops } = await fresh();
+  const eur = await account(f.a, "Courant");
+  const eur2 = await account(f.a, "Livret");
+  const usd = await account(f.a, "Dollars", "USD");
+  const op = (await make(f.a, eur)).body;
+  const url = `${ops(f.a)}/${op.id}`;
+  expect((await api(f.a, "PATCH", url, { accountId: eur2 })).body).toEqual({ ...op, accountId: eur2 });
+  const refused = await api(f.a, "PATCH", url, { accountId: usd, amount: 7 });
+  expect(refused.status).toBe(409);
+  expect(refused.body.error).toBe("currency_mismatch");
+  expect((await api(f.a, "PATCH", url, { cleared: true })).body).toMatchObject({ accountId: eur2, amount: -4250 });
+});
+
+test("the currency of an account is locked while it has operations", async () => {
+  const { f, account, make, api, accounts, ops } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const empty = await account(f.a, "Vide");
+  expect((await api(f.a, "PATCH", `${accounts(f.a)}/${empty}`, { currency: "USD" })).status).toBe(200);
+  const op = (await make(f.a, acc)).body;
+  const locked = await api(f.a, "PATCH", `${accounts(f.a)}/${acc}`, { currency: "USD" });
+  expect(locked.status).toBe(409);
+  expect(locked.body.error).toBe("currency_locked");
+  expect((await api(f.a, "PATCH", `${accounts(f.a)}/${acc}`, { name: "Renamed", currency: "EUR" })).status).toBe(200);
+  expect((await api(f.a, "DELETE", `${ops(f.a)}/${op.id}`)).status).toBe(200);
+  expect((await api(f.a, "PATCH", `${accounts(f.a)}/${acc}`, { currency: "USD" })).body.currency).toBe("USD");
+});
+
+test("deleting an operation is final; deleting an account removes its operations", async () => {
+  const { f, account, make, api, accounts, ops, count } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const keep = await account(f.a, "Livret");
+  const op = (await make(f.a, acc)).body;
+  await make(f.a, acc);
+  await make(f.a, keep);
+  expect((await api(f.a, "DELETE", `${ops(f.a)}/${op.id}`)).status).toBe(200);
+  expect((await api(f.a, "DELETE", `${ops(f.a)}/${op.id}`)).status).toBe(404);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/${op.id}`, { cleared: true })).status).toBe(404);
+  expect(await count()).toBe(2);
+  expect((await api(f.a, "DELETE", `${accounts(f.a)}/${acc}`, { name: "Courant" })).status).toBe(200);
+  expect(await count()).toBe(1);
+});
+
+test("isolation: every operation route answers 404 to B and the administrator, 401 without a session", async () => {
+  const { f, account, make, count } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const op = (await make(f.a, acc)).body;
+  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/operations`, {
+    method: "POST", headers: json, body: JSON.stringify({ accountId: acc, amount: 1, date: "2026-12-01", description: "x" }),
+  });
+  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/operations/${op.id}`, { method: "PATCH", headers: json, body: JSON.stringify({ cleared: true }) });
+  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/operations/${op.id}`, { method: "DELETE" });
+  expect(await count()).toBe(1);
+});
+
+test("B reaching A's operation through B's own workspace gets the same 404 as a missing one", async () => {
+  const { f, account, make, api, ops, count } = await fresh();
+  const op = (await make(f.a, await account(f.a, "Courant"))).body;
+  const missing = await api(f.b, "PATCH", `${ops(f.b)}/nope`, { cleared: true });
+  expect(missing.status).toBe(404);
+  for (const [method, body] of [["PATCH", { cleared: true }], ["DELETE", undefined]] as const) {
+    const res = await api(f.b, method, `${ops(f.b)}/${op.id}`, body);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(missing.body);
+  }
+  expect(await count()).toBe(1);
+});
+
+test("concurrent currency change and operation creation never leave a locked mismatch", async () => {
+  const { f, account, make, api, accounts, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const [patch, created] = await Promise.all([api(f.a, "PATCH", `${accounts(f.a)}/${acc}`, { currency: "USD" }), make(f.a, acc)]);
+  expect(created.status).toBe(201);
+  const [row] = await database.db.select().from(financialAccount).where(eq(financialAccount.id, acc));
+  expect(row.currency).toBe(patch.status === 200 ? "USD" : "EUR");
+  if (patch.status !== 200) expect(patch.body.error).toBe("currency_locked");
+});

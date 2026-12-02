@@ -69,6 +69,8 @@ export interface OperationQueries {
   update(id: string, changes: Partial<OperationInput>): Promise<OperationView | undefined>;
   remove(id: string): Promise<boolean>;
   count(): Promise<number>;
+  /** Number of operations of one account (of this workspace). */
+  countOfAccount(accountId: string): Promise<number>;
 }
 
 export interface WorkspaceScope {
@@ -80,9 +82,9 @@ export interface WorkspaceScope {
   readonly accounts: AccountQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
-   * a limit or a uniqueness check. Account queries given to `fn` belong to that transaction.
+   * a limit or a uniqueness check. Account and operation queries given to `fn` belong to that transaction.
    */
-  locked<T>(fn: (accounts: AccountQueries) => Promise<T>): Promise<T>;
+  locked<T>(fn: (accounts: AccountQueries, operations: OperationQueries) => Promise<T>): Promise<T>;
   /** Condition restricting a business table to this workspace: `and(scope.inWorkspace(t.workspaceId), ...)`. */
   inWorkspace(column: AnyPgColumn): SQL;
 }
@@ -161,7 +163,7 @@ const operationColumns = {
   cleared: operation.cleared,
 };
 
-function operationQueries(db: Database["db"], workspaceId: string): OperationQueries {
+function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
   const mine = (id: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.id, id));
   const ownsAccount = async (accountId: string) =>
     (
@@ -192,6 +194,8 @@ function operationQueries(db: Database["db"], workspaceId: string): OperationQue
     },
     remove: async (id) => (await db.delete(operation).where(mine(id)).returning({ id: operation.id })).length > 0,
     count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
+    countOfAccount: async (accountId) =>
+      (await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId))))[0].n,
   };
 }
 
@@ -205,7 +209,7 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
-        return fn(accountQueries(tx, workspaceId));
+        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId));
       }),
   };
 }

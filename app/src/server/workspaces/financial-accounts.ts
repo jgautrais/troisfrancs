@@ -59,8 +59,13 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
     changes.openingBalance = input.openingBalance;
   }
   if (Object.keys(changes).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (accounts): Promise<Outcome<AccountView>> => {
-    if (!(await accounts.get(id))) return fail("account_not_found", 404);
+  return scope.locked(async (accounts, operations): Promise<Outcome<AccountView>> => {
+    const current = await accounts.get(id);
+    if (!current) return fail("account_not_found", 404);
+    // The workspace lock keeps a concurrent operation creation from slipping in between the check and the write.
+    if (changes.currency !== undefined && changes.currency !== current.currency && (await operations.countOfAccount(id)) > 0) {
+      return fail("currency_locked", 409);
+    }
     if (changes.name) {
       const clash = (await accounts.list()).some((a) => a.id !== id && a.name.toLowerCase() === changes.name!.toLowerCase());
       if (clash) return fail("name_taken", 409);
