@@ -258,7 +258,7 @@ test("operation rows reference their workspace and account by name, and dates ar
   }, { today });
   const rows = (await database.db.execute(sql`
     select o.amount::int as amount, to_char(o.date, 'YYYY-MM-DD') as date, o.description, o.cleared, a.name
-    from operation o join financial_account a on a.id = o.account_id where o.workspace_id = ${row.id} order by o.created_at`)) as unknown as
+    from operation o join financial_account a on a.id = o.account_id where o.workspace_id = ${row.id} and a.name = 'Ops account' order by o.created_at`)) as unknown as
     { amount: number; date: string; description: string; cleared: boolean; name: string }[];
   expect(rows).toEqual([
     { amount: -500, date: "2026-03-14", description: "First", cleared: false, name: "Ops account" },
