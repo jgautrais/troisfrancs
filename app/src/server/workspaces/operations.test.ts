@@ -167,7 +167,9 @@ test("order is stable: date, then creation time, then id", async () => {
   // Same date and same creation time: the id breaks the tie.
   await database.db.execute(sql`update operation set created_at = '2026-01-01 00:00:00', date = '2026-03-05'`);
   const tied = await database.db.select({ id: operation.id }).from(operation).orderBy(operation.date, operation.createdAt, operation.id);
-  expect(tied.map((r) => r.id)).toEqual([...ids].sort());
+  // Compare with the database's own id order: its collation differs from a JS sort on mixed case.
+  const byId = await database.db.select({ id: operation.id }).from(operation).orderBy(operation.id);
+  expect(tied.map((r) => r.id)).toEqual(byId.map((r) => r.id));
 });
 
 test("a date is read back as written, whatever the time zone of the process", async () => {
