@@ -24,7 +24,7 @@ Five greys, pure (no tint), one to three points of lightness apart:
 | `--bg-sunken` | recessed: gauge tracks, table header, inline code |
 | `--bg-active` | hovered or active element |
 
-Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`.
+Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`, and `--overlay`, the veil behind a modal dialog (it only dims the page; the dialog is told apart by its ink border).
 
 ## Ink and rules
 
@@ -78,6 +78,88 @@ The user's palette is eight named swatches, in this order: `--swatch-blue`, `--s
 - The dot (pastille) is a square with `--radius` corners (never a circle), decorative, next to the name and never alone: the name always carries the meaning too.
 - A 3px strip in the swatch colour runs along the top of the header.
 - Surfaces are never tinted: no coloured background, card or band.
+
+## Operations
+
+Everything below applies to the operations of an account: the table on the account page and the two lists on the home page. All measures come from tokens; amounts follow the rules of "Amounts". Interface strings are given in French, then English in brackets where the wording matters; the app always shows them in the language of the app.
+
+### Dates
+
+- Entry: the browser's native date field (`type="date"`), so the picker and the order of day, month and year follow the browser. Its value is an ISO day (`2026-12-01`), read and written as a calendar day, never shifted by a time zone.
+- Display: always in the language of the app, not of the browser, through `Intl.DateTimeFormat`. Day headers are long (`mardi 1 décembre`, `Tuesday, 1 December`); a date inside a row is numeric with two-digit day and month (`01/12/2026`), in mono, `--text-xs`, `--ink-muted`.
+- Relative words replace the date only in a day header, as a tag after it: "aujourd'hui", "hier", "demain" (today, yesterday, tomorrow); a day after today with no relative word carries the tag "à venir" (upcoming).
+
+### Operations table (the Journal)
+
+One table for the account page, grouped by day. The home lists use the same rows and headers.
+
+- Structure: a `role="table"` with one `role="rowgroup"` per day. A day is a header row, then its rows. 1px `--line-strong` rule above the table, 1px `--line` rule under every row. No outer box, no zebra stripes.
+- Day header: sticky at the top of the viewport (`position: sticky; top: 0`), 32px high, `--bg-sunken`, mono `--text-xs` capitals with `--tracking-label`, `--ink-muted`. The long date is on the left, with its relative tag (a 1px `--line-strong` box, `--radius`, `--ink`). On the right, the **total of the day**: the sum of that day's amounts, small amount style, only when every operation of the day is in the same account (always true on the account page; on the home page the total is dropped for a day that mixes accounts). A day in the future has no other mark than its tag.
+- Row: 44px minimum, grid `44px | description | amount | balance`. Columns: the pointing box (44px, centred), the description (a button that opens the edit dialog, `--text-sm`, one line, ellipsis, full text in `title`), the amount (right-aligned, `--text-sm`, tabular), the running balance (10rem, right-aligned, `--text-xs`, `--ink-muted`; a negative balance in `--ink-body`). A row in the future sits on `--bg-band`. Hover and keyboard focus use `--bg-active`; keyboard focus adds a 2px `--focus-ring` outline, inset. A row waiting for the server keeps its place at 55% opacity on description and amount.
+- Row order: newest day first, and inside a day the most recent entry first. The default sort is by date, descending.
+- Late: a not-pointed operation dated before today shows a tag "retard −3 j" (late −3 d) in `--alert-danger` after its description, and a visually hidden "en retard". Red is allowed here because it is an alert; the tag text carries the meaning, the colour only reinforces it.
+- Home only: the account (colour square and name, `--text-xs`, `--ink-muted`) sits at the end of the description cell.
+- Sort and filters, above the table, in one command bar: a search field (`/` focuses it), then pointing (all / pointed / not pointed), direction (all / income / expenses), "from" and "to" dates, and "Sort by" (date, description, amount, each ascending or descending). Fields are 40px high, `--text-sm`, with a mono label above. Any change returns to page 1. A button "Clear filters" appears while a filter is active.
+- Any sort other than by date, and any filter, turns the table into a **flat list**: no day headers, no day totals, the date moves into the row (mono, 5rem, before the description) and a not-pointed past date takes `--alert-danger`; a future row also carries the tag "à venir".
+- **Running balance**: the balance after each operation, computed over the whole account in date then creation order (not over the visible page). It is shown only when the table is sorted by date and no filter is active; otherwise the column disappears and a note under the table says so ("Solde ligne à ligne masqué : disponible en tri par date, sans filtre."), in `--text-sm`, `--ink-muted`. The header figures of the account never depend on filters.
+- Pagination: 50 operations per page, under the table: the range ("51–100 sur 134", `--text-sm`, `--ink-muted`) on the left, "Précédente" and "Suivante" buttons (44px, labels dropped on a narrow screen, the arrows and `aria-label` stay) with "Page 2 sur 3" on the right. Changing page scrolls to the top. A day may be cut by a page break; the day total then counts the rows of that page only.
+- Empty account: the centred empty state of the charter (a coin, `--ink-faint`), the title "Aucune opération sur ce compte" in Space Grotesk `--text-lg` medium, the help "Ajoutez la première pour voir le solde bouger.", and the primary button "Ajouter". No table headers, no pagination.
+- No result under a filter: "Aucun résultat." with "Aucune opération ne correspond aux filtres." and the "Clear filters" button; the command bar stays.
+- Mobile (up to 760px): side padding `--space-3`; the filters fold behind a "Filtres" button (`aria-expanded`, a • when one is active) and the search field stays visible; the row becomes two lines, the description wrapping on its own cell with the account or date under it, the amount above the running balance on the right; the shortcut hint is hidden; the account header cells wrap (see the cards).
+
+### Keyboard shortcuts
+
+- `j` / `k` or the down / up arrows move the focus from row to row; rows are focusable by script (`tabindex="-1"`), the row's own controls (pointing box, description button) stay in the normal tab order. Space or `x` toggles the pointing of the focused row; Enter opens its edit dialog; Delete or Backspace deletes it (toast with "Annuler"). `n` opens the new-operation dialog; `/` focuses the search field.
+- They are ignored while typing in a field, with Ctrl, Cmd or Alt held, and while a dialog is open. Inside the dialog, Ctrl+Enter or Cmd+Enter saves and Escape closes.
+- A mono hint line under the command bar lists them ("Raccourcis : j k déplacer · espace pointer · entrée modifier · n ajouter · / chercher"); it is `aria-hidden`, hidden on touch widths, and the "Ajouter" button carries a `kbd` "n" (mono `--text-xs`, 1px border in the text colour, `--radius`).
+- Clicking a row outside its controls opens the edit dialog.
+
+### Operation dialog (bottom sheet)
+
+A modal `dialog`, a sheet fixed to the bottom of the screen at every width, for creation and edit.
+
+- Surface: `--bg-card`, 1px `--ink` border except at the bottom, top corners `--radius-card`, no shadow. Width `min(34rem, 100vw)`, centred on a wide screen, full width on mobile; maximum height 92dvh; the body scrolls, the header and the footer stay in view. The backdrop is `--overlay`; a click on it closes the dialog.
+- Header: the title (Space Grotesk `--text-xl`: new or edit) and a 44px close button "Fermer" at the end, with a 1px `--line` rule under it. Footer: a 1px `--line` rule above, "Supprimer" (danger button, only when editing) on the left, then "Annuler" and "Enregistrer" (primary) on the right; it keeps the bottom safe area on phones.
+- **Field order**: 1. amount, 2. description, 3. date, 4. account, 5. pointed. Two columns on a wide sheet: amount, description and the pointed box take the full width, date and account share a row; one column on mobile.
+- Amount: the amount field of the charter ("Entry"), first and focused when opening a new operation (when editing, focus lands on the amount as well). **The sign starts negative** on a new operation (most operations are expenses) and shows "Négatif" in the sign tag; editing starts from the stored sign. Zero is refused: "Le montant est obligatoire et ne peut pas être zéro." The currency is the one of the chosen account and follows it.
+- Description: text field, up to 200 characters, with a live counter `0/200` at the end of the field (`--ink-muted`, `--alert-danger` past the limit; it is never the only sign, the error text says it too).
+- Date: native date field, today by default. Account: a select; the account of the current page by default, the first one on the home page; when editing, only accounts in the same currency are offered, with the hint "Seuls les comptes de même monnaie sont proposés."
+- Pointed: a checkbox with its label "Pointée", unchecked by default, 44px high including the label.
+- Errors: under their field, `role="alert"`, `--alert-danger` text and border, `aria-invalid` and `aria-describedby` on the input. Saving with an error keeps the sheet open and moves the focus to the first invalid field (in field order).
+- Closing returns the focus to the element that opened the dialog (the row's description button, or the "Ajouter" button).
+- After a save, the sheet closes, the list is redrawn and the saved row flashes (`--bg-active` fading to nothing over 1.6s) and a toast without action says "Opération enregistrée."
+
+### Toasts
+
+A single toast at a time, replaced by the next one. Surface `--ink` with `--bg-paper` text, `--radius-card`, 48px minimum, no shadow; a message, an optional action button (44px, 1px border in the text colour, semibold) and a 44px close button. It sits at the bottom right (`--space-4` from the edges) on a wide screen and spans the width on mobile (`--space-3` margins, above the bottom safe area). It is a polite live region (`role="status"`), never takes the focus, and stays above an open dialog.
+
+- **Undo toast**: after a deletion, "Opération supprimée." and the action "Annuler", which restores the operation exactly where it was and says "Opération rétablie." through the live region. 8 seconds.
+- **Pointed toast**: when an operation pointed from the home page leaves it (see below), "Pointée : elle n'apparaît plus ici." with the action "Annuler", which un-points it. 8 seconds.
+- Plain confirmations (save) last 3.5 seconds and have no action.
+
+### Account cards
+
+The balances of an account are shown as bordered cells with rules between them, not as loose tiles.
+
+- **Account page header**: one frame holding three cells in a row: "Solde" (balance up to today), "Solde pointé" (cleared balance) and "Solde prévisionnel" (projected balance). The frame is `--bg-card`, 1px `--line-strong`, `--radius-card`; cells are separated by 1px `--line` vertical rules and padded `--space-3` by `--space-4`. In each cell a mono label, then the large amount (Space Grotesk semibold, `--text-2xl`, `--tracking-display`, allowed to wrap rather than overflow). The third cell has a select under its amount ("Fin du mois" / "Fin de l'année", 32px high) which sets the projection date, shown next to it as a date. The frame has `role="group"` with the label "Solde". Above it, the title row: the account's square swatch, its name in Space Grotesk `--text-2xl`, its currency code in mono, and the primary "Ajouter" button at the end. On mobile the first cell takes the full width, the other two share the row below, and the amounts drop one step (`--text-xl`; the first cell stays `--text-2xl`).
+- **Home page**: a section "Comptes" with a table of accounts inside a 1px `--line` box with `--radius-card`, `--bg-paper`: one row per account, 44px minimum, header row on `--bg-sunken` (mono capitals). Columns: the account (swatch square, name as an ink link to the account page, currency code in mono), "Solde", "Solde prévisionnel · fin du mois", both right-aligned in the small amount size at `--text-base`. Rows highlight with `--bg-active` on hover. On mobile the header row goes, each row becomes the account name on a first line, then "Solde" and "Prévisionnel" side by side with their mono labels in front of the amounts.
+
+### Home page sections
+
+Below the accounts, two lists made of the table rows above (grouped by day, with the account in each row), each under a head: a mono capital label on the left, the count on the right (mono `--text-xs`, `--ink`), a 1px `--line-strong` rule under it, then a one-line help in `--ink-muted`.
+
+- **"À pointer"** (to clear): not-pointed operations dated up to 7 days ahead of today, with no lower bound, oldest first, so the most overdue is at the top. A late row carries the late tag of the table and its day header text is `--alert-danger`. Help: "Non pointées, jusqu'à 7 jours devant vous." Empty: "Rien à pointer."
+- **"Pointées récemment"** (recently cleared): pointed operations of the last 7 days (today included), newest first. Help: "Pointées sur les 7 derniers jours." Empty: "Rien de pointé ces 7 derniers jours."
+- Each list shows 20 rows at most. When there are more, the count reads "20 sur 134" (shown of total), otherwise just the total. There is no pagination on the home page; the account page is where to see the rest.
+- **Transition when pointing**: 1. the box turns busy (dashed border, a slow pulse, `aria-busy="true"`) while the change is saved, and the live region says "Pointage en cours…"; 2. once saved, the row **stays in its section for 1.2 seconds**, on `--bg-note`, with the annotation "→ Passe dans « Pointées récemment »" (or "→ Repasse dans « À pointer »" when un-pointing) in mono `--text-xs`, `role="status"`; 3. then it moves to the other section and flashes (`--bg-active` fading to nothing over 1.6s). Pointing another row during the 1.2 seconds ends the wait of the first at once. Under `prefers-reduced-motion` the pulse, the flash and the fade are dropped; the 1.2 seconds of annotation stay, because they carry information.
+- **Leaving the page**: a not-pointed operation older than 7 days belongs to "À pointer" but not to "Pointées récemment" once pointed. When it is pointed from the home page it therefore goes to neither list: after the 1.2 seconds it simply disappears and the "Pointée" toast says why. The annotation of the first step reads "→ Sort de cette page" in that case. The same operation pointed from the account page needs none of this.
+
+### Pointing box
+
+- A native `input type="checkbox"` restyled with `appearance: none`: 22px square, 1.5px `--line-input` border (3:1 against `--bg-input`, `--bg-paper` and `--bg-band` in both themes), `--radius`, `--bg-input` fill. Checked: `--ink` fill and border, with a tick drawn in `--bg-paper`.
+- The hit area is 44px by 44px (the 44px first cell of the row; a pseudo-element extends it by 11px on each side wherever the cell is smaller). It is never smaller than that, on any pointer.
+- Accessible name: "Pointée : <description>" ("Cleared: <description>"); the state is the native `checked`; `aria-busy="true"` while saving. A change is announced through a polite live region: "Pointage en cours…", then "Pointée : <description>" or "Non pointée : <description>". The control keeps the focus when the row moves between sections.
+- Focus: the focus ring of the charter. Colour is never alone: the tick, the dashed border and the text of the announcement all carry the state.
 
 ## Light and dark
 
