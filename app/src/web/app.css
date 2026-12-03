@@ -362,24 +362,13 @@
   @keyframes flash { from { background: var(--bg-active); } }
   @media (prefers-reduced-motion: reduce) { .op-row[data-flash] { animation: none; } }
 
-  /* Balances frame of the account page: three cells with rules between them. */
-  .balances {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    background: var(--bg-card);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-card);
-  }
-  .balances > div { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-  .balances > div + div { border-left: 1px solid var(--line); }
-  .balances .amount-large { font-size: var(--text-2xl); white-space: normal; overflow-wrap: anywhere; }
-  .balances select { min-height: 2rem; font-size: var(--text-sm); }
-  @media (max-width: 760px) {
-    .balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .balances > div:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
-    .balances > div:nth-child(2) { border-left: 0; }
-    .balances > div:not(:first-child) .amount-large { font-size: var(--text-xl); }
-  }
+  /* Balances of the account page (track C "Journal"): a ticker between two strong rules, no frame. */
+  .ticker { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--line-strong); }
+  .ticker > div { min-width: 0; }
+  .ticker dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
+  .ticker .amount-large { font-size: var(--text-xl); }
+  .ticker select { min-height: 2rem; font-size: var(--text-sm); }
+  @media (max-width: 760px) { .ticker { gap: var(--space-2) var(--space-5); } .ticker .amount-large { font-size: var(--text-lg); } }
 
   /* Command bar above the table. */
   .field-small { display: flex; flex-direction: column; gap: 2px; }

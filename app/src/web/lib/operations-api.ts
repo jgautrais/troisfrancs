@@ -21,7 +21,7 @@ export interface OperationPage {
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/operations`;
 
 /** The page asked for (`query` from `apiQuery`), null when the request fails. */
-export async function fetchOperations(workspaceId: string, query: string): Promise<OperationPage | null> {
+export async function fetchOperationPage(workspaceId: string, query: string): Promise<OperationPage | null> {
   const out = await workspaceCall(`${base(workspaceId)}?${query}`, "GET");
   return out.ok ? { operations: out.body.operations, total: out.body.total, hasRunningBalance: !!out.body.hasRunningBalance } : null;
 }

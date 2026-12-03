@@ -22,7 +22,7 @@
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import type { OperationValues } from "../lib/operation-form";
-  import { createOperation, deleteOperation, fetchOperations, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
+  import { createOperation, deleteOperation, fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
   import { plainToast, undoToast, type ToastData } from "../lib/toast";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
@@ -106,7 +106,7 @@
     if (!account) return;
     const isLatest = nextList();
     listBusy = true;
-    fetchOperations(id, query)
+    fetchOperationPage(id, query)
       .catch(() => null)
       .then((result) => {
         if (!isLatest()) return;
@@ -302,26 +302,26 @@
         <button type="button" class="btn btn-primary ml-auto gap-3" onclick={() => (dialog = {})}>{m.operation_add()} <kbd class="kbd" aria-hidden="true">n</kbd></button>
       </div>
 
-      <div class="balances" role="group" aria-label={m.account_balances_label()}>
+      <dl class="ticker" aria-label={m.account_balances_label()}>
         <div data-balance="balance">
-          <span class="label">{m.account_balance()}</span>
-          <Amount value={account.balance} currency={account.currency} size="large" />
+          <dt class="label">{m.account_balance()}</dt>
+          <dd><Amount value={account.balance} currency={account.currency} size="large" /></dd>
         </div>
         <div data-balance="cleared">
-          <span class="label">{m.account_cleared_balance()}</span>
-          <Amount value={account.clearedBalance} currency={account.currency} size="large" />
+          <dt class="label">{m.account_cleared_balance()}</dt>
+          <dd><Amount value={account.clearedBalance} currency={account.currency} size="large" /></dd>
         </div>
         <div data-balance="projected">
-          <span class="label">{m.account_projected_balance()}</span>
-          {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" />{/if}
-          <div class="flex flex-wrap items-center gap-2">
-            <select class="input w-auto" aria-label={m.account_projection_label()} bind:value={projection}>
+          <dt class="label"><label for="projection">{m.account_projected_balance()}</label></dt>
+          <dd>
+            {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" />{/if}
+            <select id="projection" class="input w-auto" bind:value={projection}>
               {#each PROJECTIONS as p (p)}<option value={p}>{p === "month" ? m.projection_month() : m.projection_year()}</option>{/each}
             </select>
             <span class="font-mono text-xs text-ink-muted">{formatDayShort(until, locale)}</span>
-          </div>
+          </dd>
         </div>
-      </div>
+      </dl>
 
       <div>
         <h2 class="label mb-3">{m.operations_title()}</h2>
