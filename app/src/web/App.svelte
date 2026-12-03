@@ -7,6 +7,7 @@
   import Workspaces from "./pages/Workspaces.svelte";
   import Profile from "./pages/Profile.svelte";
   import Home from "./pages/Home.svelte";
+  import AccountPage from "./pages/Account.svelte";
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
@@ -58,7 +59,7 @@
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "workspaces") return;
-    if (route.page === "workspace") {
+    if (route.page === "workspace" || route.page === "account") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
@@ -91,8 +92,8 @@
     </a>
     {#if user}
       <nav aria-label={m.nav_main_label()} class="flex flex-1 items-stretch">
-        <a href="/" class="cell" aria-current={route.page === "workspace" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={route.page === "workspace" ? workspace : null} />
+        <a href="/" class="cell" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
+        <WorkspaceSwitcher {workspaces} current={route.page === "workspace" || route.page === "account" ? workspace : null} />
         <details class="relative ml-auto flex">
           <summary class="cell cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" ? "page" : undefined}>{user.name}</summary>
@@ -133,7 +134,9 @@
           <AccountDialog workspaceId={workspace.id} account={accountDialog.account} onsaved={() => accountsVersion++} onclose={() => (accountDialog = null)} />
         {/key}
       {/if}
-    {:else if user && route.page === "workspace"}
+    {:else if user && route.page === "account" && workspace}
+      <AccountPage {workspace} accountId={route.accountId} />
+    {:else if user && (route.page === "workspace" || route.page === "account")}
       <WorkspaceNotFound />
     {/if}
   </main>

@@ -1,0 +1,185 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from "svelte";
+  import { m } from "../paraglide/messages";
+  import type { Account } from "../lib/accounts";
+  import { createOperation, updateOperation } from "../lib/operations-api";
+  import {
+    DESCRIPTION_MAX,
+    compatibleAccounts,
+    newOperationFields,
+    operationErrorKey,
+    operationFields,
+    operationPayload,
+    validateOperationForm,
+    type FieldError,
+    type OperationField,
+    type OperationValues,
+  } from "../lib/operation-form";
+  import AmountInput from "./AmountInput.svelte";
+  import PointingBox from "./PointingBox.svelte";
+
+  /**
+   * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
+   * the screen (DESIGN.md, "Operation dialog"). `onsaved` gets the stored operation, `ondelete` is called for the
+   * Delete button (the page deletes and offers the undo), `onclose` when the dialog goes away.
+   */
+  let { workspaceId, accounts, operation, accountId, today, onsaved, ondelete, onclose }: {
+    workspaceId: string;
+    accounts: Account[];
+    operation?: OperationValues;
+    /** Account preselected for a new operation. */
+    accountId: string;
+    today: string;
+    onsaved: (operation: OperationValues, created: boolean) => void;
+    ondelete?: (operation: OperationValues) => void;
+    onclose: () => void;
+  } = $props();
+
+  const text = (key: string) => (m as unknown as Record<string, () => string>)[key]();
+
+  let dialog: HTMLDialogElement;
+  let form: HTMLFormElement;
+
+  // The dialog is remounted for each operation (`{#key}` in the page): the initial values are read once.
+  const initial = untrack(() => operation);
+  const start = untrack(() => (initial ? operationFields(initial) : newOperationFields(today, accountId)));
+  let date = $state(start.date);
+  let description = $state(start.description);
+  let account = $state(start.accountId);
+  let amount = $state<number | null>(start.amount);
+  let cleared = $state(start.cleared);
+  let errors = $state<FieldError[]>([]);
+  let formError = $state<string | null>(null);
+  let busy = $state(false);
+
+  const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
+  const currency = $derived(accounts.find((a) => a.id === account)?.currency ?? offered[0]?.currency ?? "EUR");
+  const errorOf = (field: OperationField) => errors.find((e) => e.field === field);
+  const fieldIds: Record<OperationField, string> = {
+    amount: "operation-amount",
+    description: "operation-description",
+    date: "operation-date",
+    account: "operation-account",
+  };
+
+  onMount(() => {
+    dialog.showModal();
+    document.getElementById(fieldIds.amount)?.focus();
+  });
+
+  async function focusFirstError() {
+    await tick();
+    const first = errors[0];
+    if (first) document.getElementById(fieldIds[first.field])?.focus();
+  }
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = { date, description, accountId: account, amount, negative: false, cleared };
+    formError = null;
+    errors = validateOperationForm(fields);
+    if (errors.length) return focusFirstError();
+    busy = true;
+    const body = operationPayload(fields);
+    let out: Awaited<ReturnType<typeof createOperation>>;
+    try {
+      out = initial ? await updateOperation(workspaceId, initial.id, body) : await createOperation(workspaceId, body);
+    } catch {
+      out = { code: "network" };
+    } finally {
+      busy = false;
+    }
+    if ("code" in out) {
+      const { field, key } = operationErrorKey(out.code);
+      if (field) errors = [{ field, key }];
+      else formError = key;
+      return focusFirstError();
+    }
+    onsaved(out.operation, !initial);
+    dialog.close();
+  }
+
+  function remove() {
+    if (!initial) return;
+    ondelete?.(initial);
+    dialog.close();
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  }
+
+  /** A click on the backdrop lands on the dialog element itself, not on its content. */
+  function onbackdrop(event: MouseEvent) {
+    if (event.target === dialog) dialog.close();
+  }
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={dialog} class="sheet" aria-labelledby="operation-dialog-title" {onclose} {onkeydown} onclick={onbackdrop}>
+  <form bind:this={form} class="sheet-form" onsubmit={save} novalidate>
+    <header class="sheet-head">
+      <h2 id="operation-dialog-title" class="m-0 text-xl">{initial ? m.operation_dialog_edit_title() : m.operation_dialog_new_title()}</h2>
+      <button type="button" class="sheet-close" aria-label={m.operation_close()} onclick={() => dialog.close()}>×</button>
+    </header>
+
+    <div class="sheet-body">
+      <div class="sheet-wide">
+        <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial} />
+        {#if errorOf("amount")}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
+      </div>
+
+      <div class="sheet-wide flex flex-col gap-2">
+        <label class="label" for={fieldIds.description}>{m.operation_field_description()}</label>
+        <div class="relative">
+          <input id={fieldIds.description} class="input pr-16" bind:value={description} autocomplete="off"
+            aria-invalid={errorOf("description") ? "true" : undefined}
+            aria-describedby={errorOf("description") ? "operation-description-error" : undefined}
+            data-invalid={errorOf("description") ? "true" : undefined} />
+          <span class="counter" data-over={description.length > DESCRIPTION_MAX} aria-hidden="true">{m.operation_description_count({ count: description.length })}</span>
+        </div>
+        {#if errorOf("description")}<p id="operation-description-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("description")!.key)}</p>{/if}
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label class="label" for={fieldIds.date}>{m.operation_field_date()}</label>
+        <input id={fieldIds.date} type="date" class="input" bind:value={date}
+          aria-invalid={errorOf("date") ? "true" : undefined}
+          aria-describedby={errorOf("date") ? "operation-date-error" : undefined}
+          data-invalid={errorOf("date") ? "true" : undefined} />
+        {#if errorOf("date")}<p id="operation-date-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("date")!.key)}</p>{/if}
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label class="label" for={fieldIds.account}>{m.operation_field_account()}</label>
+        <select id={fieldIds.account} class="input" bind:value={account}
+          aria-invalid={errorOf("account") ? "true" : undefined}
+          aria-describedby="operation-account-hint{errorOf('account') ? ' operation-account-error' : ''}"
+          data-invalid={errorOf("account") ? "true" : undefined}>
+          {#each offered as a (a.id)}<option value={a.id}>{a.name} ({a.currency})</option>{/each}
+        </select>
+        {#if initial}<p id="operation-account-hint" class="m-0 text-sm text-ink-muted">{m.operation_account_hint()}</p>{:else}<span id="operation-account-hint" hidden></span>{/if}
+        {#if errorOf("account")}<p id="operation-account-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("account")!.key)}</p>{/if}
+      </div>
+
+      <label class="sheet-wide pointed-field">
+        <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={(next) => (cleared = next)} />
+        <span class="text-ink">{m.operation_field_cleared()}</span>
+      </label>
+
+      {#if formError}<p class="sheet-wide alert alert-danger" role="alert">{text(formError)}</p>{/if}
+    </div>
+
+    <footer class="sheet-foot">
+      {#if initial}
+        <button type="button" class="btn btn-danger mr-auto" onclick={remove}>{m.operation_delete()}</button>
+      {/if}
+      <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>
+      <button type="submit" class="btn btn-primary" disabled={busy}>{initial ? m.account_save_submit() : m.operation_add_submit()}</button>
+    </footer>
+  </form>
+</dialog>
