@@ -99,11 +99,14 @@
       });
   });
 
+  // The list depends on the account's id, not on the object: the balances reload gives it a new identity.
+  const knownAccountId = $derived(account?.id);
+
   $effect(() => {
     const id = workspace.id;
     const query = apiQuery(accountId, view);
     void listVersion;
-    if (!account) return;
+    if (!knownAccountId) return;
     const isLatest = nextList();
     listBusy = true;
     fetchOperationPage(id, query)
@@ -174,7 +177,7 @@
       out = { code: "network" };
     }
     if ("code" in out) {
-      toast = plainToast(m.operation_delete_error());
+      toast = plainToast(m.operation_restore_error());
       return;
     }
     toast = plainToast(m.operation_restored());
@@ -183,6 +186,8 @@
   }
 
   async function point(row: OperationRow, next: boolean) {
+    // A second click while the first request is out would send a second PATCH and mix the two answers.
+    if (pending[row.id]) return;
     const live = rows.find((r) => r.id === row.id);
     if (!live) return;
     live.cleared = next;

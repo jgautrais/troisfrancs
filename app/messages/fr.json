@@ -256,5 +256,6 @@
   "operation_deleted": "Transaction supprimée.",
   "operation_restored": "Transaction rétablie.",
   "operation_delete_error": "La suppression a échoué. Réessayez.",
+  "operation_restore_error": "La transaction n'a pas pu être rétablie. Réessayez.",
   "toast_undo": "Annuler"
 }

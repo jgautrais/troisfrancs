@@ -256,5 +256,6 @@
   "operation_deleted": "Transaction deleted.",
   "operation_restored": "Transaction restored.",
   "operation_delete_error": "Deleting failed. Try again.",
+  "operation_restore_error": "The transaction could not be restored. Try again.",
   "toast_undo": "Undo"
 }
