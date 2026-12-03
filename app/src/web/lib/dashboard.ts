@@ -82,8 +82,11 @@ export interface DayGroup {
   total: number | null;
 }
 
-/** Consecutive rows of the same day, in the order given. */
-export function groupByDay(rows: HomeOperation[]): DayGroup[] {
+/**
+ * Consecutive rows of the same day, in the order given. `truncated`: the section holds more rows than it shows, so its
+ * last day may go on beyond the rows and its sum would be wrong: that day has no total (the others are whole days).
+ */
+export function groupByDay(rows: HomeOperation[], truncated = false): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const row of rows) {
     const last = groups[groups.length - 1];
@@ -93,6 +96,7 @@ export function groupByDay(rows: HomeOperation[]): DayGroup[] {
   for (const g of groups) {
     g.total = g.rows.every((r) => r.accountId === g.rows[0].accountId) ? g.rows.reduce((s, r) => s + r.amount, 0) : null;
   }
+  if (truncated && groups.length > 0) groups[groups.length - 1].total = null;
   return groups;
 }
 

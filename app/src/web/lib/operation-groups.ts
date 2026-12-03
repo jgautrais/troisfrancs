@@ -26,21 +26,20 @@ export function lateDays(operation: { date: string; cleared: boolean }, today: s
 export interface DayGroup<T> {
   date: string;
   rows: T[];
-  /** Sum of the amounts of the day, or null when the rows are not all of one account. */
+  /** Sum of the whole day as the server computed it, or null when the day mixes accounts (or the server gave none). */
   total: number | null;
 }
 
-/** Consecutive rows of the same day make a group (the order of the rows is kept). */
-export function groupByDay<T extends { date: string; amount: number; accountId: string }>(rows: T[]): DayGroup<T>[] {
+/**
+ * Consecutive rows of the same day make a group (the order of the rows is kept). The total of a day comes from the
+ * server (`dayTotals` of the page): a day cut by a page break would be wrong if summed from the rows of one page.
+ */
+export function groupByDay<T extends { date: string }>(rows: T[], dayTotals: Record<string, number | null>): DayGroup<T>[] {
   const groups: DayGroup<T>[] = [];
   for (const row of rows) {
     const last = groups[groups.length - 1];
-    if (last && last.date === row.date) {
-      last.rows.push(row);
-      last.total = last.total !== null && last.rows[0].accountId === row.accountId ? last.total + row.amount : null;
-    } else {
-      groups.push({ date: row.date, rows: [row], total: row.amount });
-    }
+    if (last && last.date === row.date) last.rows.push(row);
+    else groups.push({ date: row.date, rows: [row], total: dayTotals[row.date] ?? null });
   }
   return groups;
 }

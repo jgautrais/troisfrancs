@@ -72,8 +72,8 @@ export function operationsListRoutes() {
       query.cleared === undefined &&
       query.direction === undefined &&
       query.q === undefined;
-    const { rows, total } = await scope.operations.list({ ...query, runningBalance: hasRunningBalance });
-    return c.json({ operations: rows, total, page: query.page, pageSize: query.pageSize, hasRunningBalance });
+    const { rows, total, dayTotals } = await scope.operations.list({ ...query, runningBalance: hasRunningBalance });
+    return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
   });
   return routes;
 }

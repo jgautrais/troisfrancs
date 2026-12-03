@@ -123,7 +123,7 @@
   const filtered = $derived(activeFilterCount(view) > 0);
   const grouped = $derived(view.sort === "date" && !filtered);
   const hasBalance = $derived(list && list !== "error" ? list.hasRunningBalance && showsRunningBalance(view) : false);
-  const groups = $derived(grouped ? groupByDay(rows) : []);
+  const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
 
   // ---- Dialog, toast, flash, announcements ----
   let dialog = $state<{ operation?: OperationRow } | null>(null);

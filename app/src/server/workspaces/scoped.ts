@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { financialAccount, operation, workspace } from "../db/schema";
@@ -124,6 +124,11 @@ export interface OperationPage {
   rows: OperationListRow[];
   /** Number of rows after the filters, whatever the page. */
   total: number;
+  /**
+   * Sum of the whole day, for each date of the rows (same filters as the list, so a day cut by the page break counts
+   * all its rows); null when the day mixes accounts. Empty unless the list is sorted by date (the only one that groups).
+   */
+  dayTotals: Record<string, number | null>;
 }
 
 export interface WorkspaceScope {
@@ -326,6 +331,15 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
       const [{ n }] = await db.select({ n: count() }).from(operation).where(where);
+      const dayTotals: Record<string, number | null> = {};
+      if (q.sort === "date" && rows.length > 0) {
+        const days = await db
+          .select({ date: operation.date, total: sql<string>`sum(${operation.amount})::text`, accounts: sql<number>`count(distinct ${operation.accountId})::int` })
+          .from(operation)
+          .where(and(where, inArray(operation.date, [...new Set(rows.map((r) => r.date))])))
+          .groupBy(operation.date);
+        for (const d of days) dayTotals[d.date] = d.accounts === 1 ? sumToInteger(d.total) : null;
+      }
       let balances: (number | null)[] = rows.map(() => null);
       if (q.runningBalance && q.accountId !== undefined && rows.length > 0) {
         // Balance after a row = opening balance + every operation up to it in the stable order. One range sum up to
@@ -351,6 +365,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       }
       return {
         total: n,
+        dayTotals,
         rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
       };
     },

@@ -28,23 +28,31 @@ describe("days", () => {
 
 describe("grouping by day", () => {
   test("keeps the order of the rows, one group per run of the same day, with its total", () => {
-    const groups = groupByDay([row("1", "2026-12-02", -100), row("2", "2026-12-02", 250), row("3", "2026-12-01", -40)]);
+    const groups = groupByDay([row("1", "2026-12-02", -100), row("2", "2026-12-02", 250), row("3", "2026-12-01", -40)], {
+      "2026-12-02": 150,
+      "2026-12-01": -40,
+    });
     expect(groups.map((g) => [g.date, g.rows.map((r) => r.id), g.total])).toEqual([
       ["2026-12-02", ["1", "2"], 150],
       ["2026-12-01", ["3"], -40],
     ]);
   });
 
-  test("a day cut into two runs (ascending then not) stays two groups", () => {
-    expect(groupByDay([row("1", "2026-12-02", 1), row("2", "2026-12-01", 1), row("3", "2026-12-02", 1)])).toHaveLength(3);
+  test("the total is the one of the server: a day cut by the page break counts the rows of the other page", () => {
+    const groups = groupByDay([row("1", "2026-12-02", -100)], { "2026-12-02": -900 });
+    expect(groups[0].total).toBe(-900);
   });
 
-  test("the total is null when the day mixes accounts", () => {
-    const groups = groupByDay([row("1", "2026-12-02", -100, false, "a"), row("2", "2026-12-02", 250, false, "b")]);
-    expect(groups[0].total).toBeNull();
+  test("a day without a total of the server (mixed accounts) has none", () => {
+    expect(groupByDay([row("1", "2026-12-02", -100)], { "2026-12-02": null })[0].total).toBeNull();
+    expect(groupByDay([row("1", "2026-12-02", -100)], {})[0].total).toBeNull();
+  });
+
+  test("a day cut into two runs (ascending then not) stays two groups", () => {
+    expect(groupByDay([row("1", "2026-12-02", 1), row("2", "2026-12-01", 1), row("3", "2026-12-02", 1)], {})).toHaveLength(3);
   });
 
   test("no rows, no groups", () => {
-    expect(groupByDay([])).toEqual([]);
+    expect(groupByDay([], {})).toEqual([]);
   });
 });

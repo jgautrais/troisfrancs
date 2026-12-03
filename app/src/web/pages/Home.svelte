@@ -202,7 +202,7 @@
 
 {#snippet operationList(section: Section, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
-    {#each groupByDay(section.rows) as group (group.date)}
+    {#each groupByDay(section.rows, section.rows.length < section.total) as group (group.date)}
       {@const late = group.rows.some((r) => lateDays(r, today) > 0)}
       {@const rel = relativeLabel(group.date)}
       <div role="rowgroup">

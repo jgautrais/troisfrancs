@@ -14,6 +14,8 @@ export interface OperationPage {
   operations: OperationRow[];
   /** Number of rows after the filters, whatever the page. */
   total: number;
+  /** Sum of the whole day for each date of the rows (null: mixed accounts); empty when the list is not sorted by date. */
+  dayTotals: Record<string, number | null>;
   /** False when the query was sorted or filtered: the balance column is then absent. */
   hasRunningBalance: boolean;
 }
@@ -23,7 +25,7 @@ const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(work
 /** The page asked for (`query` from `apiQuery`), null when the request fails. */
 export async function fetchOperationPage(workspaceId: string, query: string): Promise<OperationPage | null> {
   const out = await workspaceCall(`${base(workspaceId)}?${query}`, "GET");
-  return out.ok ? { operations: out.body.operations, total: out.body.total, hasRunningBalance: !!out.body.hasRunningBalance } : null;
+  return out.ok ? { operations: out.body.operations, total: out.body.total, dayTotals: out.body.dayTotals ?? {}, hasRunningBalance: !!out.body.hasRunningBalance } : null;
 }
 
 export type OperationBody = Omit<OperationValues, "id">;

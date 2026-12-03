@@ -264,3 +264,30 @@ test("isolation: another workspace's list is a 404, accountId of another workspa
   expect((await list(`accountId=${(theirs as { id: string }).id}`)).status).toBe(404);
   expect(await scope.operations.count()).toBe(1);
 });
+
+test("day totals: the whole day of every date of the page, even when the page cuts the day", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  const other = await account("Livret");
+  for (const amount of [-100, -200, -300]) await add(acc.id, { amount, date: "2026-03-02" });
+  await add(acc.id, { amount: 50, date: "2026-03-01" });
+  await add(acc.id, { amount: 7, date: "2026-02-28" });
+  // A day shared with another account has no total (two accounts, maybe two currencies).
+  await add(acc.id, { amount: 1, date: "2026-03-05" });
+  await add(other.id, { amount: 2, date: "2026-03-05" });
+  // pageSize 2 cuts the 2nd of March: the page holds two of its three rows, the total is the day's.
+  const page = await list(`accountId=${acc.id}&sort=date&dir=asc&pageSize=2&page=2`);
+  expect(page.body.operations.map((o: any) => o.date)).toEqual(["2026-03-02", "2026-03-02"]);
+  expect(page.body.dayTotals).toEqual({ "2026-03-02": -600 });
+  const all = await list("sort=date&dir=desc&pageSize=50");
+  expect(all.body.dayTotals).toEqual({ "2026-03-05": null, "2026-03-02": -600, "2026-03-01": 50, "2026-02-28": 7 });
+});
+
+test("day totals follow the filters of the list, and a list not sorted by date has none", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  await add(acc.id, { amount: -100, date: "2026-03-02", cleared: true });
+  await add(acc.id, { amount: -200, date: "2026-03-02", cleared: false });
+  expect((await list(`accountId=${acc.id}&cleared=no`)).body.dayTotals).toEqual({ "2026-03-02": -200 });
+  expect((await list(`accountId=${acc.id}&sort=amount`)).body.dayTotals).toEqual({});
+});

@@ -96,6 +96,12 @@ test("rows are grouped by day, the total only when one account", () => {
   expect(groups[1].total).toBeNull();
 });
 
+test("a section cut at its limit hides the total of its last day, which may go on beyond the rows", () => {
+  const rows = [op("a", "2026-11-28"), op("b", "2026-11-28"), op("c", "2026-11-30")];
+  expect(groupByDay(rows, true).map((g) => g.total)).toEqual([-2000, null]);
+  expect(groupByDay(rows, false).map((g) => g.total)).toEqual([-2000, -1000]);
+});
+
 const sections = (todo: HomeOperation[], recent: HomeOperation[], todoTotal = todo.length, recentTotal = recent.length): HomeSections => ({
   todo: { rows: todo, total: todoTotal },
   recent: { rows: recent, total: recentTotal },
