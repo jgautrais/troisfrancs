@@ -2,11 +2,10 @@ import { Hono } from "hono";
 import type { OperationListQuery } from "./scoped";
 import type { WorkspaceEnv } from "./routes";
 import { isValidDay as isDay } from "../../shared/day";
+import { PAGE_MAX } from "../../shared/pagination";
 
 export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
 export const OPERATIONS_PAGE_SIZE_MAX = 50;
-/** Far beyond any real list; keeps the offset a small integer. */
-const PAGE_MAX = 1_000_000;
 const SEARCH_MAX = 200;
 
 const SORTS = ["date", "amount", "description"] as const;

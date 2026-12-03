@@ -36,6 +36,10 @@ describe("the view in the address", () => {
     const view = parseView("?page=0&sort=colour&dir=up&from=2026-02-30&to=nope&cleared=maybe&direction=sideways");
     expect(view).toEqual(DEFAULT_VIEW);
     expect(parseView("?page=abc").page).toBe(1);
+    // The server refuses a page above 1 000 000: the address falls back to the first page instead of an error.
+    expect(parseView("?page=1000000").page).toBe(1_000_000);
+    expect(parseView("?page=1000001").page).toBe(1);
+    expect(parseView("?page=999999999").page).toBe(1);
     expect(parseView("?page=2.5").page).toBe(1);
   });
 

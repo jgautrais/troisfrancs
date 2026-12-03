@@ -4,6 +4,7 @@
  * query of the API. The address is the single source: reloading or sharing it gives the same view.
  */
 import { isValidDay as isDay } from "../../shared/day";
+import { PAGE_MAX } from "../../shared/pagination";
 
 export const PAGE_SIZE = 50;
 const SEARCH_MAX = 200;
@@ -41,7 +42,7 @@ export function parseView(search: string): View {
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
   return {
-    page: /^\d{1,9}$/.test(page) && Number(page) >= 1 ? Number(page) : 1,
+    page: /^\d{1,9}$/.test(page) && Number(page) >= 1 && Number(page) <= PAGE_MAX ? Number(page) : 1,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_VIEW.sort),
     dir: oneOf(DIRS, params.get("dir"), DEFAULT_VIEW.dir),
     from: isDay(from) ? from : "",
