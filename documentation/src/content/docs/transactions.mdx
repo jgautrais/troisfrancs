@@ -1,0 +1,87 @@
+---
+title: Transactions
+description: Record the money that comes in and goes out of an account, clear it, and read the balances and lists it produces.
+sidebar:
+  order: 8
+---
+
+A transaction is one movement of money on one [account](/accounts/): a payment, a withdrawal, a salary. Transactions are listed on the page of their account and, for the ones that need your attention, on the home page of the [workspace](/workspaces/). The balance of an account is always its opening balance plus its transactions, so adding, changing or deleting one moves the balances at once.
+
+This page is about the money movements you record. The page called [Operations](/operations/) is about running the server (updates, backups).
+
+## What a transaction has
+
+- A **date**: a calendar day, in the past or in the future. There is no time of day.
+- A **description**, from 1 to 200 characters, for example "Rent". A counter under the field shows how many characters are left.
+- An **amount**, positive for money in and negative for money out. It cannot be zero. It is entered like the opening balance of an account: see [Enter an amount](/accounts/#enter-an-amount).
+- An **account**. The currency of a transaction is the one of its account.
+- A **cleared** box ("Cleared"), unticked by default. Tick it once the movement appeared on your bank statement, or when you know it happened.
+
+## Add, edit and delete
+
+Open an account from the home page, then select **Add** (or press `n`). A sheet slides up with the fields in this order: amount, description, date, account, cleared.
+
+- The amount starts **negative**, because most transactions are expenses. Use the **+/−** button to make it positive.
+- The date is today, and the account is the one of the page you came from.
+- **Ctrl+Enter** (or Cmd+Enter) saves, and Escape closes the sheet.
+
+To edit a transaction, select its description, or press Enter on its row. To delete it, open it and select **Delete**. A message with an **Undo** button stays for 8 seconds: **Undo** puts the transaction back as it was. After that, a deletion is permanent: there is no trash. Restore from a [backup](/operations/#back-up) if you need it back.
+
+## Clear a transaction
+
+Clearing a transaction ("Cleared") is the way to tell troisfrancs that a movement is done: it is on the statement, the cheque went through. Tick the box at the start of a row, in the table of the account or in a list of the home page. You can untick it again. Clearing never blocks anything, and a transaction dated in the future can be cleared.
+
+## The three balances
+
+The page of an account shows three figures above its table:
+
+- **Balance**: the opening balance plus every transaction dated up to today, cleared or not.
+- **Cleared balance**: the opening balance plus every cleared transaction, whatever its date. It does not depend on today. When it matches your bank statement, your records are in step with the bank.
+- **Projected balance**: the balance on a later day, **End of month** by default or **End of year**, chosen next to the figure. It includes every transaction dated up to that day, so planned payments already count.
+
+Today is the date of your browser. The server computes every figure from the stored transactions, nothing is kept aside: a change to a transaction in the past is reflected everywhere.
+
+## The table of an account
+
+The page of an account lists its transactions, 50 per page, newest first and grouped by day. Each day has a header with its date and the total of that day. A transaction not cleared and dated before today carries a "late" tag with the number of days.
+
+Above the table:
+
+- **Search** finds the transactions whose description contains the words you type. Capital letters and accents do not matter: `cafe` finds "Café".
+- **Cleared** shows all, only cleared, or only not cleared transactions.
+- **Direction** shows all, income only, or expenses only.
+- **From** and **To** keep the transactions between two dates, both days included.
+- **Sort by** orders the table by date, description or amount, each in both directions. The column headers sort too.
+
+**Clear filters** appears while a filter is active. Any change of filter or sort goes back to the first page.
+
+A filtered or re-sorted table becomes a flat list: the day headers go and each row shows its own date. A **running balance** column, the balance after each transaction, is shown only when the table is sorted by date and not filtered. Otherwise a note says so. The three figures above the table never depend on the filters.
+
+The page, the sort and the filters are kept in the address of the page. Reload the page, bookmark it or share the link with yourself, and the same view comes back; the browser's back button steps through your changes.
+
+Keyboard shortcuts work when no field has the focus: `j` and `k` (or the arrows) move from row to row, space or `x` clears the focused row, Enter edits it, Delete removes it, `n` adds a transaction and `/` goes to the search field.
+
+## The home page
+
+Under the balances of the accounts, the home page of a workspace shows two lists that gather the transactions of all its accounts. Each list holds 20 rows at most, and when there are more it says "20 of 134".
+
+- **To clear** lists the transactions that are not cleared and dated up to 7 days from today, late ones included, oldest first.
+- **Recently cleared** lists the transactions cleared that are dated in the last 7 days, newest first.
+
+Tick the box of a row to clear it. The row stays a moment with a note telling where it goes, then moves to the other list without reloading the page, and the balances update. A cleared transaction older than 7 days leaves the page, and a message with an **Undo** button says so.
+
+## Move a transaction to another account
+
+Edit the transaction and choose another account. Only accounts in **the same currency** are offered, because nothing is ever converted.
+
+## The currency of an account
+
+An account with no transaction can change currency freely (see [Change the currency of an account](/accounts/#change-the-currency-of-an-account)). **As soon as it has one transaction, its currency is locked**: the dialog refuses the change and says why. Delete its transactions first, or create a new account in the other currency.
+
+## Delete an account
+
+Deleting an account deletes all its transactions with it, and there is no undo. The warning of the deletion dialog says so. See [Deletion is permanent](/accounts/#deletion-is-permanent).
+
+## Isolation
+
+A transaction belongs to the workspace of its account, and a workspace belongs to one user. Nobody sees the transactions of another user, administrators included: the page, the lists and the API answer "not found" for them, exactly as for a transaction that does not exist. The checks happen on the server for every request.

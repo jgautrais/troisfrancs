@@ -14,7 +14,7 @@ An account is a place where you keep money: a checking account, a savings book, 
 - A **currency**, for example EUR or JPY.
 - An **opening balance**: how much the account holds when you start tracking it. It can be negative, for an overdraft or a credit card.
 
-The **balance** shown for an account is its opening balance plus the operations recorded on it. Operations are not available yet, so for now the balance is the opening balance.
+The **balance** shown for an account is its opening balance plus the [transactions](/transactions/) recorded on it, up to today. The page of an account also shows its cleared and projected balances, and its table of transactions.
 
 ## Create, edit and delete
 
@@ -36,14 +36,14 @@ Behind the scenes troisfrancs only stores whole numbers of the smallest unit of 
 
 ## Balances on the home page
 
-The home page lists your accounts with two figures: the **Balance** (the opening balance plus the operations dated up to today) and the **Projected balance** at the end of the current month. Both are computed by the server. Today is the date of your browser.
+The home page lists your accounts with two figures: the **Balance** (the opening balance plus the transactions dated up to today) and the **Projected balance** at the end of the current month. Both are computed by the server. Today is the date of your browser.
 
-Two lists follow, each showing 20 operations at most with the count "20 of 134" when there are more:
+Two lists follow, each showing 20 transactions at most with the count "20 of 134" when there are more:
 
-- **To clear** holds the operations that are not cleared yet and dated up to 7 days from today, late ones included, oldest first. A late operation carries a "late" tag and its date in the alert colour.
-- **Recently cleared** holds the operations cleared over the last 7 days, newest first.
+- **To clear** holds the transactions that are not cleared yet and dated up to 7 days from today, late ones included, oldest first. A late transaction carries a "late" tag and its date in the alert colour.
+- **Recently cleared** holds the transactions cleared over the last 7 days, newest first.
 
-Tick the box of a row to clear it: the row stays a moment with a note telling where it goes, then moves to the other list, and the balances update. An operation older than 7 days leaves the page when cleared, and a message with an **Undo** button says so.
+Tick the box of a row to clear it: the row stays a moment with a note telling where it goes, then moves to the other list, and the balances update. A transaction older than 7 days leaves the page when cleared, and a message with an **Undo** button says so.
 
 ## Totals by currency
 
@@ -51,7 +51,7 @@ Under the list, troisfrancs shows one total per currency. It never converts: an 
 
 ## Change the currency of an account
 
-You can change the currency of an account in the edit dialog. **Nothing is converted**: the same number is read in the new currency, so 1,250.00 EUR becomes 1,250.00 USD, and 1250 JPY becomes 12.50 EUR. The dialog reminds you of this. When the new currency has fewer decimals, the number is read as written in the smallest unit: check the opening balance after the change.
+You can change the currency of an account in the edit dialog, as long as it has no [transactions](/transactions/#the-currency-of-an-account): the currency is locked from the first one. **Nothing is converted**: the same number is read in the new currency, so 1,250.00 EUR becomes 1,250.00 USD, and 1250 JPY becomes 12.50 EUR. The dialog reminds you of this. When the new currency has fewer decimals, the number is read as written in the smallest unit: check the opening balance after the change.
 
 ## Limits
 
@@ -61,7 +61,7 @@ You can change the currency of an account in the edit dialog. **Nothing is conve
 
 ## Deletion is permanent
 
-To delete an account, open it, select **Delete**, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it and its balance immediately: there is no trash and no undo. You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
+To delete an account, open it, select **Delete**, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it, its balance and all its [transactions](/transactions/) immediately: there is no trash and no undo. You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
 
 ## Isolation
 
