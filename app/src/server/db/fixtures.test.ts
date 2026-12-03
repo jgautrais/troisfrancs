@@ -286,3 +286,64 @@ test("a bad operation row is refused before anything is inserted", async () => {
     expect(await countRows("app_settings")).toBe(settings);
   }
 });
+
+test("category, subcategory and operation rows reference each other by name", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  await loadFixtures(database, {
+    tables: {
+      financial_account: [{ workspaceId: row.id, name: "Cat account", color: "blue", currency: "EUR", openingBalance: 0 }],
+      // Listed out of order on purpose: the loader inserts them in table order.
+      operation: [
+        { workspaceId: row.id, accountId: { $account: "Cat account" }, amount: -500, date: "2026-03-01", description: "Baguette", categoryId: { $category: "SANTÉ" }, subcategoryId: { $subcategory: "pharmacie" } },
+        { workspaceId: row.id, accountId: { $account: "Cat account" }, amount: -700, date: "2026-03-02", description: "Plain" },
+      ],
+      subcategory: [{ workspaceId: row.id, categoryId: { $category: "Sante" }, name: "Pharmacie" }],
+      category: [{ workspaceId: row.id, name: "Santé", swatch: "plum" }],
+    },
+  }, { today });
+  const rows = (await database.db.execute(sql`
+    select o.description, c.name as category, s.name as subcategory
+    from operation o left join category c on c.id = o.category_id left join subcategory s on s.id = o.subcategory_id
+    where o.workspace_id = ${row.id} and o.description in ('Baguette', 'Plain') order by o.description`)) as unknown as { description: string; category: string | null; subcategory: string | null }[];
+  expect(rows).toEqual([
+    { description: "Baguette", category: "Santé", subcategory: "Pharmacie" },
+    { description: "Plain", category: null, subcategory: null },
+  ]);
+});
+
+test("bad category rows are refused before anything is inserted", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  const settings = await countRows("app_settings");
+  const cat = { workspaceId: row.id, name: "Loisirs", swatch: "blue" };
+  const cases: Record<string, Record<string, unknown>[]>[] = [
+    { category: [{ ...cat, name: "" }] },
+    { category: [{ ...cat, name: "x".repeat(51) }] },
+    { category: [{ ...cat, swatch: "crimson" }] },
+    { category: [{ ...cat, workspaceId: undefined }] },
+    { category: [cat, { ...cat, name: "LOISIRS" }] },
+    { category: [cat, { ...cat, name: "Lôisirs" }] },
+    { category: [cat], subcategory: [{ workspaceId: row.id, categoryId: { $category: "Absente" }, name: "x" }] },
+    { category: [cat], subcategory: [{ workspaceId: row.id, categoryId: { $category: "Loisirs" }, name: "" }] },
+    { category: [cat], subcategory: [{ workspaceId: row.id, categoryId: { $category: "Loisirs" }, name: "a" }, { workspaceId: row.id, categoryId: { $category: "loisirs" }, name: "A" }] },
+    { category: [cat], subcategory: [{ workspaceId: row.id, categoryId: "raw", name: "a" }] },
+    { category: [{ ...cat, workspaceId: "nowhere" }] },
+  ];
+  for (const tables of cases) {
+    await expect(loadFixtures(database, { tables: { app_settings: [{ key: "half4", value: "v" }], ...tables } }, { today })).rejects.toThrow();
+    expect(await countRows("app_settings")).toBe(settings);
+  }
+});
+
+test("an operation row with a subcategory outside its category is refused", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  await expect(
+    loadFixtures(database, {
+      tables: {
+        category: [{ workspaceId: row.id, name: "One", swatch: "blue" }, { workspaceId: row.id, name: "Two", swatch: "blue" }],
+        subcategory: [{ workspaceId: row.id, categoryId: { $category: "One" }, name: "Inner" }],
+        operation: [{ workspaceId: row.id, accountId: { $account: "Cat account" }, amount: 1, date: "2026-03-01", description: "x", categoryId: { $category: "Two" }, subcategoryId: { $subcategory: "Inner" } }],
+      },
+    }, { today }),
+  ).rejects.toThrow(/not a subcategory of category/);
+  expect(((await database.db.execute(sql`select 1 from category where name in ('One', 'Two')`)) as unknown as unknown[]).length).toBe(0);
+});

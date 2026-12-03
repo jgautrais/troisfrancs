@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** Key/value settings of the instance. */
 export const appSettings = pgTable("app_settings", {
@@ -126,6 +126,52 @@ export const financialAccount = pgTable(
 );
 
 /**
+ * A category of a workspace (Food, Health...), with a swatch. Names are unique per workspace regardless of case and
+ * accents. Reads and writes go through `workspaces/scoped.ts` only.
+ */
+export const category = pgTable(
+  "category",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Swatch key, never a colour value (checked by the service, as for `workspace.color`). */
+    swatch: text("swatch").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("category_workspace_name_unique").on(table.workspaceId, sql`lower(unaccent_immutable(${table.name}))`),
+    check("category_name_length", sql`char_length(${table.name}) between 1 and 50`),
+  ],
+);
+
+/** A subcategory: belongs to one category, has no colour of its own. Unique name per category, as for categories. */
+export const subcategory = pgTable(
+  "subcategory",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => category.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("subcategory_category_name_unique").on(table.categoryId, sql`lower(unaccent_immutable(${table.name}))`),
+    // Target of the composite foreign key of `operation`: a subcategory is only valid with its own category.
+    unique("subcategory_category_id_id_unique").on(table.categoryId, table.id),
+    check("subcategory_name_length", sql`char_length(${table.name}) between 1 and 50`),
+  ],
+);
+
+/**
  * A bank operation on a financial account. The currency is the account's.
  * Reads and writes go through `workspaces/scoped.ts` only.
  */
@@ -145,6 +191,8 @@ export const operation = pgTable(
     date: date("date", { mode: "string" }).notNull(),
     description: text("description").notNull(),
     cleared: boolean("cleared").notNull().default(false),
+    categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
+    subcategoryId: text("subcategory_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -161,5 +209,19 @@ export const operation = pgTable(
     index("operation_description_trgm").using("gin", sql`unaccent_immutable(${table.description}) gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
+    // A subcategory belongs to the category of the operation. MATCH SIMPLE skips a null column, so the check below
+    // forbids a subcategory without category. Deleting a subcategory only clears `subcategory_id`: the migration
+    // writes `ON DELETE SET NULL ("subcategory_id")` (PostgreSQL 15+), which drizzle-kit cannot express. Deleting a
+    // category clears both columns through a BEFORE DELETE trigger of the migration (also invisible to drizzle-kit).
+    foreignKey({
+      name: "operation_category_subcategory_fk",
+      columns: [table.categoryId, table.subcategoryId],
+      foreignColumns: [subcategory.categoryId, subcategory.id],
+    }).onDelete("set null"),
+    check("operation_subcategory_needs_category", sql`${table.subcategoryId} is null or ${table.categoryId} is not null`),
+    index("operation_category").on(table.categoryId),
+    index("operation_subcategory").on(table.subcategoryId),
+    // Filter of the list by category inside an account, in the stable order.
+    index("operation_account_category_order").on(table.accountId, table.categoryId, table.date, table.createdAt, table.id),
   ],
 );

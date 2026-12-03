@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { financialAccount, operation, workspace } from "../db/schema";
+import { category, financialAccount, operation, subcategory, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
@@ -49,6 +49,9 @@ export interface OperationView {
   date: string;
   description: string;
   cleared: boolean;
+  /** Null when the operation has no category; a subcategory always comes with its category. */
+  categoryId: string | null;
+  subcategoryId: string | null;
 }
 
 export interface OperationInput {
@@ -57,11 +60,65 @@ export interface OperationInput {
   date: string;
   description: string;
   cleared?: boolean;
+  categoryId?: string | null;
+  /** Needs `categoryId` (or the operation's current category on update), and must belong to it. */
+  subcategoryId?: string | null;
+}
+
+export interface CategoryView {
+  id: string;
+  name: string;
+  /** Swatch key, never a colour value. */
+  swatch: string;
+}
+
+export interface CategoryInput {
+  name: string;
+  swatch: string;
+}
+
+/** Queries on the categories of one workspace. */
+export interface CategoryQueries {
+  /** Name order, regardless of case and accents. */
+  list(): Promise<CategoryView[]>;
+  get(id: string): Promise<CategoryView | undefined>;
+  count(): Promise<number>;
+  /** `"name_taken"` when the name (case and accents ignored) is already used in the workspace. */
+  insert(input: CategoryInput): Promise<CategoryView | "name_taken">;
+  update(id: string, changes: Partial<CategoryInput>): Promise<CategoryView | "name_taken" | undefined>;
+  /** Deletes the category and its subcategories; its operations stay, without category nor subcategory. */
+  remove(id: string): Promise<boolean>;
+}
+
+export interface SubcategoryView {
+  id: string;
+  categoryId: string;
+  name: string;
+}
+
+export interface SubcategoryInput {
+  categoryId: string;
+  name: string;
+}
+
+/** Queries on the subcategories of one workspace. A `categoryId` of another workspace is as unknown as a missing one. */
+export interface SubcategoryQueries {
+  /** The subcategories of one category, or of the whole workspace; name order, regardless of case and accents. */
+  list(categoryId?: string): Promise<SubcategoryView[]>;
+  get(id: string): Promise<SubcategoryView | undefined>;
+  count(): Promise<number>;
+  /** `undefined` when the category is not in this workspace; `"name_taken"` when the name is used in the category. */
+  insert(input: SubcategoryInput): Promise<SubcategoryView | "name_taken" | undefined>;
+  /** A subcategory keeps its category: only the name changes. */
+  update(id: string, changes: { name: string }): Promise<SubcategoryView | "name_taken" | undefined>;
+  /** Its operations keep their category and lose the subcategory. */
+  remove(id: string): Promise<boolean>;
 }
 
 /**
- * Queries on the operations of one workspace. An `accountId` of another workspace is as unknown as a missing one:
- * `insert` and `update` answer `undefined`. Lists and balances come with their own queries.
+ * Queries on the operations of one workspace. An `accountId`, `categoryId` or `subcategoryId` of another workspace
+ * (or a subcategory that is not one of the category) is as unknown as a missing one: `insert` and `update` answer
+ * `undefined`. On `update`, a new `categoryId` without `subcategoryId` clears the subcategory. Lists and balances come with their own queries.
  */
 export interface OperationQueries {
   insert(input: OperationInput): Promise<OperationView | undefined>;
@@ -138,11 +195,17 @@ export interface WorkspaceScope {
   readonly operations: OperationQueries;
   /** Account queries outside of any lock (reads). */
   readonly accounts: AccountQueries;
+  /** Category queries of the workspace. */
+  readonly categories: CategoryQueries;
+  /** Subcategory queries of the workspace. */
+  readonly subcategories: SubcategoryQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
-   * a limit or a uniqueness check. Account and operation queries given to `fn` belong to that transaction.
+   * a limit or a uniqueness check. The queries given to `fn` belong to that transaction.
    */
-  locked<T>(fn: (accounts: AccountQueries, operations: OperationQueries) => Promise<T>): Promise<T>;
+  locked<T>(
+    fn: (accounts: AccountQueries, operations: OperationQueries, categories: CategoryQueries, subcategories: SubcategoryQueries) => Promise<T>,
+  ): Promise<T>;
   /** Condition restricting a business table to this workspace: `and(scope.inWorkspace(t.workspaceId), ...)`. */
   inWorkspace(column: AnyPgColumn): SQL;
 }
@@ -162,21 +225,92 @@ const isUniqueViolation = (error: unknown): boolean => {
   return false;
 };
 
+/** Runs a write in a savepoint of its own: a unique violation leaves the transaction unusable otherwise. */
+async function guardedWrite<T>(
+  db: Pick<Database["db"], "transaction">,
+  write: (handle: Pick<Database["db"], "select" | "insert" | "update">) => Promise<T>,
+): Promise<T | "name_taken"> {
+  try {
+    return await db.transaction((handle) => write(handle));
+  } catch (error) {
+    if (isUniqueViolation(error)) return "name_taken";
+    throw error;
+  }
+}
+
+// Same order as the unique index: case and accents ignored.
+const nameOrder = (column: AnyPgColumn) => sql`lower(unaccent_immutable(${column}))`;
+
+const categoryColumns = { id: category.id, name: category.name, swatch: category.swatch };
+
+type Handle = Pick<Database["db"], "select" | "insert" | "update" | "delete" | "transaction">;
+
+function categoryQueries(db: Handle, workspaceId: string): CategoryQueries {
+  const mine = (id?: string) => (id === undefined ? eq(category.workspaceId, workspaceId) : and(eq(category.workspaceId, workspaceId), eq(category.id, id)));
+  return {
+    list: () => db.select(categoryColumns).from(category).where(mine()).orderBy(nameOrder(category.name), asc(category.id)),
+    get: async (id) => (await db.select(categoryColumns).from(category).where(mine(id)))[0],
+    count: async () => (await db.select({ n: count() }).from(category).where(mine()))[0].n,
+    insert: (input) =>
+      guardedWrite(db, async (handle) => {
+        const [row] = await handle
+          .insert(category)
+          .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+          .returning(categoryColumns);
+        return row;
+      }),
+    update: (id, changes) =>
+      guardedWrite(db, async (handle) => {
+        const [row] = await handle.update(category).set({ ...changes, updatedAt: new Date() }).where(mine(id)).returning(categoryColumns);
+        return row;
+      }),
+    remove: async (id) => (await db.delete(category).where(mine(id)).returning({ id: category.id })).length > 0,
+  };
+}
+
+const subcategoryColumns = { id: subcategory.id, categoryId: subcategory.categoryId, name: subcategory.name };
+
+function subcategoryQueries(db: Handle, workspaceId: string): SubcategoryQueries {
+  const mine = (id?: string) =>
+    id === undefined ? eq(subcategory.workspaceId, workspaceId) : and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.id, id));
+  return {
+    list: (categoryId) =>
+      db
+        .select(subcategoryColumns)
+        .from(subcategory)
+        .where(categoryId === undefined ? mine() : and(mine(), eq(subcategory.categoryId, categoryId)))
+        .orderBy(nameOrder(subcategory.name), asc(subcategory.id)),
+    get: async (id) => (await db.select(subcategoryColumns).from(subcategory).where(mine(id)))[0],
+    count: async () => (await db.select({ n: count() }).from(subcategory).where(mine()))[0].n,
+    insert: async (input) => {
+      const owner = await db
+        .select({ id: category.id })
+        .from(category)
+        .where(and(eq(category.workspaceId, workspaceId), eq(category.id, input.categoryId)));
+      if (owner.length === 0) return undefined;
+      return guardedWrite(db, async (handle) => {
+        const [row] = await handle
+          .insert(subcategory)
+          .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+          .returning(subcategoryColumns);
+        return row;
+      });
+    },
+    update: (id, changes) =>
+      guardedWrite(db, async (handle) => {
+        const [row] = await handle.update(subcategory).set({ name: changes.name, updatedAt: new Date() }).where(mine(id)).returning(subcategoryColumns);
+        return row;
+      }),
+    remove: async (id) => (await db.delete(subcategory).where(mine(id)).returning({ id: subcategory.id })).length > 0,
+  };
+}
+
 function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete" | "transaction">, workspaceId: string): AccountQueries {
   const mine = (id?: string) =>
     id === undefined
       ? eq(financialAccount.workspaceId, workspaceId)
       : and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, id));
-  // A write that loses the race on the name hits the unique index: the transaction is then unusable, so it runs in
-  // a savepoint of its own, and uses that handle (not the outer one) for its queries.
-  const guarded = async <T>(write: (handle: Pick<Database["db"], "insert" | "update">) => Promise<T>): Promise<T | "name_taken"> => {
-    try {
-      return await db.transaction((handle) => write(handle));
-    } catch (error) {
-      if (isUniqueViolation(error)) return "name_taken";
-      throw error;
-    }
-  };
+  const guarded = <T>(write: (handle: Pick<Database["db"], "insert" | "update">) => Promise<T>) => guardedWrite(db, write);
   return {
     list: () => db.select(accountColumns).from(financialAccount).where(mine()),
     get: async (id) => (await db.select(accountColumns).from(financialAccount).where(mine(id)))[0],
@@ -219,9 +353,27 @@ const operationColumns = {
   date: operation.date,
   description: operation.description,
   cleared: operation.cleared,
+  categoryId: operation.categoryId,
+  subcategoryId: operation.subcategoryId,
 };
 
 function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
+  // A category or subcategory of another workspace is as unknown as a missing one.
+  const ownsCategory = async (categoryId: string) =>
+    (await db.select({ id: category.id }).from(category).where(and(eq(category.workspaceId, workspaceId), eq(category.id, categoryId)))).length > 0;
+  const ownsSubcategory = async (categoryId: string, subcategoryId: string) =>
+    (
+      await db
+        .select({ id: subcategory.id })
+        .from(subcategory)
+        .where(and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.categoryId, categoryId), eq(subcategory.id, subcategoryId)))
+    ).length > 0;
+  /** Final pair to store, or undefined when it is not one of this workspace (the database refuses the rest). */
+  const checkedCategories = async (categoryId: string | null, subcategoryId: string | null): Promise<boolean> => {
+    if (categoryId === null) return subcategoryId === null;
+    if (!(await ownsCategory(categoryId))) return false;
+    return subcategoryId === null || (await ownsSubcategory(categoryId, subcategoryId));
+  };
   const mine = (id: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.id, id));
   const ownsAccount = async (accountId: string) =>
     (
@@ -233,6 +385,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
   return {
     insert: async (input) => {
       if (!(await ownsAccount(input.accountId))) return undefined;
+      if (!(await checkedCategories(input.categoryId ?? null, input.subcategoryId ?? null))) return undefined;
       const [row] = await db
         .insert(operation)
         // clock_timestamp(): microseconds, so two operations never share a creation time.
@@ -243,9 +396,18 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     get: async (id) => (await db.select(operationColumns).from(operation).where(mine(id)))[0],
     update: async (id, changes) => {
       if (changes.accountId !== undefined && !(await ownsAccount(changes.accountId))) return undefined;
+      let { categoryId, subcategoryId } = changes;
+      if (categoryId !== undefined || subcategoryId !== undefined) {
+        const current = (await db.select(operationColumns).from(operation).where(mine(id)))[0];
+        if (!current) return undefined;
+        // A new category without subcategory drops the old subcategory, which belonged to the old category.
+        categoryId = categoryId === undefined ? current.categoryId : categoryId;
+        subcategoryId = subcategoryId === undefined ? (categoryId === current.categoryId ? current.subcategoryId : null) : subcategoryId;
+        if (!(await checkedCategories(categoryId, subcategoryId))) return undefined;
+      }
       const [row] = await db
         .update(operation)
-        .set({ ...changes, updatedAt: new Date() })
+        .set({ ...changes, ...(categoryId !== undefined ? { categoryId, subcategoryId } : {}), updatedAt: new Date() })
         .where(mine(id))
         .returning(operationColumns);
       return row;
@@ -387,10 +549,12 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     inWorkspace: (column) => eq(column, workspaceId),
     accounts: accountQueries(database.db, workspaceId),
     operations: operationQueries(database.db, workspaceId),
+    categories: categoryQueries(database.db, workspaceId),
+    subcategories: subcategoryQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
-        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId));
+        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId));
       }),
   };
 }
