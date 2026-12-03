@@ -3,6 +3,15 @@ import { Hono, type Context, type Next } from "hono";
 import type { createAuth } from "../auth";
 import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
+import {
+  createCategory,
+  createSubcategory,
+  deleteCategory,
+  deleteSubcategory,
+  listCategoryTree,
+  updateCategory,
+  updateSubcategory,
+} from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation, deleteOperation, updateOperation } from "./operations";
 import { operationsListRoutes } from "./operations-list";
@@ -83,6 +92,24 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   );
   routes.delete("/:id/accounts/:accountId", async (c) =>
     respond(c, await deleteAccount(c.get("scope"), c.req.param("accountId"), (await body(c)).name)),
+  );
+
+  routes.get("/:id/categories", async (c) => c.json({ categories: await listCategoryTree(c.get("scope")) }));
+  routes.post("/:id/categories", async (c) => respond(c, await createCategory(c.get("scope"), await body(c)), 201));
+  routes.patch("/:id/categories/:categoryId", async (c) =>
+    respond(c, await updateCategory(c.get("scope"), c.req.param("categoryId"), await body(c))),
+  );
+  routes.delete("/:id/categories/:categoryId", async (c) =>
+    respond(c, await deleteCategory(c.get("scope"), c.req.param("categoryId"))),
+  );
+  routes.post("/:id/categories/:categoryId/subcategories", async (c) =>
+    respond(c, await createSubcategory(c.get("scope"), c.req.param("categoryId"), await body(c)), 201),
+  );
+  routes.patch("/:id/categories/:categoryId/subcategories/:subcategoryId", async (c) =>
+    respond(c, await updateSubcategory(c.get("scope"), c.req.param("categoryId"), c.req.param("subcategoryId"), await body(c))),
+  );
+  routes.delete("/:id/categories/:categoryId/subcategories/:subcategoryId", async (c) =>
+    respond(c, await deleteSubcategory(c.get("scope"), c.req.param("categoryId"), c.req.param("subcategoryId"))),
   );
 
   routes.post("/:id/operations", async (c) => respond(c, await createOperation(c.get("scope"), await body(c)), 201));

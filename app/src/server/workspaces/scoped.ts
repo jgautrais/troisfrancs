@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, subcategory, workspace } from "../db/schema";
@@ -138,10 +138,20 @@ export interface OperationQueries {
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
   sums(dates: { today: string; until?: string }): Promise<Map<string, OperationSums>>;
+  /**
+   * Number of operations per category (subcategories included) and per subcategory, in one grouped query.
+   * Categories and subcategories without operation are absent from the maps (their count is 0).
+   */
+  categoryCounts(): Promise<CategoryCounts>;
   /** Sum of the absolute values of every amount of the workspace (exact, whatever its size). */
   absoluteTotal(): Promise<bigint>;
   /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
   list(query: OperationListQuery): Promise<OperationPage>;
+}
+
+export interface CategoryCounts {
+  byCategory: Map<string, number>;
+  bySubcategory: Map<string, number>;
 }
 
 /** Sums of the operations of one account, in minor units (all integers). */
@@ -454,6 +464,20 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
         ]),
       );
+    },
+    categoryCounts: async () => {
+      const rows = await db
+        .select({ categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, n: count() })
+        .from(operation)
+        .where(and(eq(operation.workspaceId, workspaceId), isNotNull(operation.categoryId)))
+        .groupBy(operation.categoryId, operation.subcategoryId);
+      const byCategory = new Map<string, number>();
+      const bySubcategory = new Map<string, number>();
+      for (const r of rows) {
+        byCategory.set(r.categoryId!, (byCategory.get(r.categoryId!) ?? 0) + r.n);
+        if (r.subcategoryId !== null) bySubcategory.set(r.subcategoryId, r.n);
+      }
+      return { byCategory, bySubcategory };
     },
     absoluteTotal: async () => {
       const [{ total }] = await db
