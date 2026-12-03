@@ -81,7 +81,7 @@ The user's palette is eight named swatches, in this order: `--swatch-blue`, `--s
 
 ## Operations
 
-Everything below applies to the operations of an account: the table on the account page and the two lists on the home page. All measures come from tokens; amounts follow the rules of "Amounts". Interface strings are given in French, then English in brackets where the wording matters; the app always shows them in the language of the app.
+Everything below applies to the operations of an account: the table on the account page and the two lists on the home page. All measures come from tokens; amounts follow the rules of "Amounts". Interface strings are given in French, then English in brackets where the wording matters; the app always shows them in the language of the app. In the interface an operation is always called "Transaction(s)" (French and English), never "Opération"; "operation" is the word of the code and of this file only.
 
 ### Dates
 
@@ -103,8 +103,8 @@ One table for the account page, grouped by day. The home lists use the same rows
 - Any sort other than by date, and any filter, turns the table into a **flat list**: no day headers, no day totals, the date moves into the row (mono, 5rem, before the description) and a not-pointed past date takes `--alert-danger`; a future row also carries the tag "à venir".
 - **Running balance**: the balance after each operation, computed over the whole account in date then creation order (not over the visible page). It is shown only when the table is sorted by date and no filter is active; otherwise the column disappears and a note under the table says so ("Solde ligne à ligne masqué : disponible en tri par date, sans filtre."), in `--text-sm`, `--ink-muted`. The header figures of the account never depend on filters.
 - Pagination: 50 operations per page, under the table: the range ("51–100 sur 134", `--text-sm`, `--ink-muted`) on the left, "Précédente" and "Suivante" buttons (44px, labels dropped on a narrow screen, the arrows and `aria-label` stay) with "Page 2 sur 3" on the right. Changing page scrolls to the top. A day may be cut by a page break; the day total then counts the rows of that page only.
-- Empty account: the centred empty state of the charter (a coin, `--ink-faint`), the title "Aucune opération sur ce compte" in Space Grotesk `--text-lg` medium, the help "Ajoutez la première pour voir le solde bouger.", and the primary button "Ajouter". No table headers, no pagination.
-- No result under a filter: "Aucun résultat." with "Aucune opération ne correspond aux filtres." and the "Clear filters" button; the command bar stays.
+- Empty account: the centred empty state of the charter (a coin, `--ink-faint`), the title "Aucune transaction sur ce compte" in Space Grotesk `--text-lg` medium, the help "Ajoutez la première pour voir le solde bouger.", and the primary button "Ajouter". No table headers, no pagination.
+- No result under a filter: "Aucun résultat." with "Aucune transaction ne correspond aux filtres." and the "Clear filters" button; the command bar stays.
 - Mobile (up to 760px): side padding `--space-3`; the filters fold behind a "Filtres" button (`aria-expanded`, a • when one is active) and the search field stays visible; the row becomes two lines, the description wrapping on its own cell with the account or date under it, the amount above the running balance on the right; the shortcut hint is hidden; the account header cells wrap (see the cards).
 
 ### Keyboard shortcuts
@@ -127,13 +127,13 @@ A modal `dialog`, a sheet fixed to the bottom of the screen at every width, for 
 - Pointed: a checkbox with its label "Pointée", unchecked by default, 44px high including the label.
 - Errors: under their field, `role="alert"`, `--alert-danger` text and border, `aria-invalid` and `aria-describedby` on the input. Saving with an error keeps the sheet open and moves the focus to the first invalid field (in field order).
 - Closing returns the focus to the element that opened the dialog (the row's description button, or the "Ajouter" button).
-- After a save, the sheet closes, the list is redrawn and the saved row flashes (`--bg-active` fading to nothing over 1.6s) and a toast without action says "Opération enregistrée."
+- After a save, the sheet closes, the list is redrawn and the saved row flashes (`--bg-active` fading to nothing over 1.6s) and a toast without action says "Transaction enregistrée."
 
 ### Toasts
 
 A single toast at a time, replaced by the next one. Surface `--ink` with `--bg-paper` text, `--radius-card`, 48px minimum, no shadow; a message, an optional action button (44px, 1px border in the text colour, semibold) and a 44px close button. It sits at the bottom right (`--space-4` from the edges) on a wide screen and spans the width on mobile (`--space-3` margins, above the bottom safe area). It is a polite live region (`role="status"`), never takes the focus, and stays above an open dialog.
 
-- **Undo toast**: after a deletion, "Opération supprimée." and the action "Annuler", which restores the operation exactly where it was and says "Opération rétablie." through the live region. 8 seconds.
+- **Undo toast**: after a deletion, "Transaction supprimée." and the action "Annuler", which restores the operation exactly where it was and says "Transaction rétablie." through the live region. 8 seconds.
 - **Pointed toast**: when an operation pointed from the home page leaves it (see below), "Pointée : elle n'apparaît plus ici." with the action "Annuler", which un-points it. 8 seconds.
 - Plain confirmations (save) last 3.5 seconds and have no action.
 
