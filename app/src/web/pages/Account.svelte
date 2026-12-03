@@ -393,8 +393,8 @@
             <button type="button" class="btn btn-secondary" onclick={() => go(clearFilters(view))}>{m.operation_filters_clear()}</button>
           </div>
         {:else}
-          <div class="op-table mt-4" role="table" aria-label={m.operations_title()} aria-busy={listBusy ? "true" : undefined} data-balance={hasBalance}>
-            <div class="op-head label" role="row">
+          <div class="jr-table mt-4" role="table" aria-label={m.operations_title()} aria-busy={listBusy ? "true" : undefined} data-balance={hasBalance}>
+            <div class="jr-head label" role="row">
               <div role="columnheader"><span class="sr-only">{m.col_cleared()}</span></div>
               <div role="columnheader" aria-sort={ariaSort("date", "description")}>
                 <button type="button" data-sorted={view.sort === "date" ? view.dir : undefined} onclick={() => go(sortBy(view, "date"))}>{m.col_date()}</button>
@@ -409,21 +409,21 @@
             {#snippet row(r: OperationRow)}
               {@const late = lateDays(r, today)}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <div role="row" class="op-row" tabindex="-1" data-op={r.id} data-future={r.date > today ? "" : undefined}
+              <div role="row" class="jr-row" tabindex="-1" data-op={r.id} data-future={r.date > today ? "" : undefined}
                 data-pending={pending[r.id] ? "" : undefined} data-flash={flashId === r.id ? "" : undefined}
                 onclick={(e) => openRow(e, r)}>
-                <div role="cell" class="op-chk">
+                <div role="cell" class="jr-chk">
                   <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: r.description })} onchange={(next) => point(r, next)} />
                 </div>
-                <div role="cell" class="op-desc">
-                  {#if !grouped}<span class="op-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
-                  <button type="button" class="op-link" title={r.description} onclick={() => (dialog = { operation: r })}>{r.description}</button>
-                  {#if !grouped && r.date > today}<span class="op-tag">{m.day_upcoming()}</span>{/if}
-                  {#if late > 0}<span class="op-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
+                <div role="cell" class="jr-desc">
+                  {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
+                  <button type="button" class="jr-link" title={r.description} onclick={() => (dialog = { operation: r })}>{r.description}</button>
+                  {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}
+                  {#if late > 0}<span class="jr-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
                 </div>
-                <div role="cell" class="op-amt"><Amount value={r.amount} currency={r.currency} size="small" /></div>
+                <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" /></div>
                 {#if hasBalance && r.runningBalance !== null}
-                  <div role="cell" class="op-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" /></div>
+                  <div role="cell" class="jr-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" /></div>
                 {/if}
               </div>
             {/snippet}
@@ -432,10 +432,10 @@
               {#each groups as group (group.date + ":" + group.rows[0].id)}
                 {@const tag = dayTag(group.date, today)}
                 <div role="rowgroup">
-                  <div role="row" class="op-day">
-                    <div role="rowheader" class="op-day-title">
+                  <div role="row" class="jr-day">
+                    <div role="rowheader" class="jr-day-title">
                       <span>{formatDayLong(group.date, locale)}</span>
-                      {#if tag}<span class="op-day-tag">{text(`day_${tag}`)}</span>{/if}
+                      {#if tag}<span class="jr-day-tag">{text(`day_${tag}`)}</span>{/if}
                     </div>
                     {#if group.total !== null}<span role="cell"><Amount value={group.total} currency={account.currency} size="small" /></span>{/if}
                   </div>
