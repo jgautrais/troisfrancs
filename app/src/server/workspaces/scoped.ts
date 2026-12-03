@@ -52,6 +52,10 @@ export interface OperationView {
   /** Null when the operation has no category; a subcategory always comes with its category. */
   categoryId: string | null;
   subcategoryId: string | null;
+  /** To draw the badge without a second request: the name and swatch of the category, the name of the subcategory. */
+  categoryName: string | null;
+  categorySwatch: string | null;
+  subcategoryName: string | null;
 }
 
 export interface OperationInput {
@@ -356,6 +360,13 @@ const operationColumns = {
   categoryId: operation.categoryId,
   subcategoryId: operation.subcategoryId,
 };
+/** `operationColumns` plus the names to draw the badge; needs the two left joins of the category and subcategory. */
+const viewColumns = {
+  ...operationColumns,
+  categoryName: category.name,
+  categorySwatch: category.swatch,
+  subcategoryName: subcategory.name,
+};
 
 function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
   // A category or subcategory of another workspace is as unknown as a missing one.
@@ -382,6 +393,15 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .from(financialAccount)
         .where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, accountId)))
     ).length > 0;
+  const get = async (id: string) =>
+    (
+      await db
+        .select(viewColumns)
+        .from(operation)
+        .leftJoin(category, eq(category.id, operation.categoryId))
+        .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
+        .where(mine(id))
+    )[0];
   return {
     insert: async (input) => {
       if (!(await ownsAccount(input.accountId))) return undefined;
@@ -390,10 +410,10 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .insert(operation)
         // clock_timestamp(): microseconds, so two operations never share a creation time.
         .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
-        .returning(operationColumns);
-      return row;
+        .returning({ id: operation.id });
+      return row && (await get(row.id));
     },
-    get: async (id) => (await db.select(operationColumns).from(operation).where(mine(id)))[0],
+    get,
     update: async (id, changes) => {
       if (changes.accountId !== undefined && !(await ownsAccount(changes.accountId))) return undefined;
       let { categoryId, subcategoryId } = changes;
@@ -409,8 +429,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .update(operation)
         .set({ ...changes, ...(categoryId !== undefined ? { categoryId, subcategoryId } : {}), updatedAt: new Date() })
         .where(mine(id))
-        .returning(operationColumns);
-      return row;
+        .returning({ id: operation.id });
+      return row && (await get(row.id));
     },
     remove: async (id) => (await db.delete(operation).where(mine(id)).returning({ id: operation.id })).length > 0,
     count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
@@ -480,7 +500,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       // The microseconds of `created_at` do not survive a JS Date: it travels as text.
       const rows = await db
         .select({
-          ...operationColumns,
+          ...viewColumns,
           createdAt: sql<string>`${operation.createdAt}::text`,
           accountName: financialAccount.name,
           accountColor: financialAccount.color,
@@ -490,6 +510,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .from(page)
         .innerJoin(operation, eq(operation.id, page.id))
         .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
+        .leftJoin(category, eq(category.id, operation.categoryId))
+        .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
       const [{ n }] = await db.select({ n: count() }).from(operation).where(where);

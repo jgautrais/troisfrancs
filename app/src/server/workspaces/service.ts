@@ -14,7 +14,7 @@ export interface WorkspaceView {
   color: string;
 }
 
-export type Failure = { error: string; status: 400 | 404 | 409 };
+export type Failure = { error: string; status: 400 | 404 | 409 | 422 };
 export type Outcome<T> = { ok: true; value: T } | ({ ok: false } & Failure);
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });

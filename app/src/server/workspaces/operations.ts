@@ -1,6 +1,6 @@
 import { isValidMinor } from "../../shared/money";
 import { staysInRange } from "./balance-range";
-import type { OperationInput, OperationView, WorkspaceScope } from "./scoped";
+import type { CategoryQueries, OperationInput, OperationView, SubcategoryQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 import { isValidDay } from "../../shared/day";
 
@@ -8,7 +8,7 @@ export const DESCRIPTION_MAX = 200;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown };
+type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
 
 /** Trimmed description of 1 to 200 characters, or null. */
 export function cleanDescription(value: unknown): string | null {
@@ -41,23 +41,63 @@ function parse(input: Input): Outcome<Partial<OperationInput>> {
     if (typeof input.cleared !== "boolean") return fail("invalid_cleared", 400);
     changes.cleared = input.cleared;
   }
+  for (const key of ["categoryId", "subcategoryId"] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (value !== null && (typeof value !== "string" || value === "")) return fail(key === "categoryId" ? "invalid_category" : "invalid_subcategory", 400);
+    changes[key] = value;
+  }
   return { ok: true, value: changes };
+}
+
+/** What the operation is filed under once the request is applied. */
+type Filing = { categoryId: string | null; subcategoryId: string | null };
+
+/**
+ * Settles the category and subcategory to store, or says why not (422, no write):
+ * - `category_gone` / `subcategory_gone`: unknown, deleted meanwhile or of another workspace (the two are not told apart);
+ * - `subcategory_mismatch`: the subcategory is not one of the category, or comes without a category (`categoryId: null`).
+ * A subcategory alone brings its category; a changed or cleared category clears the subcategory; nothing given keeps the current filing.
+ * Returns undefined when the request does not touch the filing.
+ */
+async function settleFiling(
+  categories: CategoryQueries,
+  subcategories: SubcategoryQueries,
+  asked: { categoryId?: string | null; subcategoryId?: string | null },
+  current: Filing,
+): Promise<Outcome<Filing | undefined>> {
+  const { categoryId, subcategoryId } = asked;
+  if (categoryId === undefined && subcategoryId === undefined) return { ok: true, value: undefined };
+  if (typeof categoryId === "string" && !(await categories.get(categoryId))) return fail("category_gone", 422);
+  const sub = typeof subcategoryId === "string" ? await subcategories.get(subcategoryId) : undefined;
+  if (typeof subcategoryId === "string" && !sub) return fail("subcategory_gone", 422);
+  if (categoryId === null) return subcategoryId === undefined || subcategoryId === null ? { ok: true, value: { categoryId: null, subcategoryId: null } } : fail("subcategory_mismatch", 422);
+  if (sub) {
+    if (categoryId !== undefined && sub.categoryId !== categoryId) return fail("subcategory_mismatch", 422);
+    return { ok: true, value: { categoryId: sub.categoryId, subcategoryId: sub.id } };
+  }
+  const nextCategory = categoryId ?? current.categoryId;
+  // Only the subcategory is cleared, or the category changes (its old subcategory belonged to the old one).
+  const keepSub = subcategoryId === undefined && nextCategory === current.categoryId;
+  return { ok: true, value: { categoryId: nextCategory, subcategoryId: keepSub ? current.subcategoryId : null } };
 }
 
 /** Creates an operation on an account of the workspace (an unknown account, or another workspace's, is a 404). */
 export function createOperation(scope: WorkspaceScope, input: Input): Promise<Outcome<OperationView>> {
   const parsed = parse(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { accountId, amount, date, description, cleared } = parsed.value;
+  const { accountId, amount, date, description, cleared, categoryId, subcategoryId } = parsed.value;
   if (accountId === undefined || amount === undefined || date === undefined || description === undefined) {
     // The first missing field names the error, in the order of the form.
     const missing = amount === undefined ? "invalid_amount" : date === undefined ? "invalid_date" : description === undefined ? "invalid_description" : null;
     return Promise.resolve(missing ? fail(missing, 400) : fail("account_not_found", 404));
   }
-  return scope.locked(async (accounts, operations): Promise<Outcome<OperationView>> => {
+  return scope.locked(async (accounts, operations, categories, subcategories): Promise<Outcome<OperationView>> => {
     if (!(await accounts.get(accountId))) return fail("account_not_found", 404);
+    const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, { categoryId: null, subcategoryId: null });
+    if (!filing.ok) return filing;
     if (!(await staysInRange(accounts, operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
-    const row = await operations.insert({ accountId, amount, date, description, cleared: cleared ?? false });
+    const row = await operations.insert({ accountId, amount, date, description, cleared: cleared ?? false, ...filing.value });
     return row ? { ok: true, value: row } : fail("account_not_found", 404);
   });
 }
@@ -66,11 +106,14 @@ export function createOperation(scope: WorkspaceScope, input: Input): Promise<Ou
 export function updateOperation(scope: WorkspaceScope, id: string, input: Input): Promise<Outcome<OperationView>> {
   const parsed = parse(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const changes = parsed.value;
-  if (Object.keys(changes).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (accounts, operations): Promise<Outcome<OperationView>> => {
+  const { categoryId, subcategoryId, ...changes } = parsed.value;
+  if (Object.keys(changes).length === 0 && categoryId === undefined && subcategoryId === undefined) return Promise.resolve(fail("nothing_to_change", 400));
+  return scope.locked(async (accounts, operations, categories, subcategories): Promise<Outcome<OperationView>> => {
     const current = await operations.get(id);
     if (!current) return fail("operation_not_found", 404);
+    const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, current);
+    if (!filing.ok) return filing;
+    if (filing.value) Object.assign(changes, filing.value);
     if (changes.accountId !== undefined && changes.accountId !== current.accountId) {
       const [from, to] = [await accounts.get(current.accountId), await accounts.get(changes.accountId)];
       if (!to) return fail("account_not_found", 404);

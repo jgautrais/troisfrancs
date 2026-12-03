@@ -10,6 +10,7 @@ import { financialAccount, operation } from "../db/schema";
 import { generateSetupToken } from "../setup-token";
 import { createTestDatabase } from "../test-db";
 import { MAX_MINOR } from "../../shared/money";
+import { createScope } from "./scoped";
 import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
 
 const BASE_URL = "http://tf.test";
@@ -68,7 +69,7 @@ test("creates an operation with a trimmed description and the same integers back
   const acc = await account(f.a, "Courant");
   const res = await make(f.a, acc, { description: " Courses " });
   expect(res.status).toBe(201);
-  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, categoryId: null, subcategoryId: null });
+  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, categoryId: null, subcategoryId: null, categoryName: null, categorySwatch: null, subcategoryName: null });
   expect(await count()).toBe(1);
 });
 
@@ -263,4 +264,98 @@ test("an opening balance that would push the sums out of the safe range is a 409
   const res = await api(f.a, "PATCH", `${accounts(f.a)}/${other}`, { openingBalance: MAX_MINOR });
   expect(res).toMatchObject({ status: 409, body: { error: "balance_out_of_range" } });
   expect((await api(f.a, "GET", `${accounts(f.a)}?today=2026-12-01`)).status).toBe(200);
+});
+
+/** A category with a subcategory in one workspace, written through the scope (the category API is another module). */
+async function classes(database: Awaited<ReturnType<typeof fresh>>["database"], workspaceId: string, name = "Food", sub = "Bread") {
+  const scope = createScope(database, workspaceId);
+  const cat = (await scope.categories.insert({ name, swatch: "blue" })) as { id: string };
+  const subcategory = (await scope.subcategories.insert({ categoryId: cat.id, name: sub })) as { id: string };
+  return { scope, cat: cat.id, sub: subcategory.id };
+}
+
+test("creates with a category alone, with both, or with a subcategory alone (its category is filled in)", async () => {
+  const { f, account, make, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const { cat, sub } = await classes(database, f.a.workspaceId);
+  const one = await make(f.a, acc, { categoryId: cat });
+  expect(one).toMatchObject({ status: 201, body: { categoryId: cat, subcategoryId: null, categoryName: "Food", categorySwatch: "blue", subcategoryName: null } });
+  const both = await make(f.a, acc, { categoryId: cat, subcategoryId: sub });
+  expect(both).toMatchObject({ status: 201, body: { categoryId: cat, subcategoryId: sub, subcategoryName: "Bread" } });
+  const only = await make(f.a, acc, { subcategoryId: sub });
+  expect(only).toMatchObject({ status: 201, body: { categoryId: cat, subcategoryId: sub, categoryName: "Food" } });
+  const none = await make(f.a, acc, { categoryId: null, subcategoryId: null });
+  expect(none.body).toMatchObject({ categoryId: null, subcategoryId: null });
+});
+
+test("a subcategory of another category is a 422 subcategory_mismatch, without write", async () => {
+  const { f, account, make, count, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const { scope, sub } = await classes(database, f.a.workspaceId);
+  const health = (await scope.categories.insert({ name: "Health", swatch: "red" })) as { id: string };
+  expect(await make(f.a, acc, { categoryId: health.id, subcategoryId: sub })).toMatchObject({ status: 422, body: { error: "subcategory_mismatch" } });
+  expect(await make(f.a, acc, { categoryId: null, subcategoryId: sub })).toMatchObject({ status: 422, body: { error: "subcategory_mismatch" } });
+  expect(await count()).toBe(0);
+});
+
+test("invalid shapes of the classification are 400", async () => {
+  const { f, account, make, count } = await fresh();
+  const acc = await account(f.a, "Courant");
+  for (const b of [{ categoryId: "" }, { categoryId: 5 }, { subcategoryId: "" }, { subcategoryId: false }]) {
+    expect([b, (await make(f.a, acc, b)).status]).toEqual([b, 400]);
+  }
+  expect(await count()).toBe(0);
+});
+
+test("a gone or foreign category or subcategory is a 422 that names which one, never a 404", async () => {
+  const { f, account, make, count, api, ops, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const mine = await classes(database, f.a.workspaceId);
+  const theirs = await classes(database, f.b.workspaceId);
+  const goneCat = { status: 422, body: { error: "category_gone" } };
+  const goneSub = { status: 422, body: { error: "subcategory_gone" } };
+  expect(await make(f.a, acc, { categoryId: "unknown" })).toMatchObject(goneCat);
+  expect(await make(f.a, acc, { categoryId: theirs.cat })).toMatchObject(goneCat);
+  expect(await make(f.a, acc, { categoryId: theirs.cat, subcategoryId: theirs.sub })).toMatchObject(goneCat);
+  expect(await make(f.a, acc, { categoryId: mine.cat, subcategoryId: "unknown" })).toMatchObject(goneSub);
+  expect(await make(f.a, acc, { categoryId: mine.cat, subcategoryId: theirs.sub })).toMatchObject(goneSub);
+  expect(await make(f.a, acc, { subcategoryId: theirs.sub })).toMatchObject(goneSub);
+  // Deleted between the opening of the form and the sending (the undo of a deletion).
+  await mine.scope.subcategories.remove(mine.sub);
+  expect(await make(f.a, acc, { categoryId: mine.cat, subcategoryId: mine.sub })).toMatchObject(goneSub);
+  await mine.scope.categories.remove(mine.cat);
+  expect(await make(f.a, acc, { categoryId: mine.cat, subcategoryId: mine.sub })).toMatchObject(goneCat);
+  expect(await count()).toBe(0);
+  const op = (await make(f.a, acc)).body;
+  expect(await api(f.a, "PATCH", `${ops(f.a)}/${op.id}`, { categoryId: theirs.cat })).toMatchObject(goneCat);
+  expect(await api(f.a, "PATCH", `${ops(f.a)}/${op.id}`, { subcategoryId: theirs.sub })).toMatchObject(goneSub);
+  expect((await api(f.a, "GET", `${ops(f.a)}`)).body.operations[0]).toMatchObject({ categoryId: null, subcategoryId: null });
+});
+
+test("patch: another category clears the subcategory, null clears both, other fields leave them", async () => {
+  const { f, account, make, api, ops, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const { scope, cat, sub } = await classes(database, f.a.workspaceId);
+  const health = (await scope.categories.insert({ name: "Health", swatch: "red" })) as { id: string };
+  const op = (await make(f.a, acc, { categoryId: cat, subcategoryId: sub })).body;
+  const url = `${ops(f.a)}/${op.id}`;
+  expect((await api(f.a, "PATCH", url, { cleared: true })).body).toMatchObject({ cleared: true, categoryId: cat, subcategoryId: sub });
+  expect((await api(f.a, "PATCH", url, { description: "Autre", amount: -1 })).body).toMatchObject({ categoryId: cat, subcategoryId: sub });
+  expect((await api(f.a, "PATCH", url, { categoryId: cat })).body).toMatchObject({ categoryId: cat, subcategoryId: sub });
+  expect((await api(f.a, "PATCH", url, { subcategoryId: null })).body).toMatchObject({ categoryId: cat, subcategoryId: null });
+  await api(f.a, "PATCH", url, { subcategoryId: sub });
+  expect((await api(f.a, "PATCH", url, { categoryId: health.id })).body).toMatchObject({ categoryId: health.id, subcategoryId: null, categoryName: "Health" });
+  await api(f.a, "PATCH", url, { subcategoryId: sub });
+  expect((await api(f.a, "PATCH", url, { categoryId: null })).body).toMatchObject({ categoryId: null, subcategoryId: null, categoryName: null });
+  expect((await api(f.a, "PATCH", url, { categoryId: health.id, subcategoryId: sub })).status).toBe(422);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/unknown`, { categoryId: cat })).status).toBe(404);
+});
+
+test("the list carries the classification of each row", async () => {
+  const { f, account, make, api, ops, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const { cat, sub } = await classes(database, f.a.workspaceId);
+  await make(f.a, acc, { categoryId: cat, subcategoryId: sub });
+  const rows = (await api(f.a, "GET", ops(f.a))).body.operations;
+  expect(rows[0]).toMatchObject({ categoryId: cat, subcategoryId: sub, categoryName: "Food", categorySwatch: "blue", subcategoryName: "Bread" });
 });
