@@ -44,3 +44,11 @@ test("an address with a broken percent escape is an unknown workspace, not an er
 test("the page of an account sits under its workspace", () => {
   expect(accountPath("ws1", "acc 2")).toBe("/w/ws1/accounts/acc%202");
 });
+
+test("an account address names the workspace and the account", () => {
+  expect(parseRoute("/w/ws1/accounts/acc9")).toEqual({ page: "account", workspaceId: "ws1", accountId: "acc9" });
+  expect(parseRoute("/w/ws1/accounts/acc9/")).toEqual({ page: "account", workspaceId: "ws1", accountId: "acc9" });
+  expect(parseRoute("/w/ws1/accounts")).toEqual({ page: "root" });
+  expect(parseRoute("/w/ws1/accounts/%E0")).toEqual({ page: "account", workspaceId: "ws1", accountId: "%E0" });
+  expect(accountPath("ws 1", "a/b")).toBe("/w/ws%201/accounts/a%2Fb");
+});

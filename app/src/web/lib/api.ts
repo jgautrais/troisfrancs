@@ -134,7 +134,7 @@ export const saveLastWorkspace = (id: string) =>
 
 export type WorkspaceResult = { workspace: WorkspaceSummary } | { code: string };
 
-async function workspaceCall(path: string, method: string, body?: unknown): Promise<{ ok: true; body: any } | { ok: false; code: string }> {
+export async function workspaceCall(path: string, method: string, body?: unknown): Promise<{ ok: true; body: any } | { ok: false; code: string }> {
   let res: Response;
   try {
     res = await fetch(path, {

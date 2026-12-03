@@ -25,9 +25,15 @@
    * from the amount. The selection is never read or written to decide anything, so a digit can
    * never replace what was typed.
    */
-  let { id, label, value = $bindable(null), currency }: { id: string; label: string; value: number | null; currency: string } = $props();
+  let { id, label, value = $bindable(null), currency, negative = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean } = $props();
 
-  let entry = $state(entryFromMinor(untrack(() => value)));
+  let entry = $state(startEntry());
+
+  /** An empty field starts with the sign asked for (a new expense starts negative). */
+  function startEntry() {
+    const start = entryFromMinor(untrack(() => value));
+    return start.magnitude === null ? { ...start, negative: untrack(() => negative) } : start;
+  }
   let error = $state<EntryError | "empty" | null>(null);
   let input: HTMLInputElement;
 

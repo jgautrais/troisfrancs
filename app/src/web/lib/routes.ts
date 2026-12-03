@@ -6,7 +6,8 @@ export type Route =
   | { page: "workspaces" }
   /** `/`, and any address the app does not know: leads to a workspace. */
   | { page: "root" }
-  | { page: "workspace"; workspaceId: string };
+  | { page: "workspace"; workspaceId: string }
+  | { page: "account"; workspaceId: string; accountId: string };
 
 /** A malformed escape (`%E0`) cannot name a workspace: keep the raw text, which matches none, so the page says not found. */
 function decodeId(raw: string): string {
@@ -24,6 +25,8 @@ export function parseRoute(pathname: string): Route {
   if (path === "/workspaces") return { page: "workspaces" };
   const workspace = /^\/w\/([^/]+)$/.exec(path);
   if (workspace) return { page: "workspace", workspaceId: decodeId(workspace[1]) };
+  const account = /^\/w\/([^/]+)\/accounts\/([^/]+)$/.exec(path);
+  if (account) return { page: "account", workspaceId: decodeId(account[1]), accountId: decodeId(account[2]) };
   return { page: "root" };
 }
 
