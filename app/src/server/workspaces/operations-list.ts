@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { OperationListQuery } from "./scoped";
 import type { WorkspaceEnv } from "./routes";
+import { isValidDay as isDay } from "../../shared/day";
 
 export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
 export const OPERATIONS_PAGE_SIZE_MAX = 50;
@@ -16,13 +17,6 @@ const DIRECTIONS = ["in", "out"] as const;
 const invalid = { error: "invalid_query" } as const;
 
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
-
-/** "YYYY-MM-DD" naming a real day. */
-function isDay(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
 
 const integer = (value: string, min: number, max: number): number | undefined =>
   /^\d{1,9}$/.test(value) && Number(value) >= min && Number(value) <= max ? Number(value) : undefined;

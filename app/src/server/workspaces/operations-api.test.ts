@@ -216,3 +216,15 @@ test("concurrent currency change and operation creation never leave a locked mis
   expect(row.currency).toBe(patch.status === 200 ? "USD" : "EUR");
   if (patch.status !== 200) expect(patch.body.error).toBe("currency_locked");
 });
+
+test("a date of the year 0000 is a 400 everywhere, never a database error", async () => {
+  const { f, api, ops, accounts, account, make } = await fresh();
+  const acc = await account(f.a, "Courant");
+  expect((await make(f.a, acc, { date: "0000-01-01" })).status).toBe(400);
+  const ok = await make(f.a, acc);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/${ok.body.id}`, { date: "0000-06-01" })).status).toBe(400);
+  expect((await api(f.a, "GET", `${ops(f.a)}?from=0000-01-01`)).status).toBe(400);
+  expect((await api(f.a, "GET", `${ops(f.a)}?to=0000-01-01`)).status).toBe(400);
+  expect((await api(f.a, "GET", `${accounts(f.a)}?today=0000-01-01`)).status).toBe(400);
+  expect((await api(f.a, "GET", `${accounts(f.a)}?today=2026-12-01&until=0000-01-01`)).status).toBe(400);
+});

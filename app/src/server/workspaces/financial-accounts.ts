@@ -3,6 +3,7 @@ import { isValidMinor } from "../../shared/money";
 import { isSwatch, type Swatch } from "../swatches";
 import type { AccountInput, AccountView, WorkspaceScope } from "./scoped";
 import { cleanName, pickDefaultSwatch, type Failure, type Outcome } from "./service";
+import { isValidDay as isDateText } from "../../shared/day";
 
 export const ACCOUNTS_MAX = 50;
 export const DEFAULT_CURRENCY = "EUR";
@@ -34,13 +35,6 @@ export interface CurrencyTotals {
   balance: number;
   /** Only with `until`. */
   projectedBalance?: number;
-}
-
-/** A calendar date "YYYY-MM-DD". Only the format is checked: the server's clock is never consulted. */
-export function isDateText(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 const safe = (n: number): number => {

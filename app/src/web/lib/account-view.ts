@@ -3,6 +3,8 @@
  * the address of the page (`?page=2&sort=amount...`, only what differs from the default) and the
  * query of the API. The address is the single source: reloading or sharing it gives the same view.
  */
+import { isValidDay as isDay } from "../../shared/day";
+
 export const PAGE_SIZE = 50;
 const SEARCH_MAX = 200;
 
@@ -29,12 +31,6 @@ const SORTS: SortKey[] = ["date", "amount", "description"];
 const DIRS: SortDir[] = ["asc", "desc"];
 const CLEARED: ClearedFilter[] = ["all", "yes", "no"];
 const DIRECTIONS: DirectionFilter[] = ["all", "in", "out"];
-
-function isDay(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
 
 const oneOf = <T extends string>(list: T[], value: string | null, fallback: T): T => list.find((x) => x === value) ?? fallback;
 

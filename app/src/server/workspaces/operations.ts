@@ -1,19 +1,13 @@
 import { isValidMinor } from "../../shared/money";
 import type { OperationInput, OperationView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
+import { isValidDay } from "../../shared/day";
 
 export const DESCRIPTION_MAX = 200;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
 type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown };
-
-/** True for a real calendar day written "YYYY-MM-DD" (2026-02-30 is not one). Past and future are both fine. */
-export function isValidDay(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
-}
 
 /** Trimmed description of 1 to 200 characters, or null. */
 export function cleanDescription(value: unknown): string | null {
