@@ -44,6 +44,8 @@ export function accountErrorKey(code: string | undefined) {
       return "account_error_currency_invalid";
     case "invalid_color":
       return "account_error_color_invalid";
+    case "currency_locked":
+      return "account_error_currency_locked";
     case "name_taken":
       return "account_error_taken";
     case "limit_reached":

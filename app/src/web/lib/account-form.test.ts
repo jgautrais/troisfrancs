@@ -80,6 +80,7 @@ describe("deletion", () => {
     expect(accountErrorKey("invalid_name")).toBe("account_error_name_invalid");
     expect(accountErrorKey("invalid_currency")).toBe("account_error_currency_invalid");
     expect(accountErrorKey("invalid_color")).toBe("account_error_color_invalid");
+    expect(accountErrorKey("currency_locked")).toBe("account_error_currency_locked");
     expect(accountErrorKey("boom")).toBe("error_generic");
   });
 });
