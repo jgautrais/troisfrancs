@@ -244,6 +244,7 @@
   "operation_add_submit": "Add",
   "operation_delete": "Delete",
   "operation_error_amount": "The amount is required and cannot be zero.",
+  "operation_error_balance_range": "The balances of this workspace would exceed the largest number the app can add up exactly.",
   "operation_error_description_empty": "The description is required (1 to 200 characters).",
   "operation_error_description_long": "The description can have 200 characters at most.",
   "operation_error_date": "Choose a valid date.",

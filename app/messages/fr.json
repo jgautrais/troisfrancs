@@ -244,6 +244,7 @@
   "operation_add_submit": "Ajouter",
   "operation_delete": "Supprimer",
   "operation_error_amount": "Le montant est obligatoire et ne peut pas être zéro.",
+  "operation_error_balance_range": "Les soldes de cet espace dépasseraient le plus grand nombre que l'application sait additionner exactement.",
   "operation_error_description_empty": "Le libellé est obligatoire (1 à 200 caractères).",
   "operation_error_description_long": "Le libellé doit faire 200 caractères au plus.",
   "operation_error_date": "Choisissez une date valide.",

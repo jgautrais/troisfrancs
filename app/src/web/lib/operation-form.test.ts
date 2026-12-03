@@ -81,6 +81,7 @@ describe("server errors", () => {
   test("map to a message and the field", () => {
     expect(operationErrorKey("currency_mismatch")).toEqual({ field: "account", key: "operation_error_currency" });
     expect(operationErrorKey("account_not_found")).toEqual({ field: "account", key: "operation_error_account_gone" });
+    expect(operationErrorKey("balance_out_of_range")).toEqual({ field: "amount", key: "operation_error_balance_range" });
     expect(operationErrorKey("invalid_amount")).toEqual({ field: "amount", key: "operation_error_amount" });
     expect(operationErrorKey("operation_not_found")).toEqual({ field: null, key: "operation_error_gone" });
     expect(operationErrorKey("network")).toEqual({ field: null, key: "error_generic" });

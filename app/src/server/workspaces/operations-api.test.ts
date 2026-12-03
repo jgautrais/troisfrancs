@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
@@ -227,4 +227,40 @@ test("a date of the year 0000 is a 400 everywhere, never a database error", asyn
   expect((await api(f.a, "GET", `${ops(f.a)}?to=0000-01-01`)).status).toBe(400);
   expect((await api(f.a, "GET", `${accounts(f.a)}?today=0000-01-01`)).status).toBe(400);
   expect((await api(f.a, "GET", `${accounts(f.a)}?today=2026-12-01&until=0000-01-01`)).status).toBe(400);
+});
+
+/** Fills a workspace close to the safe integer range: 9007 operations of 10^12 make 9.007 * 10^15 (the limit is 9.0072 * 10^15). */
+async function nearTheLimit(database: Awaited<ReturnType<typeof fresh>>["database"], workspaceId: string, accountId: string) {
+  await database.db.execute(sql`
+    insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at)
+    select 'op' || lpad(g::text, 10, '0'), ${workspaceId}, ${accountId}, 1000000000000, '2026-06-01', 'Big', false, now(), now()
+    from generate_series(1, 9007) g`);
+}
+
+test("a write that would push the sums out of the safe range is a 409, and the balances stay readable", async () => {
+  const { f, api, ops, accounts, account, make, database, count } = await fresh();
+  const big = await account(f.a, "Courant");
+  const other = await account(f.a, "Livret");
+  await nearTheLimit(database, f.a.workspaceId, big);
+  const before = await count();
+  const refused = await make(f.a, big, { amount: MAX_MINOR });
+  expect(refused).toMatchObject({ status: 409, body: { error: "balance_out_of_range" } });
+  // The limit is the workspace's, not the account's: another account cannot take the excess either.
+  expect(await make(f.a, other, { amount: -MAX_MINOR })).toMatchObject({ status: 409, body: { error: "balance_out_of_range" } });
+  expect(await count()).toBe(before);
+  const small = await make(f.a, big, { amount: 100 });
+  expect(small.status).toBe(201);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/${small.body.id}`, { amount: MAX_MINOR })).status).toBe(409);
+  expect((await api(f.a, "PATCH", `${ops(f.a)}/${small.body.id}`, { accountId: other, amount: -150 })).status).toBe(200);
+  expect((await api(f.a, "GET", `${accounts(f.a)}?today=2026-12-01`)).status).toBe(200);
+});
+
+test("an opening balance that would push the sums out of the safe range is a 409 too", async () => {
+  const { f, api, accounts, account, database } = await fresh();
+  const big = await account(f.a, "Courant");
+  const other = await account(f.a, "Livret");
+  await nearTheLimit(database, f.a.workspaceId, big);
+  const res = await api(f.a, "PATCH", `${accounts(f.a)}/${other}`, { openingBalance: MAX_MINOR });
+  expect(res).toMatchObject({ status: 409, body: { error: "balance_out_of_range" } });
+  expect((await api(f.a, "GET", `${accounts(f.a)}?today=2026-12-01`)).status).toBe(200);
 });

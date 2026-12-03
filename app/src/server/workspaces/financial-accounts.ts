@@ -1,3 +1,4 @@
+import { staysInRange } from "./balance-range";
 import { isCurrencyCode } from "../../shared/currency";
 import { isValidMinor } from "../../shared/money";
 import { isSwatch, type Swatch } from "../swatches";
@@ -124,6 +125,12 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
     if (changes.name) {
       const clash = (await accounts.list()).some((a) => a.id !== id && a.name.toLowerCase() === changes.name!.toLowerCase());
       if (clash) return fail("name_taken", 409);
+    }
+    if (
+      changes.openingBalance !== undefined &&
+      !(await staysInRange(accounts, operations, Math.abs(changes.openingBalance) - Math.abs(current.openingBalance)))
+    ) {
+      return fail("balance_out_of_range", 409);
     }
     const row = await accounts.update(id, changes);
     if (row === undefined) return fail("account_not_found", 404);

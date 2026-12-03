@@ -77,6 +77,8 @@ export interface OperationQueries {
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
   sums(dates: { today: string; until?: string }): Promise<Map<string, OperationSums>>;
+  /** Sum of the absolute values of every amount of the workspace (exact, whatever its size). */
+  absoluteTotal(): Promise<bigint>;
   /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
   list(query: OperationListQuery): Promise<OperationPage>;
 }
@@ -265,6 +267,13 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
         ]),
       );
+    },
+    absoluteTotal: async () => {
+      const [{ total }] = await db
+        .select({ total: sql<string>`coalesce(sum(abs(${operation.amount})), 0)::text` })
+        .from(operation)
+        .where(eq(operation.workspaceId, workspaceId));
+      return BigInt(total);
     },
     list: async (q) => {
       // An account is restricted to the workspace through the account itself, so the filter reads the index only

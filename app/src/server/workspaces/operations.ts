@@ -1,4 +1,5 @@
 import { isValidMinor } from "../../shared/money";
+import { staysInRange } from "./balance-range";
 import type { OperationInput, OperationView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 import { isValidDay } from "../../shared/day";
@@ -55,6 +56,7 @@ export function createOperation(scope: WorkspaceScope, input: Input): Promise<Ou
   }
   return scope.locked(async (accounts, operations): Promise<Outcome<OperationView>> => {
     if (!(await accounts.get(accountId))) return fail("account_not_found", 404);
+    if (!(await staysInRange(accounts, operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
     const row = await operations.insert({ accountId, amount, date, description, cleared: cleared ?? false });
     return row ? { ok: true, value: row } : fail("account_not_found", 404);
   });
@@ -73,6 +75,9 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Input)
       const [from, to] = [await accounts.get(current.accountId), await accounts.get(changes.accountId)];
       if (!to) return fail("account_not_found", 404);
       if (from && from.currency !== to.currency) return fail("currency_mismatch", 409);
+    }
+    if (changes.amount !== undefined && !(await staysInRange(accounts, operations, Math.abs(changes.amount) - Math.abs(current.amount)))) {
+      return fail("balance_out_of_range", 409);
     }
     const row = await operations.update(id, changes);
     return row ? { ok: true, value: row } : fail("operation_not_found", 404);

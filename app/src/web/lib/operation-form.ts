@@ -86,6 +86,8 @@ export function operationErrorKey(code: string): { field: OperationField | null;
       return { field: "account", key: "operation_error_currency" };
     case "account_not_found":
       return { field: "account", key: "operation_error_account_gone" };
+    case "balance_out_of_range":
+      return { field: "amount", key: "operation_error_balance_range" };
     case "invalid_amount":
       return { field: "amount", key: "operation_error_amount" };
     case "invalid_description":
