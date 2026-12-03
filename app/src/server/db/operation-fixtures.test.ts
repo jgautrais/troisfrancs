@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { createAuth } from "../auth";
 import { createTestDatabase } from "../test-db";
 import { devFixtures } from "./dev-fixtures";
-import { loadFixtures, resolveDates, validateOperations } from "./fixtures";
+import { loadFixtures, resolveDates, validateCategories, validateOperations } from "./fixtures";
 import { createDb, type Database } from "./index";
 import { runMigrations } from "./migrate";
 
@@ -83,3 +83,55 @@ const EXPECTED_BALANCES: [string, number, number][] = [
   ["Travel USD", 90_050, 126_050],
   ["Trésorerie", 518_400, 539_200],
 ];
+
+type CatRow = { workspace: string; category: string; swatch: string; subcategory: string | null };
+const categoryRows = async () =>
+  (await database.db.execute(sql`
+    select w.name as workspace, c.name as category, c.swatch, s.name as subcategory
+    from category c join workspace w on w.id = c.workspace_id left join subcategory s on s.category_id = c.id
+    order by c.name, s.name`)) as unknown as CatRow[];
+
+test("the sample workspace has 6 to 8 categories with varied swatches, one shared, and some subcategories", async () => {
+  const all = await categoryRows();
+  expect(new Set(all.map((r) => r.workspace))).toEqual(new Set(["Personnel"]));
+  const categories = new Map(all.map((r) => [r.category, r.swatch]));
+  expect(categories.size).toBeGreaterThanOrEqual(6);
+  expect(categories.size).toBeLessThanOrEqual(8);
+  const swatches = [...categories.values()];
+  expect(new Set(swatches).size).toBeGreaterThanOrEqual(4);
+  expect(new Set(swatches).size).toBeLessThan(swatches.length); // at least one duplicate
+  expect(all.filter((r) => r.subcategory !== null).length).toBeGreaterThanOrEqual(3);
+  expect(all.filter((r) => r.subcategory !== null).map((r) => `${r.category}/${r.subcategory}`)).toContain("Santé/Pharmacie");
+});
+
+test("operations come in three states and about a quarter have no category", async () => {
+  const [counts] = (await database.db.execute(sql`
+    select count(*)::int as total,
+           count(*) filter (where category_id is null)::int as none,
+           count(*) filter (where category_id is not null and subcategory_id is null)::int as category_only,
+           count(*) filter (where subcategory_id is not null)::int as sub
+    from operation o join workspace w on w.id = o.workspace_id where w.name = 'Personnel'`)) as unknown as { total: number; none: number; category_only: number; sub: number }[];
+  expect(counts.category_only).toBeGreaterThan(0);
+  expect(counts.sub).toBeGreaterThan(0);
+  const share = counts.none / counts.total;
+  expect(share >= 0.2 && share <= 0.3).toBe(true);
+});
+
+test("operations carry a category that fits their description", async () => {
+  const rowsOf = async (description: string) =>
+    (await database.db.execute(sql`
+      select distinct c.name as category, s.name as subcategory from operation o
+      left join category c on c.id = o.category_id left join subcategory s on s.id = o.subcategory_id where o.description = ${description}`)) as unknown as { category: string | null; subcategory: string | null }[];
+  expect(await rowsOf("Loyer")).toEqual([{ category: "Logement", subcategory: null }]);
+  expect(await rowsOf("Pharmacie")).toEqual([{ category: "Santé", subcategory: "Pharmacie" }]);
+  expect(await rowsOf("Salaire")).toEqual([{ category: null, subcategory: null }]);
+});
+
+test("a new workspace has no category", async () => {
+  const [row] = (await database.db.execute(sql`select count(*)::int as n from category c join workspace w on w.id = c.workspace_id where w.name <> 'Personnel'`)) as unknown as { n: number }[];
+  expect(row.n).toBe(0);
+});
+
+test("the category rows of the seed pass the validation of the loader", () => {
+  expect(() => validateCategories(devFixtures.tables!.category, devFixtures.tables!.subcategory)).not.toThrow();
+});

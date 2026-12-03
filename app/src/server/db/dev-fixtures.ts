@@ -17,6 +17,29 @@ const op = (workspaceId: unknown, account: string, days: number, amount: number,
   cleared,
 });
 
+/** Category (and subcategory) of the operations of "Personnel", by description. The others stay without category. */
+const CATEGORY_OF: Record<string, [string, string?]> = {
+  Loyer: ["Logement"],
+  "Assurance habitation": ["Logement"],
+  Électricité: ["Logement", "Énergie"],
+  Internet: ["Abonnements"],
+  "Abonnement vidéo": ["Abonnements"],
+  "Forfait mobile": ["Abonnements"],
+  "Salle de sport": ["Loisirs"],
+  Cinéma: ["Loisirs", "Culture"],
+  Librairie: ["Loisirs", "Culture"],
+  Supermarché: ["Courses"],
+  "Supermarché bio": ["Courses"],
+  Boulangerie: ["Courses"],
+  Primeur: ["Courses"],
+  Marché: ["Courses", "Marché"],
+  Restaurant: ["Restaurants"],
+  Café: ["Restaurants"],
+  Pharmacie: ["Santé", "Pharmacie"],
+  "Réparation vélo": ["Transports"],
+  "Billets de train": ["Transports"],
+};
+
 const SHOPS = ["Supermarché", "Marché", "Boulangerie", "Primeur", "Supermarché bio"];
 
 /**
@@ -82,7 +105,35 @@ export function sampleOperations(): Row[] {
   cash(-26, -3_200, "Boissons pour l'assemblée");
   cash(-7, 6_900, "Buvette du tournoi");
   cash(1, -2_500, "Fournitures");
-  return rows;
+  return rows.map((row) => {
+    const picked = row.workspaceId === PERSONAL ? CATEGORY_OF[String(row.description)] : undefined;
+    if (!picked) return row;
+    const [name, sub] = picked;
+    return { ...row, categoryId: { $category: name }, ...(sub ? { subcategoryId: { $subcategory: sub } } : {}) };
+  });
+}
+
+/** Categories of the "Personnel" workspace only: a new workspace has none. One swatch is shared on purpose. */
+export function sampleCategories(): Row[] {
+  return [
+    { name: "Courses", swatch: "olive" },
+    { name: "Logement", swatch: "blue" },
+    { name: "Transports", swatch: "slate" },
+    { name: "Santé", swatch: "plum" },
+    { name: "Loisirs", swatch: "ochre" },
+    { name: "Restaurants", swatch: "brick" },
+    { name: "Abonnements", swatch: "slate" },
+  ].map((row) => ({ workspaceId: PERSONAL, ...row }));
+}
+
+export function sampleSubcategories(): Row[] {
+  return [
+    ["Courses", "Marché"],
+    ["Logement", "Énergie"],
+    ["Santé", "Pharmacie"],
+    ["Santé", "Médecin"],
+    ["Loisirs", "Culture"],
+  ].map(([category, name]) => ({ workspaceId: PERSONAL, categoryId: { $category: category }, name }));
 }
 
 /**
@@ -103,6 +154,8 @@ export const devFixtures: FixtureSet = {
       { workspaceId: "SampleAssoc1", name: "Trésorerie", color: "plum", currency: "EUR", openingBalance: 420_000 },
       { workspaceId: "SampleAssoc1", name: "Caisse", color: "olive", currency: "EUR", openingBalance: 6_500 },
     ],
+    category: sampleCategories(),
+    subcategory: sampleSubcategories(),
     operation: sampleOperations(),
   },
 };
