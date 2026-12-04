@@ -8,7 +8,7 @@ import {
   createSubcategory,
   deleteCategory,
   deleteSubcategory,
-  listCategoryTree,
+  categoryOverview,
   updateCategory,
   updateSubcategory,
 } from "./categories";
@@ -94,7 +94,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     respond(c, await deleteAccount(c.get("scope"), c.req.param("accountId"), (await body(c)).name)),
   );
 
-  routes.get("/:id/categories", async (c) => c.json({ categories: await listCategoryTree(c.get("scope")) }));
+  routes.get("/:id/categories", async (c) => c.json(await categoryOverview(c.get("scope"))));
   routes.post("/:id/categories", async (c) => respond(c, await createCategory(c.get("scope"), await body(c)), 201));
   routes.patch("/:id/categories/:categoryId", async (c) =>
     respond(c, await updateCategory(c.get("scope"), c.req.param("categoryId"), await body(c))),

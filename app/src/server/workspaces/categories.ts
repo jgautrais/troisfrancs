@@ -42,8 +42,8 @@ const subNode = (s: { id: string; categoryId: string; name: string }, counts: Ca
   operationCount: counts.bySubcategory.get(s.id) ?? 0,
 });
 
-/** The tree in display order: three queries (categories, subcategories, one grouped count), whatever the sizes. */
-export async function listCategoryTree(scope: WorkspaceScope): Promise<CategoryNode[]> {
+/** The tree in display order and the operations with no category: three queries (categories, subcategories, one grouped count), whatever the sizes. */
+export async function categoryOverview(scope: WorkspaceScope): Promise<{ categories: CategoryNode[]; uncategorizedCount: number }> {
   const [categories, subcategories, counts] = await Promise.all([
     scope.categories.list(),
     scope.subcategories.list(),
@@ -51,13 +51,20 @@ export async function listCategoryTree(scope: WorkspaceScope): Promise<CategoryN
   ]);
   const children = new Map<string, SubcategoryNode[]>();
   for (const s of subcategories) children.set(s.categoryId, [...(children.get(s.categoryId) ?? []), subNode(s, counts)]);
-  return categories
-    .map((c) => ({
-      ...c,
-      operationCount: counts.byCategory.get(c.id) ?? 0,
-      subcategories: (children.get(c.id) ?? []).sort(compareSubcategories),
-    }))
-    .sort(compareCategories);
+  return {
+    categories: categories
+      .map((c) => ({
+        ...c,
+        operationCount: counts.byCategory.get(c.id) ?? 0,
+        subcategories: (children.get(c.id) ?? []).sort(compareSubcategories),
+      }))
+      .sort(compareCategories),
+    uncategorizedCount: counts.uncategorized,
+  };
+}
+
+export async function listCategoryTree(scope: WorkspaceScope): Promise<CategoryNode[]> {
+  return (await categoryOverview(scope)).categories;
 }
 
 export function createCategory(scope: WorkspaceScope, input: Input): Promise<Outcome<CategoryNode>> {

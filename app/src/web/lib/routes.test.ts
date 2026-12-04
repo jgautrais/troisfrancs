@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { accountPath, homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./routes";
+import { accountPath, categoriesPath, homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./routes";
 
 const list = (lastWorkspaceId: string | null) => ({
   workspaces: [
@@ -51,4 +51,12 @@ test("an account address names the workspace and the account", () => {
   expect(parseRoute("/w/ws1/accounts")).toEqual({ page: "root" });
   expect(parseRoute("/w/ws1/accounts/%E0")).toEqual({ page: "account", workspaceId: "ws1", accountId: "%E0" });
   expect(accountPath("ws 1", "a/b")).toBe("/w/ws%201/accounts/a%2Fb");
+});
+
+test("the categories page sits under its workspace", () => {
+  expect(categoriesPath("ws 1")).toBe("/w/ws%201/categories");
+  expect(parseRoute("/w/ws1/categories")).toEqual({ page: "categories", workspaceId: "ws1" });
+  expect(parseRoute("/w/ws1/categories/")).toEqual({ page: "categories", workspaceId: "ws1" });
+  expect(parseRoute("/w/ws%201/categories")).toEqual({ page: "categories", workspaceId: "ws 1" });
+  expect(parseRoute("/w/ws1/categories/x")).toEqual({ page: "root" });
 });

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { workspacePath } from "../lib/routes";
+  import { categoriesPath, workspacePath } from "../lib/routes";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (profile, management page): nothing is marked. */
-  let { workspaces, current }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null } = $props();
+  let { workspaces, current, categoryCount = null }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null } = $props();
 
   let details = $state<HTMLDetailsElement>();
   let summary = $state<HTMLElement>();
@@ -81,6 +81,13 @@
         </li>
       {/each}
     </ul>
+    {#if current}
+      <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <span class="flex-1">{m.nav_categories()}</span>
+        {#if categoryCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.category_menu_count_label({ count: categoryCount })}>{categoryCount}</span>{/if}
+        <span aria-hidden="true">→</span>
+      </a>
+    {/if}
     <a href="/workspaces" data-item class="menu-item border-t border-line">{m.workspace_manage()}</a>
   </div>
 </details>

@@ -315,6 +315,9 @@
   }
   .menu-item:hover { background: var(--bg-active); }
   .menu-item[aria-current] { font-weight: var(--weight-semibold); }
+  /* A link to a page of the current workspace at the foot of the menu: 44px, shaded and bold on hover. */
+  .menu-link { min-height: 2.75rem; }
+  .menu-link:hover { background: var(--bg-sunken); font-weight: var(--weight-semibold); }
 
   /* Section number: mono, accent, in a box with a rule. */
   .section-no {

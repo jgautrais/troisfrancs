@@ -277,6 +277,9 @@ test("the tree counts operations per category (subcategories included) and per s
   expect(byId(food.id).subcategories.map((s: any) => [s.id, s.operationCount])).toEqual([[bread.id, 2], [milk.id, 1]]);
   // B's operations never count for A.
   expect(await fx.tree(fx.f.b)).toEqual([]);
+  // The sixth operation has no category.
+  expect((await fx.api(fx.f.a, "GET", fx.base(fx.f.a))).body.uncategorizedCount).toBe(1);
+  expect((await fx.api(fx.f.b, "GET", fx.base(fx.f.b))).body.uncategorizedCount).toBe(0);
 });
 
 test("deleting a category removes its subcategories, keeps the operations without category, and answers how many", async () => {

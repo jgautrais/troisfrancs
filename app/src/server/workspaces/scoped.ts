@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, subcategory, workspace } from "../db/schema";
@@ -152,6 +152,8 @@ export interface OperationQueries {
 export interface CategoryCounts {
   byCategory: Map<string, number>;
   bySubcategory: Map<string, number>;
+  /** Operations with no category. */
+  uncategorized: number;
 }
 
 /** Sums of the operations of one account, in minor units (all integers). */
@@ -479,15 +481,20 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       const rows = await db
         .select({ categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, n: count() })
         .from(operation)
-        .where(and(eq(operation.workspaceId, workspaceId), isNotNull(operation.categoryId)))
+        .where(eq(operation.workspaceId, workspaceId))
         .groupBy(operation.categoryId, operation.subcategoryId);
       const byCategory = new Map<string, number>();
       const bySubcategory = new Map<string, number>();
+      let uncategorized = 0;
       for (const r of rows) {
+        if (r.categoryId === null) {
+          uncategorized += r.n;
+          continue;
+        }
         byCategory.set(r.categoryId!, (byCategory.get(r.categoryId!) ?? 0) + r.n);
         if (r.subcategoryId !== null) bySubcategory.set(r.subcategoryId, r.n);
       }
-      return { byCategory, bySubcategory };
+      return { byCategory, bySubcategory, uncategorized };
     },
     absoluteTotal: async () => {
       const [{ total }] = await db

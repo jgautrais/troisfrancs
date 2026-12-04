@@ -7,7 +7,8 @@ export type Route =
   /** `/`, and any address the app does not know: leads to a workspace. */
   | { page: "root" }
   | { page: "workspace"; workspaceId: string }
-  | { page: "account"; workspaceId: string; accountId: string };
+  | { page: "account"; workspaceId: string; accountId: string }
+  | { page: "categories"; workspaceId: string };
 
 /** A malformed escape (`%E0`) cannot name a workspace: keep the raw text, which matches none, so the page says not found. */
 function decodeId(raw: string): string {
@@ -27,6 +28,8 @@ export function parseRoute(pathname: string): Route {
   if (workspace) return { page: "workspace", workspaceId: decodeId(workspace[1]) };
   const account = /^\/w\/([^/]+)\/accounts\/([^/]+)$/.exec(path);
   if (account) return { page: "account", workspaceId: decodeId(account[1]), accountId: decodeId(account[2]) };
+  const categories = /^\/w\/([^/]+)\/categories$/.exec(path);
+  if (categories) return { page: "categories", workspaceId: decodeId(categories[1]) };
   return { page: "root" };
 }
 
@@ -35,6 +38,9 @@ export const workspacePath = (id: string) => `/w/${encodeURIComponent(id)}`;
 /** The page of one account of a workspace. */
 export const accountPath = (workspaceId: string, accountId: string) =>
   `${workspacePath(workspaceId)}/accounts/${encodeURIComponent(accountId)}`;
+
+/** The categories management page of a workspace. */
+export const categoriesPath = (workspaceId: string) => `${workspacePath(workspaceId)}/categories`;
 
 const collator = new Intl.Collator("en", { sensitivity: "base" });
 
