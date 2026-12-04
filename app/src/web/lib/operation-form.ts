@@ -1,6 +1,7 @@
 import { isValidMinor } from "../../shared/money";
 import type { Account } from "./accounts";
 import { isValidDay as isDay } from "../../shared/day";
+import { NOT_FILED, type Filing } from "./categories";
 
 export const DESCRIPTION_MAX = 200;
 
@@ -13,6 +14,8 @@ export interface OperationFields {
   amount: number | null;
   negative: boolean;
   cleared: boolean;
+  /** Category and subcategory; both null when the operation has none. */
+  filing: Filing;
 }
 
 export interface OperationValues {
@@ -22,6 +25,8 @@ export interface OperationValues {
   date: string;
   description: string;
   cleared: boolean;
+  categoryId: string | null;
+  subcategoryId: string | null;
 }
 
 /** A new operation: today (the day of the browser), an expense until the sign is flipped, not cleared. */
@@ -32,6 +37,7 @@ export const newOperationFields = (today: string, accountId: string): OperationF
   amount: null,
   negative: true,
   cleared: false,
+  filing: NOT_FILED,
 });
 
 export const operationFields = (o: OperationValues): OperationFields => ({
@@ -41,7 +47,11 @@ export const operationFields = (o: OperationValues): OperationFields => ({
   amount: o.amount,
   negative: o.amount < 0,
   cleared: o.cleared,
+  filing: { categoryId: o.categoryId, subcategoryId: o.subcategoryId },
 });
+
+/** Whether two filings differ: an edit sends the category only when it changed (an untouched one cannot fail). */
+export const filingChanged = (a: Filing, b: Filing): boolean => a.categoryId !== b.categoryId || a.subcategoryId !== b.subcategoryId;
 
 /** The accounts an operation can be moved to: all of them for a new one, those of the same currency when editing. */
 export function compatibleAccounts<T extends Account>(accounts: T[], editedAccountId: string | null): T[] {
@@ -49,7 +59,7 @@ export function compatibleAccounts<T extends Account>(accounts: T[], editedAccou
   return current ? accounts.filter((a) => a.currency === current.currency) : accounts;
 }
 
-export type OperationField = "amount" | "description" | "date" | "account";
+export type OperationField = "amount" | "description" | "category" | "date" | "account";
 export interface FieldError {
   field: OperationField;
   key: string;
@@ -67,15 +77,44 @@ export function validateOperationForm(fields: OperationFields): FieldError[] {
   return errors;
 }
 
-/** The body of the API for a valid form. */
-export function operationPayload(fields: OperationFields) {
-  return {
+/**
+ * The body of the API for a valid form. A new operation sends its category only when it has one; an edit sends it
+ * (both ids, null to clear) only when it differs from the stored one.
+ */
+export function operationPayload(fields: OperationFields, stored?: Filing) {
+  const body: { accountId: string; amount: number; date: string; description: string; cleared: boolean; categoryId?: string | null; subcategoryId?: string | null } = {
     accountId: fields.accountId,
     amount: fields.amount as number,
     date: fields.date,
     description: fields.description.trim(),
     cleared: fields.cleared,
   };
+  if (stored ? filingChanged(fields.filing, stored) : fields.filing.categoryId !== null) {
+    body.categoryId = fields.filing.categoryId;
+    body.subcategoryId = fields.filing.subcategoryId;
+  }
+  return body;
+}
+
+/** The body of an undo: the values of the deleted operation, with its filing when it had one. */
+export function restorePayload(o: OperationValues) {
+  return operationPayload({ ...operationFields(o), negative: o.amount < 0 });
+}
+
+/**
+ * The same body without the level the server says is gone (422 `category_gone` drops both, `subcategory_gone` and
+ * `subcategory_mismatch` the subcategory), and which level was dropped; null when the code is not about the filing.
+ */
+export function withoutGoneLevel<T extends { categoryId?: string | null; subcategoryId?: string | null }>(body: T, code: string): { body: T; dropped: "category" | "subcategory" } | null {
+  if (code === "category_gone") {
+    const { categoryId: _c, subcategoryId: _s, ...rest } = body;
+    return { body: rest as T, dropped: "category" };
+  }
+  if (code === "subcategory_gone" || code === "subcategory_mismatch") {
+    const { subcategoryId: _s, ...rest } = body;
+    return { body: rest as T, dropped: "subcategory" };
+  }
+  return null;
 }
 
 /** The message and the field of an error code of the server (or "network"). */
@@ -94,6 +133,10 @@ export function operationErrorKey(code: string): { field: OperationField | null;
       return { field: "description", key: "operation_error_description_empty" };
     case "invalid_date":
       return { field: "date", key: "operation_error_date" };
+    case "category_gone":
+    case "subcategory_gone":
+    case "subcategory_mismatch":
+      return { field: "category", key: "operation_error_category_gone" };
     case "operation_not_found":
       return { field: null, key: "operation_error_gone" };
     default:
