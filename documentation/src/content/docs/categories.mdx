@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-A category groups transactions by kind: groceries, health, rent. A category can have subcategories, for example Health with Pharmacy and Doctor. Categories belong to a [workspace](/workspaces/): two workspaces never share them.
+A category groups transactions by kind: groceries, health, rent. A category can have subcategories, for example Health with Pharmacy and Doctor. A transaction has at most one category and, within it, at most one subcategory; both are optional, and a subcategory always sits under the category of its transaction. Categories belong to a [workspace](/workspaces/): two workspaces never share them.
 
 ## Open the page
 
@@ -18,8 +18,29 @@ In a workspace, select **Categories** in the header, or at the foot of the works
 - **Colour.** Choose one of the eight colours in the **Colour** section. It is saved at once.
 - **Subcategories.** Each category has its own list. Add, rename or delete them there. A subcategory stays under its category.
 
+A subcategory takes the colour of its category: change the colour of the category and all its subcategories follow.
+
 A name has 1 to 50 characters. Two categories cannot share a name, and neither can two subcategories of one category; case and accents do not count (`Sante` and `Santé` are the same name). A workspace holds up to 200 categories and a category up to 100 subcategories.
+
+## Choose a category on a transaction
+
+The form of a transaction has an optional **Category** field. Select it and a list opens under the field: your recent choices first, then every category. Type to search both levels at once: capital letters and accents do not matter, and the matching letters are underlined. Typing `pharm` finds "Health › Pharmacy", and `health › o` searches only the subcategories of Health, whose names contain an `o`. Use the arrow keys and Enter, or select a row. Choosing a category selects it alone; choosing a "Category › Subcategory" row selects both. The **×** on the chosen category, or Backspace in the empty field, removes it. Changing the category clears the subcategory, which belongs to the previous one.
+
+You do not need to leave the form to create one. While you type, the **Create** group at the top of the list offers:
+
+- **Create "X"**, which creates a category named X, in the next free colour.
+- **Create "X" under Y**, which creates a subcategory X in the category Y. It is offered when Y is already chosen, or when you type `Y › X` and Y exists.
+
+The creation happens as soon as you choose the row, not when you save the transaction, and the new category or subcategory is selected. It stays even if you then close the form without saving. **Manage categories** above the field opens the page described above.
+
+## See and filter by category
+
+In the table of an account and in the two lists of the home page, a coloured mark shows the category of each transaction, followed by its subcategory when it has one ("Health › Pharmacy"). Transactions with no category show nothing.
+
+The **Category** filter above the table of an account offers **All**, **No category** (the transactions with none) and one row per category. Choosing a category also keeps its subcategories; its own subcategories unfold under it so that you can narrow the view to one of them. The category filter combines with the other filters and, like them, is kept in the address of the page: reload the page or share the link and the same view comes back. If the category in the address no longer exists, the filter is dropped. See [the table of an account](/transactions/#the-table-of-an-account).
 
 ## Delete
 
 Deleting asks for a confirmation that says how many transactions it touches. Deleting a category deletes its subcategories too, and its transactions lose their category. Deleting a subcategory leaves its transactions in the category. Transactions are never deleted, and a deletion cannot be undone.
+
+If you delete a transaction and then select **Undo** after its category (or subcategory) was deleted, the transaction comes back without that level, and the message says so.

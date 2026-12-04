@@ -15,11 +15,12 @@ This page is about the money movements you record. The page called [Operations](
 - A **description**, from 1 to 200 characters, for example "Rent". A counter under the field shows how many characters are left.
 - An **amount**, positive for money in and negative for money out. It cannot be zero. It is entered like the opening balance of an account: see [Enter an amount](/accounts/#enter-an-amount).
 - An **account**. The currency of a transaction is the one of its account.
+- An optional **category**, and within it an optional subcategory: see [Categories](/categories/).
 - A **cleared** box ("Cleared"), unticked by default. Tick it once the movement appeared on your bank statement, or when you know it happened.
 
 ## Add, edit and delete
 
-Open an account from the home page, then select **Add** (or press `n`). A sheet slides up with the fields in this order: amount, description, date, account, cleared.
+Open an account from the home page, then select **Add** (or press `n`). A sheet slides up with the fields in this order: amount, description, category, date, account, cleared.
 
 - The amount starts **negative**, because most transactions are expenses. Use the **+/−** button to make it positive.
 - The date is today, and the account is the one of the page you came from.
@@ -43,7 +44,7 @@ Today is the date of your browser. The server computes every figure from the sto
 
 ## The table of an account
 
-The page of an account lists its transactions, 50 per page, newest first and grouped by day. Each day has a header with its date and the total of that day. A transaction not cleared and dated before today carries a "late" tag with the number of days.
+The page of an account lists its transactions, 50 per page, newest first and grouped by day. A column shows the category and subcategory of each transaction. Each day has a header with its date and the total of that day. A transaction not cleared and dated before today carries a "late" tag with the number of days.
 
 Above the table:
 
@@ -51,6 +52,7 @@ Above the table:
 - **Cleared** shows all, only cleared, or only not cleared transactions.
 - **Direction** shows all, income only, or expenses only.
 - **From** and **To** keep the transactions between two dates, both days included.
+- **Category** shows all transactions, only the ones with no category, or one category, optionally narrowed to a subcategory. See [Categories](/categories/#see-and-filter-by-category).
 - **Sort by** orders the table by date, description or amount, each in both directions. The column headers sort too.
 
 **Clear filters** appears while a filter is active. Any change of filter or sort goes back to the first page.
