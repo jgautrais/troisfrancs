@@ -4,6 +4,7 @@ import {
   activeFilterCount,
   apiQuery,
   changeFilter,
+  chooseCategory,
   changePage,
   clearFilters,
   parseView,
@@ -15,7 +16,7 @@ import {
 describe("the view in the address", () => {
   test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
-    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "" });
+    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "" });
   });
 
   test("the default view writes nothing", () => {
@@ -23,7 +24,7 @@ describe("the view in the address", () => {
   });
 
   test("a view survives a round trip", () => {
-    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin" };
+    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "" };
     expect(parseView(viewSearch(view))).toEqual(view);
   });
 
@@ -97,5 +98,49 @@ describe("the API query", () => {
       accountId: "acc1", sort: "amount", dir: "asc", page: "2", pageSize: "50",
       from: "2026-01-01", to: "2026-01-31", cleared: "no", direction: "in", q: "café & co",
     });
+  });
+});
+
+describe("the category facet in the address", () => {
+  test("a category and a subcategory survive a round trip, written as category and subcategory", () => {
+    const view = { ...DEFAULT_VIEW, category: "Ab12", subcategory: "Cd34" };
+    expect(viewSearch(view)).toBe("?category=Ab12&subcategory=Cd34");
+    expect(parseView(viewSearch(view))).toEqual(view);
+  });
+
+  test("no category is written as none, and carries no subcategory", () => {
+    expect(viewSearch({ ...DEFAULT_VIEW, category: "none" })).toBe("?category=none");
+    expect(parseView("?category=none&subcategory=Cd34")).toEqual({ ...DEFAULT_VIEW, category: "none" });
+  });
+
+  test("a subcategory without category is ignored", () => {
+    expect(parseView("?subcategory=Cd34")).toEqual(DEFAULT_VIEW);
+  });
+
+  test("a malformed value is ignored without error", () => {
+    expect(parseView("?category=a%20b&subcategory=x")).toEqual(DEFAULT_VIEW);
+    expect(parseView("?category=Ab12&subcategory=%E0")).toEqual({ ...DEFAULT_VIEW, category: "Ab12" });
+  });
+
+  test("choosing a category goes back to page 1 and clears the subcategory of another one", () => {
+    const view = { ...DEFAULT_VIEW, page: 4, category: "Ab12", subcategory: "Cd34" };
+    expect(chooseCategory(view, "Zz99")).toEqual({ ...DEFAULT_VIEW, page: 1, category: "Zz99" });
+    expect(chooseCategory(view, "Ab12", "Ef56")).toEqual({ ...DEFAULT_VIEW, category: "Ab12", subcategory: "Ef56" });
+    expect(chooseCategory(view, "none", "Ef56")).toEqual({ ...DEFAULT_VIEW, category: "none" });
+    expect(chooseCategory(view, "")).toEqual(DEFAULT_VIEW);
+  });
+
+  test("the facet counts as one filter, turns the list flat and goes to the API", () => {
+    const view = { ...DEFAULT_VIEW, category: "Ab12", subcategory: "Cd34" };
+    expect(activeFilterCount(view)).toBe(1);
+    expect(showsRunningBalance(view)).toBe(false);
+    expect(new URLSearchParams(apiQuery("acc", view)).get("categoryId")).toBe("Ab12");
+    expect(new URLSearchParams(apiQuery("acc", view)).get("subcategoryId")).toBe("Cd34");
+    expect(new URLSearchParams(apiQuery("acc", { ...DEFAULT_VIEW, category: "none" })).get("categoryId")).toBe("none");
+    expect(new URLSearchParams(apiQuery("acc", DEFAULT_VIEW)).has("categoryId")).toBe(false);
+  });
+
+  test("clearing the filters clears the facet", () => {
+    expect(clearFilters({ ...DEFAULT_VIEW, category: "Ab12", sort: "amount" })).toEqual({ ...DEFAULT_VIEW, sort: "amount" });
   });
 });
