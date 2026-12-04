@@ -30,6 +30,11 @@ const op = (id: string, date: string, cleared = false, extra: Partial<HomeOperat
   accountName: "Checking",
   accountColor: "blue",
   currency: "EUR",
+  categoryId: null,
+  subcategoryId: null,
+  categoryName: null,
+  categorySwatch: null,
+  subcategoryName: null,
   ...extra,
 });
 

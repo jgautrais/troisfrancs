@@ -1,11 +1,13 @@
 /** Pure logic of the home page: the two operation sections, their boundaries and how a row moves between them. */
 
+import type { CategoryLabel } from "./category-mark";
+
 export const SECTION_LIMIT = 20;
 /** Days ahead of today for "to clear", and days back for "recently cleared". */
 export const WINDOW_DAYS = 7;
 
 /** An operation as the list answers it (account name, colour and currency included). */
-export interface HomeOperation {
+export interface HomeOperation extends CategoryLabel {
   id: string;
   accountId: string;
   /** Signed integer in minor units. */

@@ -6,10 +6,12 @@
   import { PROJECTIONS, projectionDate, type Projection } from "../lib/account-balances";
   import {
     PAGE_SIZE,
+    NO_CATEGORY,
     activeFilterCount,
     apiQuery,
     changeFilter,
     changePage,
+    chooseCategory,
     clearFilters,
     parseView,
     showsRunningBalance,
@@ -21,7 +23,11 @@
   } from "../lib/account-view";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
-  import type { OperationValues } from "../lib/operation-form";
+  import { restorePayload, withoutGoneLevel, type OperationValues } from "../lib/operation-form";
+  import { fetchCategories, type CategoryNode } from "../lib/categories";
+  import { reconcileCategoryFilter } from "../lib/category-filter";
+  import { markOfRow } from "../lib/category-mark";
+  import { recentFilings } from "../lib/category-picker";
   import { createOperation, deleteOperation, fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
   import { plainToast, undoToast, type ToastData } from "../lib/toast";
   import { latestOnly } from "../lib/latest";
@@ -29,6 +35,8 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
   import Amount from "../components/Amount.svelte";
+  import CategoryFilter from "../components/CategoryFilter.svelte";
+  import CategoryMark from "../components/CategoryMark.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
   import PointingBox from "../components/PointingBox.svelte";
   import Toast from "../components/Toast.svelte";
@@ -99,6 +107,23 @@
       });
   });
 
+  // The category tree: the facet, the selector of the dialog and the reconciliation of the address use it.
+  let categories = $state<CategoryNode[] | null>(null);
+  let categoriesFailed = $state(false);
+
+  async function loadCategories() {
+    const tree = await fetchCategories(workspace.id).catch(() => null);
+    if (tree) categories = tree;
+    else categoriesFailed = true;
+  }
+
+  // An address naming a category that no longer exists, or a subcategory that is not its own: the filter goes, silently.
+  $effect(() => {
+    if (!categories) return;
+    const fixed = reconcileCategoryFilter(view, categories);
+    if (fixed !== view) go(fixed, true);
+  });
+
   // The list depends on the account's id, not on the object: the balances reload gives it a new identity.
   const knownAccountId = $derived(account?.id);
 
@@ -107,6 +132,8 @@
     const query = apiQuery(accountId, view);
     void listVersion;
     if (!knownAccountId) return;
+    // A category filter waits for the tree: an id the tree does not know is dropped before the first request.
+    if (view.category !== "" && view.category !== NO_CATEGORY && !categories && !categoriesFailed) return;
     const isLatest = nextList();
     listBusy = true;
     fetchOperationPage(id, query)
@@ -168,19 +195,31 @@
     toast = undoToast(m.operation_deleted(), m.toast_undo(), () => restore(operation));
   }
 
-  /** The undo: the same values again (the server gives the operation a new identity). */
-  async function restore({ accountId, amount, date, description, cleared }: OperationValues) {
+  /**
+   * The undo: the same values again (the server gives the operation a new identity). When the category or the
+   * subcategory was deleted meanwhile (422), the operation comes back without that level, and the message says so.
+   */
+  async function restore(operation: OperationValues) {
+    let body: ReturnType<typeof restorePayload> = restorePayload(operation);
+    let dropped: "category" | "subcategory" | null = null;
     let out: Awaited<ReturnType<typeof createOperation>>;
-    try {
-      out = await createOperation(workspace.id, { accountId, amount, date, description, cleared });
-    } catch {
-      out = { code: "network" };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        out = await createOperation(workspace.id, body);
+      } catch {
+        out = { code: "network" };
+      }
+      const retry = "code" in out && attempt < 2 ? withoutGoneLevel(body, out.code) : null;
+      if (!retry) break;
+      body = retry.body;
+      dropped = dropped === "category" || retry.dropped === "category" ? "category" : "subcategory";
     }
     if ("code" in out) {
       toast = plainToast(m.operation_restore_error());
       return;
     }
-    toast = plainToast(m.operation_restored());
+    toast = plainToast(dropped === "category" ? m.operation_restored_no_category() : dropped === "subcategory" ? m.operation_restored_no_subcategory() : m.operation_restored());
+    if (dropped) void loadCategories();
     flash(out.operation.id);
     refresh();
   }
@@ -274,7 +313,10 @@
     }
   }
 
-  onMount(() => () => clearTimeout(searchTimer));
+  onMount(() => {
+    void loadCategories();
+    return () => clearTimeout(searchTimer);
+  });
 
   const sortOptions: { value: string; label: () => string }[] = [
     { value: "date:desc", label: () => m.sort_date_desc() },
@@ -358,6 +400,11 @@
                   <option value="out">{m.direction_out()}</option>
                 </select>
               </div>
+              {#if categories && (categories.length > 0 || view.category)}
+                <div class="field-small">
+                  <CategoryFilter tree={categories} {view} onchange={(category, subcategory) => go(chooseCategory(view, category, subcategory))} />
+                </div>
+              {/if}
               <div class="field-small">
                 <label class="label" for="filter-from">{m.operation_filter_from()}</label>
                 <input id="filter-from" class="input" type="date" value={view.from} max={view.to || undefined} onchange={(e) => go(changeFilter(view, { from: e.currentTarget.value }))} />
@@ -405,6 +452,7 @@
                 <button type="button" data-sorted={view.sort === "date" ? view.dir : undefined} onclick={() => go(sortBy(view, "date"))}>{m.col_date()}</button>
                 <button type="button" data-sorted={view.sort === "description" ? view.dir : undefined} onclick={() => go(sortBy(view, "description"))}>{m.col_description()}</button>
               </div>
+              <div role="columnheader" class="col-category">{m.catpick_label()}</div>
               <div role="columnheader" class="col-amount" aria-sort={ariaSort("amount")}>
                 <button type="button" data-sorted={view.sort === "amount" ? view.dir : undefined} onclick={() => go(sortBy(view, "amount"))}>{m.col_amount()}</button>
               </div>
@@ -425,6 +473,9 @@
                   <button type="button" class="jr-link" title={r.description} onclick={() => (dialog = { operation: r })}>{r.description}</button>
                   {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}
                   {#if late > 0}<span class="jr-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
+                </div>
+                <div role="cell" class="jr-cat">
+                  {#if markOfRow(r)}<CategoryMark mark={markOfRow(r)!} framed />{/if}
                 </div>
                 <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" /></div>
                 {#if hasBalance && r.runningBalance !== null}
@@ -474,6 +525,7 @@
   {#if dialog && accounts && accounts !== "error" && account}
     {#key dialog}
       <OperationDialog workspaceId={workspace.id} accounts={accounts.accounts} operation={dialog.operation} accountId={account.id} {today}
+        bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
         onsaved={saved} ondelete={remove} onclose={() => (dialog = null)} />
     {/key}
   {/if}

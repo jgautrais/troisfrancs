@@ -3,6 +3,9 @@
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
   import { createOperation, updateOperation } from "../lib/operations-api";
+  import { fetchCategories, NOT_FILED, type CategoryNode, type Filing } from "../lib/categories";
+  import { markOfRow, type CategoryLabel } from "../lib/category-mark";
+  import { reconcileFiling } from "../lib/category-picker";
   import {
     DESCRIPTION_MAX,
     compatibleAccounts,
@@ -15,21 +18,27 @@
     type OperationField,
     type OperationValues,
   } from "../lib/operation-form";
+  import { categoriesPath } from "../lib/routes";
   import AmountInput from "./AmountInput.svelte";
   import PointingBox from "./PointingBox.svelte";
+  import CategoryPicker from "./CategoryPicker.svelte";
 
   /**
    * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
    * the screen (DESIGN.md, "Operation dialog"). `onsaved` gets the stored operation, `ondelete` is called for the
    * Delete button (the page deletes and offers the undo), `onclose` when the dialog goes away.
    */
-  let { workspaceId, accounts, operation, accountId, today, onsaved, ondelete, onclose }: {
+  let { workspaceId, accounts, operation, accountId, today, categories = $bindable(null), recent = [], onsaved, ondelete, onclose }: {
     workspaceId: string;
     accounts: Account[];
-    operation?: OperationValues;
+    operation?: OperationValues & Partial<CategoryLabel>;
     /** Account preselected for a new operation. */
     accountId: string;
     today: string;
+    /** The category tree of the workspace (the page owns it, the selector adds what it creates); null until loaded. */
+    categories?: CategoryNode[] | null;
+    /** The category pairs of the newest operations, for the "Recent" group of the selector. */
+    recent?: Filing[];
     onsaved: (operation: OperationValues, created: boolean) => void;
     ondelete?: (operation: OperationValues) => void;
     onclose: () => void;
@@ -42,12 +51,14 @@
 
   // The dialog is remounted for each operation (`{#key}` in the page): the initial values are read once.
   const initial = untrack(() => operation);
+  const initialMark = initial ? markOfRow({ categoryName: null, categorySwatch: null, subcategoryName: null, ...initial }) : null;
   const start = untrack(() => (initial ? operationFields(initial) : newOperationFields(today, accountId)));
   let date = $state(start.date);
   let description = $state(start.description);
   let account = $state(start.accountId);
   let amount = $state<number | null>(start.amount);
   let cleared = $state(start.cleared);
+  let filing = $state<Filing>(start.filing);
   let errors = $state<FieldError[]>([]);
   let formError = $state<string | null>(null);
   let busy = $state(false);
@@ -58,6 +69,7 @@
   const fieldIds: Record<OperationField, string> = {
     amount: "operation-amount",
     description: "operation-description",
+    category: "operation-category",
     date: "operation-date",
     account: "operation-account",
   };
@@ -65,7 +77,22 @@
   onMount(() => {
     dialog.showModal();
     document.getElementById(fieldIds.amount)?.focus();
+    if (!categories) void loadCategories();
   });
+
+  async function loadCategories() {
+    const tree = await fetchCategories(workspaceId).catch(() => null);
+    if (tree) categories = tree;
+    return tree;
+  }
+
+  /** The server says a level of the choice is gone: drop it, reload the tree, keep every other field. */
+  async function dropGoneLevel(code: string) {
+    if (code === "category_gone") filing = NOT_FILED;
+    else filing = { categoryId: filing.categoryId, subcategoryId: null };
+    const tree = await loadCategories();
+    if (tree) filing = reconcileFiling(filing, tree);
+  }
 
   async function focusFirstError() {
     await tick();
@@ -76,12 +103,12 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
-    const fields = { date, description, accountId: account, amount, negative: false, cleared };
+    const fields = { date, description, accountId: account, amount, negative: false, cleared, filing };
     formError = null;
     errors = validateOperationForm(fields);
     if (errors.length) return focusFirstError();
     busy = true;
-    const body = operationPayload(fields);
+    const body = operationPayload(fields, initial ? { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId } : undefined);
     let out: Awaited<ReturnType<typeof createOperation>>;
     try {
       out = initial ? await updateOperation(workspaceId, initial.id, body) : await createOperation(workspaceId, body);
@@ -92,6 +119,7 @@
     }
     if ("code" in out) {
       const { field, key } = operationErrorKey(out.code);
+      if (field === "category") await dropGoneLevel(out.code);
       if (field) errors = [{ field, key }];
       else formError = key;
       return focusFirstError();
@@ -143,6 +171,16 @@
           <span class="counter" data-over={description.length > DESCRIPTION_MAX} aria-hidden="true">{m.operation_description_count({ count: description.length })}</span>
         </div>
         {#if errorOf("description")}<p id="operation-description-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("description")!.key)}</p>{/if}
+      </div>
+
+      <div class="sheet-wide flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-3">
+          <label class="label" for={fieldIds.category}>{m.catpick_label()}</label>
+          <a class="cpick-manage" href={categoriesPath(workspaceId)}>{m.catpick_manage()}</a>
+        </div>
+        <CategoryPicker id={fieldIds.category} {workspaceId} bind:tree={categories} bind:filing {recent} {initialMark}
+          invalid={!!errorOf("category")} describedBy={errorOf("category") ? "operation-category-error" : undefined} />
+        {#if errorOf("category")}<p id="operation-category-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("category")!.key)}</p>{/if}
       </div>
 
       <div class="flex flex-col gap-2">

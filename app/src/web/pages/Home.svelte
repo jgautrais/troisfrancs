@@ -27,6 +27,8 @@
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
+  import CategoryMark from "../components/CategoryMark.svelte";
+  import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import Toast from "../components/Toast.svelte";
 
@@ -217,7 +219,7 @@
           {@const checked = isHeld ? held!.op.cleared : row.cleared}
           {@const days = lateDays(row, today)}
           <div role="row" class="op-row" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id}>
-            <div role="cell">
+            <div role="cell" class="op-chk">
               <PointingBox
                 {checked}
                 busy={!!pending[row.id]}
@@ -234,6 +236,9 @@
                 <span class="dot" style:background-color={swatchColor(row.accountColor)} aria-hidden="true"></span>{row.accountName}
               </a>
               {#if isHeld}<span class="op-note" role="status">{noteOf(held!.destination)}</span>{/if}
+            </div>
+            <div role="cell" class="op-cat">
+              {#if markOfRow(row)}<CategoryMark mark={markOfRow(row)!} framed />{/if}
             </div>
             <div role="cell" class="op-amt"><Amount value={row.amount} currency={row.currency} size="small" /></div>
           </div>

@@ -1,8 +1,9 @@
 import { workspaceCall } from "./api";
 import type { OperationValues } from "./operation-form";
+import type { CategoryLabel } from "./category-mark";
 
 /** One row of the list, as the API answers: the operation and what the table shows of its account. */
-export interface OperationRow extends OperationValues {
+export interface OperationRow extends OperationValues, CategoryLabel {
   accountName: string;
   accountColor: string;
   currency: string;
@@ -28,7 +29,8 @@ export async function fetchOperationPage(workspaceId: string, query: string): Pr
   return out.ok ? { operations: out.body.operations, total: out.body.total, dayTotals: out.body.dayTotals ?? {}, hasRunningBalance: !!out.body.hasRunningBalance } : null;
 }
 
-export type OperationBody = Omit<OperationValues, "id">;
+/** What the API takes: the filing is optional (a new operation without category sends none) and null clears it. */
+export type OperationBody = Omit<OperationValues, "id" | "categoryId" | "subcategoryId"> & { categoryId?: string | null; subcategoryId?: string | null };
 
 /** Each call returns the operation as stored, or the error code of the server ("network" when unreachable). */
 export async function createOperation(workspaceId: string, input: OperationBody): Promise<{ operation: OperationValues } | { code: string }> {
