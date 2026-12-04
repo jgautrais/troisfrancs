@@ -98,15 +98,15 @@
       <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
     </a>
     {#if user}
-      <nav aria-label={m.nav_main_label()} class="flex flex-1 items-stretch">
+      <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} />
         {#if inWorkspace && workspace}
           <a href={categoriesPath(workspace.id)} class="cell" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
         {/if}
-        <details class="relative ml-auto flex">
-          <summary class="cell cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
-            aria-current={route.page === "profile" ? "page" : undefined}>{user.name}</summary>
+        <details class="relative ml-auto flex min-w-0">
+          <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
+            aria-current={route.page === "profile" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
           <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
             <p class="mb-3 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
             <a href="/profile" class="btn btn-secondary mb-3 w-full no-underline">{m.user_profile()}</a>

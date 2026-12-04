@@ -55,11 +55,11 @@
 <svelte:window onclick={onWindowClick} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
-<details bind:this={details} class="relative flex" onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <summary bind:this={summary} class="cell cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
+<details bind:this={details} class="relative flex min-w-0" onkeydown={onKeydown} onfocusout={onFocusOut}>
+  <summary bind:this={summary} class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
-      <span><span class="label mr-2">{m.workspace_label()}</span>{current.name}</span>
+      <span class="min-w-0 truncate"><span class="label mr-2">{m.workspace_label()}</span>{current.name}</span>
     {:else}
       <span>{m.workspace_choose()}</span>
     {/if}

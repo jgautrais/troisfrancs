@@ -1,0 +1,58 @@
+import { expect, test, type Browser } from "@playwright/test";
+
+// Layout on a phone (390 px wide): the page never scrolls sideways, even with a long user name and the four cells of
+// the header. Runs after auth.e2e.ts (sign-up is open on `web-open`); keep it short (see profile.e2e.ts).
+const base = "http://web-open:3000";
+const slow = process.env.E2E_SLOW ? 4 : 1;
+
+test("on a 390 px screen the header and the main pages do not overflow sideways", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(60_000 * slow);
+  const context = await browser.newContext({
+    baseURL: base,
+    locale: "en",
+    viewport: { width: 390, height: 844 },
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.200" },
+  });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Hortense Montgolfier-Delacroix");
+  await page.getByLabel("Email").fill("hortense@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  const home = page.url();
+
+  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "New account" });
+  await dialog.getByLabel("Name").fill("Main");
+  await dialog.getByRole("button", { name: "Create the account" }).click();
+  await expect(page.locator('[data-account="Main"]')).toBeVisible();
+
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // What sticks out, for the failure message.
+  const culprits = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("body *")]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth && !e.closest("details:not([open]) > :not(summary)"))
+        .slice(0, 6)
+        .map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").slice(0, 40)} ${Math.round(e.getBoundingClientRect().right)}`)
+        .join(" | "),
+    );
+  const expectFits = async (where: string) => {
+    await page.waitForLoadState("networkidle");
+    expect(await overflow(), `${where}: ${await culprits()}`).toBeLessThanOrEqual(0);
+    // Every cell of the header stays inside the screen.
+    const right = await page.evaluate(() => Math.max(...[...document.querySelectorAll("header > a, header nav > a, header nav summary")].map((e) => e.getBoundingClientRect().right)));
+    expect(right, `${where}: header`).toBeLessThanOrEqual(390);
+  };
+
+  await expectFits("home");
+  await page.locator('[data-account="Main"] a').click();
+  await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+  await expectFits("account");
+  await page.goto(`${new URL(home).pathname}/categories`);
+  await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
+  await expectFits("categories");
+  await context.close();
+});
