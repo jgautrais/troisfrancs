@@ -645,7 +645,7 @@
   .cpick-error { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--alert-danger); border-bottom: 1px solid var(--line); }
   .cpick-note { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--ink-muted); }
   .cpick-foot { display: flex; min-height: 2.75rem; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-3); font-size: var(--text-sm); background: var(--bg-sunken); border-top: 1px solid var(--line-strong); }
-  .cpick mark, .cfilter mark { color: var(--ink); background: transparent; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+  .cpick mark, .cpick-sheet mark, .cfilter mark { color: var(--ink); background: transparent; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
   @media (max-width: 760px) { .cpick-row { min-height: 3rem; } }
 
   .cpick-veil { position: fixed; inset: 0; z-index: 60; background: var(--overlay); }

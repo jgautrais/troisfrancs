@@ -275,7 +275,7 @@
     {#if group === "all"}<span class="cpick-meta">{subcount(row.category)}</span>{/if}
   {:else if row.kind === "subcategory"}
     <span class="dot" style:background-color="var(--swatch-{row.category.swatch})" aria-hidden="true"></span>
-    <span class="cpick-name"><span class="text-ink-muted">{@render label(row.category.name)}</span><span class="text-ink-muted" aria-hidden="true"> › </span>{@render label(row.subcategory.name)}</span>
+    <span class="cpick-name"><span class="text-ink-muted">{@render label(row.category.name)}</span><span class="text-ink-muted" aria-hidden="true">{" › "}</span>{@render label(row.subcategory.name)}</span>
   {:else if row.kind === "create-category"}
     <span class="cpick-plus" aria-hidden="true">+</span>
     <span class="cpick-name">{m.catpick_create_category({ name: row.name })}</span>

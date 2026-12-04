@@ -91,7 +91,7 @@
         <span class="dot cfilter-dot-none" aria-hidden="true"></span>
       {/if}
       <span id="filter-category-value" class="cfilter-value">
-        {#if value.kind === "all"}{m.catfilter_all()}{:else if value.kind === "none"}{m.catfilter_none()}{:else}{value.category.name}{#if value.subcategory}<span aria-hidden="true"> › </span><span class="sr-only">, </span>{value.subcategory.name}{/if}{/if}
+        {#if value.kind === "all"}{m.catfilter_all()}{:else if value.kind === "none"}{m.catfilter_none()}{:else}{value.category.name}{#if value.subcategory}<span aria-hidden="true">{" › "}</span><span class="sr-only">, </span>{value.subcategory.name}{/if}{/if}
       </span>
       <span class="cfilter-chevron" aria-hidden="true"></span>
     </button>
