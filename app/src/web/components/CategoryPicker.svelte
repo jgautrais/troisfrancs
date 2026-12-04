@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
-  import { createCategory, createSubcategory, NOT_FILED, type CategoryNode, type Filing } from "../lib/categories";
+  import { createCategory, createSubcategory, NOT_FILED, type CategoryNode, type Filing, type SubcategoryNode } from "../lib/categories";
   import { sortTree } from "../../shared/category-order";
   import type { Mark } from "../lib/category-mark";
   import {
@@ -212,6 +212,8 @@
       filing = { categoryId: out.category.id, subcategoryId: null };
       say(m.catpick_created_category({ name: out.category.name }));
       hide(true);
+    } else if (row.kind === "create-path") {
+      await createPath(row);
     } else if (row.kind === "create-subcategory") {
       busy = true;
       const out = await createSubcategory(workspaceId, row.category.id, row.name).catch(() => ({ code: "network" }));
@@ -222,6 +224,28 @@
       say(m.catpick_created_subcategory({ name: out.subcategory.name, category: row.category.name }));
       hide(true);
     }
+  }
+
+  async function createPath(row: Extract<PanelRow, { kind: "create-path" }>) {
+    busy = true;
+    const made = await createCategory(workspaceId, { name: row.category, swatch: row.swatch }).catch(() => ({ code: "network" }));
+    if ("code" in made) {
+      busy = false;
+      return failCreate(made.code, row.category);
+    }
+    // The category exists from here on: keep it in the tree even if its subcategory then fails.
+    const category = { ...made.category, subcategories: [] as SubcategoryNode[] };
+    replaceTree([...list, category]);
+    const out = await createSubcategory(workspaceId, category.id, row.name).catch(() => ({ code: "network" }));
+    busy = false;
+    if ("code" in out) {
+      filing = { categoryId: category.id, subcategoryId: null };
+      return failCreate(out.code, row.name);
+    }
+    replaceTree([...list.filter((c) => c.id !== category.id), { ...category, subcategories: [out.subcategory] }]);
+    filing = { categoryId: category.id, subcategoryId: out.subcategory.id };
+    say(m.catpick_created_subcategory({ name: out.subcategory.name, category: category.name }));
+    hide(true);
   }
 
   function failCreate(code: string, name: string) {
@@ -279,6 +303,10 @@
   {:else if row.kind === "create-category"}
     <span class="cpick-plus" aria-hidden="true">+</span>
     <span class="cpick-name">{m.catpick_create_category({ name: row.name })}</span>
+    <span class="cpick-meta"><span class="dot" style:background-color="var(--swatch-{row.swatch})" aria-hidden="true"></span> {m.catpick_new_category()}</span>
+  {:else if row.kind === "create-path"}
+    <span class="cpick-plus" aria-hidden="true">+</span>
+    <span class="cpick-name">{m.catpick_create_category({ name: `${row.category} › ${row.name}` })}</span>
     <span class="cpick-meta"><span class="dot" style:background-color="var(--swatch-{row.swatch})" aria-hidden="true"></span> {m.catpick_new_category()}</span>
   {:else if row.kind === "create-subcategory"}
     <span class="cpick-plus" aria-hidden="true">+</span>

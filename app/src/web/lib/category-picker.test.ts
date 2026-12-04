@@ -42,14 +42,25 @@ describe("folding", () => {
     expect(highlight("Maison", "xyz")).toEqual([{ text: "Maison", match: false }]);
     expect(highlight("Maison", "  ")).toEqual([{ text: "Maison", match: false }]);
   });
+
+  test("an emoji before the match does not shift the highlight", () => {
+    expect(highlight("🍕 Pizza", "pizza")).toEqual([{ text: "🍕 ", match: false }, { text: "Pizza", match: true }]);
+    expect(highlight("🍕🍕 Épicerie", "épi")).toEqual([{ text: "🍕🍕 ", match: false }, { text: "Épi", match: true }, { text: "cerie", match: false }]);
+    expect(highlight("Pizza 🍕", "🍕")).toEqual([{ text: "Pizza ", match: false }, { text: "🍕", match: true }]);
+  });
 });
 
 describe("parseQuery", () => {
   test("a separator splits a parent and a term", () => {
     expect(parseQuery("santé › o")).toEqual({ parent: "santé", term: "o" });
-    expect(parseQuery("Santé>o")).toEqual({ parent: "Santé", term: "o" });
-    expect(parseQuery("a / b")).toEqual({ parent: "a", term: "b" });
+    expect(parseQuery("Santé›o")).toEqual({ parent: "Santé", term: "o" });
     expect(parseQuery("  pharm ")).toEqual({ parent: null, term: "pharm" });
+  });
+
+  test("only › separates: a name may hold > or /", () => {
+    expect(parseQuery("Eau/Gaz")).toEqual({ parent: null, term: "Eau/Gaz" });
+    expect(parseQuery("Enfants > 3 ans")).toEqual({ parent: null, term: "Enfants > 3 ans" });
+    expect(parseQuery("Maison › Eau/Gaz")).toEqual({ parent: "Maison", term: "Eau/Gaz" });
   });
 });
 
@@ -74,7 +85,7 @@ describe("searchRows", () => {
 
   test("a separator searches the subcategories of the category named before it", () => {
     expect(names(searchRows(tree, "santé › o"))).toEqual(["Santé › Ostéopathe"]);
-    expect(names(searchRows(tree, "san / "))).toEqual(["Santé › Pharmacie", "Santé › Ostéopathe"]);
+    expect(names(searchRows(tree, "san › "))).toEqual(["Santé › Pharmacie", "Santé › Ostéopathe"]);
     expect(names(searchRows(tree, "inconnue › o"))).toEqual([]);
   });
 });
@@ -103,12 +114,21 @@ describe("createRows", () => {
 
   test("Y › X creates the subcategory under an existing Y, whatever the chosen category", () => {
     expect(names(createRows(tree, "santé › Dentiste", none))).toEqual(["+Dentiste sous Santé"]);
-    expect(names(createRows(tree, "SANTE > Dentiste", { categoryId: "cMaison", subcategoryId: null }))).toEqual(["+Dentiste sous Santé"]);
+    expect(names(createRows(tree, "SANTE › Dentiste", { categoryId: "cMaison", subcategoryId: null }))).toEqual(["+Dentiste sous Santé"]);
     expect(createRows(tree, "santé › pharmacie", none)).toEqual([]);
   });
 
-  test("Y › X with an unknown Y creates the category Y", () => {
-    expect(createRows(tree, "Loisirs › Cinéma", none)).toEqual([{ kind: "create-category", name: "Loisirs", swatch: "plum" }]);
+  test("Y › X with an unknown Y offers both levels in one row, and keeps X", () => {
+    expect(createRows(tree, "Loisirs › Cinéma", none)).toEqual([{ kind: "create-path", category: "Loisirs", name: "Cinéma", swatch: "plum" }]);
+    expect(createRows(tree, "Loisirs › Cinéma", sante)).toEqual([{ kind: "create-path", category: "Loisirs", name: "Cinéma", swatch: "plum" }]);
+    expect(createRows(tree, "Eau/Gaz", none)).toEqual([{ kind: "create-category", name: "Eau/Gaz", swatch: "plum" }]);
+  });
+
+  test("Y › X with an unknown Y checks both names and the category limit", () => {
+    expect(createRows(tree, `${"x".repeat(51)} › a`, none)).toEqual([{ kind: "error", code: "name_too_long" }]);
+    expect(createRows(tree, `a › ${"x".repeat(51)}`, none)).toEqual([{ kind: "error", code: "name_too_long" }]);
+    const full = Array.from({ length: 200 }, (_, i): CategoryNode => ({ id: `c${i}`, name: `Cat ${i}`, swatch: "blue", operationCount: 0, subcategories: [] }));
+    expect(createRows(full, "Nouvelle › a", none)).toEqual([{ kind: "error", code: "limit_categories" }]);
   });
 
   test("nothing to create for an empty side", () => {

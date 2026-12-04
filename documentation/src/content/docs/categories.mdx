@@ -24,12 +24,13 @@ A name has 1 to 50 characters. Two categories cannot share a name, and neither c
 
 ## Choose a category on a transaction
 
-The form of a transaction has an optional **Category** field. Select it and a list opens under the field: your recent choices first, then every category. Type to search both levels at once: capital letters and accents do not matter, and the matching letters are underlined. Typing `pharm` finds "Health › Pharmacy", and `health › o` searches only the subcategories of Health, whose names contain an `o`. Use the arrow keys and Enter, or select a row. Choosing a category selects it alone; choosing a "Category › Subcategory" row selects both. The **×** on the chosen category, or Backspace in the empty field, removes it. Changing the category clears the subcategory, which belongs to the previous one.
+The form of a transaction has an optional **Category** field. Select it and a list opens under the field: your recent choices first, then every category. Type to search both levels at once: capital letters and accents do not matter, and the matching letters are underlined. Typing `pharm` finds "Health › Pharmacy", and `health › o` searches only the subcategories of Health, whose names contain an `o` (`›` is the only separator: a name such as "Water/Gas" is searched as it is). Use the arrow keys and Enter, or select a row. Choosing a category selects it alone; choosing a "Category › Subcategory" row selects both. The **×** on the chosen category, or Backspace in the empty field, removes it. Changing the category clears the subcategory, which belongs to the previous one.
 
 You do not need to leave the form to create one. While you type, the **Create** group at the top of the list offers:
 
 - **Create "X"**, which creates a category named X, in the next free colour.
 - **Create "X" under Y**, which creates a subcategory X in the category Y. It is offered when Y is already chosen, or when you type `Y › X` and Y exists.
+- **Create "Y › X"**, when you type `Y › X` and Y does not exist yet: it creates the category Y and its subcategory X together.
 
 The creation happens as soon as you choose the row, not when you save the transaction, and the new category or subcategory is selected. It stays even if you then close the form without saving. **Manage categories** above the field opens the page described above.
 
