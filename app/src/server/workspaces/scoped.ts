@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, subcategory, workspace } from "../db/schema";
@@ -164,6 +164,9 @@ export interface OperationSums {
   upToUntil: number;
 }
 
+/** Reserved `categoryId` of the list filter: operations without category. Never an identifier (12 base62 characters). */
+export const NO_CATEGORY = "none";
+
 /** A page of the operations of a workspace; every field was validated by `operations-list.ts`. */
 export interface OperationListQuery {
   accountId?: string;
@@ -174,6 +177,13 @@ export interface OperationListQuery {
   direction?: "in" | "out";
   /** Raw text to search for in the description (wildcards are escaped here). */
   q?: string;
+  /**
+   * A category of the workspace (its subcategories included), or `NO_CATEGORY` for the operations without one.
+   * Unknown or foreign: no row.
+   */
+  categoryId?: string;
+  /** One subcategory alone. With a `categoryId` it does not belong to (or `NO_CATEGORY`), it is ignored. */
+  subcategoryId?: string;
   sort: "date" | "amount" | "description";
   dir: "asc" | "desc";
   /** Offset pagination, `page` from 1. */
@@ -505,6 +515,24 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         // `unaccent_immutable` is the function of the trigram index (migration 0007).
         const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
         conditions.push(sql`unaccent_immutable(${operation.description}) ilike unaccent_immutable(${pattern}::text)`);
+      }
+      if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId));
+      else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
+      if (q.subcategoryId !== undefined) {
+        // The composite key keeps an operation's subcategory inside its category: matching the subcategory is enough
+        // once the pair is consistent. An inconsistent pair drops the subcategory filter.
+        let consistent = true;
+        if (q.categoryId !== undefined) {
+          consistent =
+            q.categoryId !== NO_CATEGORY &&
+            (
+              await db
+                .select({ id: subcategory.id })
+                .from(subcategory)
+                .where(and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.id, q.subcategoryId), eq(subcategory.categoryId, q.categoryId)))
+            ).length > 0;
+        }
+        if (consistent) conditions.push(eq(operation.subcategoryId, q.subcategoryId));
       }
       const where = and(...conditions);
       // Column names come from this table, never from the request.

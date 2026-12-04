@@ -7,6 +7,7 @@ import { PAGE_MAX } from "../../shared/pagination";
 export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
 export const OPERATIONS_PAGE_SIZE_MAX = 50;
 const SEARCH_MAX = 200;
+const ID_MAX = 64;
 
 const SORTS = ["date", "amount", "description"] as const;
 const DIRS = ["asc", "desc"] as const;
@@ -34,12 +35,18 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const to = get("to");
   const q = get("q");
   const accountId = get("accountId");
+  const categoryId = get("categoryId");
+  const subcategoryId = get("subcategoryId");
   if (!sort || !dir || !cleared || direction === undefined || !page || !pageSize) return undefined;
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
   if (accountId !== undefined && accountId === "") return undefined;
+  if (categoryId === "" || subcategoryId === "") return undefined;
+  if ((categoryId?.length ?? 0) > ID_MAX || (subcategoryId?.length ?? 0) > ID_MAX) return undefined;
   return {
     accountId,
+    categoryId,
+    subcategoryId,
     from,
     to,
     cleared: cleared === "all" ? undefined : cleared === "yes",
@@ -70,7 +77,9 @@ export function operationsListRoutes() {
       query.to === undefined &&
       query.cleared === undefined &&
       query.direction === undefined &&
-      query.q === undefined;
+      query.q === undefined &&
+      query.categoryId === undefined &&
+      query.subcategoryId === undefined;
     const { rows, total, dayTotals } = await scope.operations.list({ ...query, runningBalance: hasRunningBalance });
     return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
   });

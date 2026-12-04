@@ -296,3 +296,96 @@ test("day totals follow the filters of the list, and a list not sorted by date h
   expect((await list(`accountId=${acc.id}&cleared=no`)).body.dayTotals).toEqual({ "2026-03-02": -200 });
   expect((await list(`accountId=${acc.id}&sort=amount`)).body.dayTotals).toEqual({});
 });
+
+/** 12 operations: 4 under Health > Pharmacy, 2 under Health, 3 under Leisure (1 cleared), 3 without category. */
+async function categorized() {
+  const ctx = await fresh();
+  const { scope, account, add } = ctx;
+  const acc = await account("Courant");
+  const other = await account("Livret");
+  const cat = async (name: string) => {
+    const made = await scope.categories.insert({ name, swatch: "blue" });
+    if (made === "name_taken") throw new Error("name taken");
+    return made;
+  };
+  const sub = async (categoryId: string, name: string) => {
+    const made = await scope.subcategories.insert({ categoryId, name });
+    if (!made || made === "name_taken") throw new Error("subcategory refused");
+    return made;
+  };
+  const health = await cat("Santé");
+  const leisure = await cat("Loisirs");
+  const pharmacy = await sub(health.id, "Pharmacie");
+  const cinema = await sub(leisure.id, "Cinéma");
+  for (let i = 0; i < 4; i++) await add(acc.id, { description: `Ordonnance ${i}`, categoryId: health.id, subcategoryId: pharmacy.id, date: `2026-03-0${i + 1}` });
+  for (let i = 0; i < 2; i++) await add(acc.id, { description: `Médecin ${i}`, categoryId: health.id, date: `2026-03-1${i}`, amount: -5000 });
+  await add(acc.id, { description: "Film", categoryId: leisure.id, subcategoryId: cinema.id, cleared: true, date: "2026-03-20" });
+  await add(other.id, { description: "Concert", categoryId: leisure.id, date: "2026-03-21", amount: 2500 });
+  await add(acc.id, { description: "Parc", categoryId: leisure.id, date: "2026-03-22" });
+  for (let i = 0; i < 3; i++) await add(acc.id, { description: `Divers ${i}`, date: `2026-04-0${i + 1}` });
+  return { ...ctx, acc, other, health, leisure, pharmacy, cinema };
+}
+
+test("category filter: subcategories included; subcategory alone; none = no category; total follows", async () => {
+  const { list, health, leisure, pharmacy, cinema } = await categorized();
+  expect((await list(`categoryId=${health.id}`)).body).toMatchObject({ total: 6 });
+  expect((await list(`categoryId=${health.id}`)).body.operations).toHaveLength(6);
+  expect((await list(`subcategoryId=${pharmacy.id}`)).body.total).toBe(4);
+  expect((await list(`categoryId=${health.id}&subcategoryId=${pharmacy.id}`)).body.total).toBe(4);
+  expect((await list(`categoryId=none`)).body.total).toBe(3);
+  expect((await list(`categoryId=${leisure.id}`)).body.total).toBe(3);
+  expect((await list(`categoryId=${leisure.id}&cleared=yes`)).body.total).toBe(1);
+  expect((await list(`subcategoryId=${cinema.id}`)).body.total).toBe(1);
+  // Rows carry what the badge needs.
+  const rows = (await list(`subcategoryId=${pharmacy.id}`)).body.operations;
+  expect(rows[0]).toMatchObject({ categoryId: health.id, subcategoryId: pharmacy.id, categoryName: "Santé", categorySwatch: "blue", subcategoryName: "Pharmacie" });
+});
+
+test("category filter: inconsistent combinations are ignored without error", async () => {
+  const { list, health, leisure, pharmacy } = await categorized();
+  const mismatch = await list(`categoryId=${leisure.id}&subcategoryId=${pharmacy.id}`);
+  expect(mismatch.status).toBe(200);
+  expect(mismatch.body.total).toBe(3);
+  const none = await list(`categoryId=none&subcategoryId=${pharmacy.id}`);
+  expect(none.status).toBe(200);
+  expect(none.body.total).toBe(3);
+  const unknownSub = await list(`categoryId=${health.id}&subcategoryId=nope`);
+  expect(unknownSub.status).toBe(200);
+  expect(unknownSub.body.total).toBe(6);
+  expect((await list(`subcategoryId=nope`)).body).toMatchObject({ total: 0, operations: [] });
+});
+
+test("category filter: combines with period, direction, search, sort and pagination; no running balance", async () => {
+  const { list, health, acc, add, scope } = await categorized();
+  expect((await list(`categoryId=${health.id}&from=2026-03-10`)).body.total).toBe(2);
+  expect((await list(`categoryId=${health.id}&direction=in`)).body.total).toBe(0);
+  expect((await list(`categoryId=${health.id}&q=medecin`)).body.total).toBe(2);
+  expect((await list(`categoryId=${health.id}&sort=amount&dir=asc&pageSize=4`)).body.operations[0].amount).toBe(-5000);
+  const p2 = (await list(`categoryId=${health.id}&pageSize=4&page=2`)).body;
+  expect(p2).toMatchObject({ total: 6, page: 2 });
+  expect(p2.operations).toHaveLength(2);
+  // Search only reads descriptions, never category names.
+  expect((await list(`q=sante`)).body.total).toBe(0);
+  expect((await list(`categoryId=${health.id}&q=sante`)).body.total).toBe(0);
+  const filtered = (await list(`accountId=${acc.id}&categoryId=${health.id}`)).body;
+  expect(filtered.hasRunningBalance).toBe(false);
+  expect(filtered.operations.every((o: any) => o.runningBalance === null)).toBe(true);
+  expect((await list(`accountId=${acc.id}&categoryId=none`)).body.hasRunningBalance).toBe(false);
+  expect((await list(`accountId=${acc.id}`)).body.hasRunningBalance).toBe(true);
+  expect(await scope.operations.count()).toBe(12);
+  void add;
+});
+
+test("category filter: unknown or foreign category or subcategory gives an empty list", async () => {
+  const { f, list } = await categorized();
+  const theirs = createScope(f.app.database, f.b.workspaceId);
+  const c = (await theirs.categories.insert({ name: "Santé", swatch: "red" })) as { id: string };
+  const s = (await theirs.subcategories.insert({ categoryId: c.id, name: "Pharmacie" })) as { id: string };
+  const empty = { status: 200, body: { total: 0, operations: [], dayTotals: {} } };
+  expect(await list(`categoryId=${c.id}`)).toMatchObject(empty);
+  expect(await list(`categoryId=AAAAAAAAAAAA`)).toMatchObject(empty);
+  expect(await list(`subcategoryId=${s.id}`)).toMatchObject(empty);
+  expect((await list(`categoryId=${c.id}`)).body).toEqual((await list(`categoryId=AAAAAAAAAAAA`)).body);
+  expect((await list(`categoryId=`)).status).toBe(400);
+  expect((await list(`subcategoryId=`)).status).toBe(400);
+});
