@@ -6,7 +6,7 @@ import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
-import { createScope, type OperationListQuery } from "../workspaces/scoped";
+import { createScope, NO_CATEGORY, type OperationListQuery } from "../workspaces/scoped";
 import { generateOperations, PERF_TODAY } from "./generate-operations";
 import { formatTable, median, type Measure } from "./measure";
 
@@ -92,6 +92,16 @@ perf(
         ["search q, no match (zorglub)", list({ q: "zorglub" }), true],
         ["search q + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
         ["search q, whole workspace (café)", workspaceList({ q: "café" }), false],
+        ["filter category (one of 8), page 1, total", list({ categoryId: "ws_perf_c1" }), true],
+        [`filter category, sort amount desc`, list({ categoryId: "ws_perf_c2", sort: "amount" }), true],
+        [`filter category, date asc, page 100`, list({ categoryId: "ws_perf_c3", dir: "asc", page: 100 }), true],
+        ["filter subcategory", list({ subcategoryId: "ws_perf_c1_s1" }), true],
+        ["filter category + subcategory", list({ categoryId: "ws_perf_c1", subcategoryId: "ws_perf_c1_s2" }), true],
+        ["filter no category", list({ categoryId: NO_CATEGORY }), true],
+        ["filter category + period (one year) + money out", list({ categoryId: "ws_perf_c4", from: day(-365), to: day(0), direction: "out" }), true],
+        ["filter category + search q (café)", list({ categoryId: "ws_perf_c5", q: "café" }), true],
+        ["filter category, whole workspace", workspaceList({ categoryId: "ws_perf_c6" }), true],
+        ["filter no category, whole workspace", workspaceList({ categoryId: NO_CATEGORY }), true],
         ["balances: GET accounts (today and until)", async () => {
           const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, until: day(31) });
           if (!out.ok) throw new Error("balances refused");

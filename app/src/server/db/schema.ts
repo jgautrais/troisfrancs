@@ -223,5 +223,7 @@ export const operation = pgTable(
     index("operation_subcategory").on(table.subcategoryId),
     // Filter of the list by category inside an account, in the stable order.
     index("operation_account_category_order").on(table.accountId, table.categoryId, table.date, table.createdAt, table.id),
+    // The same across the whole workspace (no account chosen): the page is an ordered index-only scan, the count too.
+    index("operation_workspace_category_order").on(table.workspaceId, table.categoryId, table.date, table.createdAt, table.id),
   ],
 );

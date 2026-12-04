@@ -1,0 +1,1 @@
+CREATE INDEX "operation_workspace_category_order" ON "operation" USING btree ("workspace_id","category_id","date","created_at","id");

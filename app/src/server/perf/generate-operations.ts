@@ -15,6 +15,8 @@ export const PERF_TODAY = "2026-06-15";
 const SEED = 20260615;
 const DAYS_BEFORE = 2000;
 const DAYS_SPREAD = 3000;
+const CATEGORIES = 8;
+const SUBCATEGORIES = 3;
 
 /** Free-text labels, with accents and mixed case; a number is appended to each one. */
 const LABELS = [
@@ -60,6 +62,15 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
     LABELS.map((l) => sql`${l}`),
     sql`, `,
   )}]::text[]`;
+  // 8 categories of 3 subcategories each; about 20% of the operations have none, half of the others a subcategory.
+  for (let c = 1; c <= CATEGORIES; c++) {
+    await db.execute(sql`insert into category (id, workspace_id, name, swatch) values (${`${workspaceId}_c${c}`}, ${workspaceId}, ${`Category ${c}`}, 'blue')`);
+    for (let u = 1; u <= SUBCATEGORIES; u++) {
+      await db.execute(sql`
+        insert into subcategory (id, workspace_id, category_id, name)
+        values (${`${workspaceId}_c${c}_s${u}`}, ${workspaceId}, ${`${workspaceId}_c${c}`}, ${`Subcategory ${u}`})`);
+    }
+  }
   const accounts: GeneratedAccount[] = [];
   for (const [index, size] of accountSizes.entries()) {
     const id = `${workspaceId}_a${index + 1}`;
@@ -74,12 +85,14 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
           hashtextextended(${index + 1} || ':' || g, ${SEED + 1}) & 2147483647 as h2,
           hashtextextended(${index + 1} || ':' || g, ${SEED + 2}) & 2147483647 as h3,
           hashtextextended(${index + 1} || ':' || g, ${SEED + 3}) & 2147483647 as h4,
-          hashtextextended(${index + 1} || ':' || g, ${SEED + 4}) & 2147483647 as h5
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 4}) & 2147483647 as h5,
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 5}) & 2147483647 as h6,
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 6}) & 2147483647 as h7
         from generate_series(1, ${size}) as g
       ), dated as (
         select *, (${PERF_TODAY}::date - ${DAYS_BEFORE}::int + (h3 % ${DAYS_SPREAD})::int) as day from rows
       )
-      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at)
+      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at, category_id, subcategory_id)
       select
         ${id} || '_' || lpad(g::text, 7, '0'),
         ${workspaceId}, ${id},
@@ -92,7 +105,9 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
           else h4 % 100 < 2
         end,
         timestamp '2020-01-01' + g * interval '1 second',
-        timestamp '2020-01-01' + g * interval '1 second'
+        timestamp '2020-01-01' + g * interval '1 second',
+        case when h6 % 10 < ${CATEGORIES} then ${workspaceId} || '_c' || (1 + h6 % 10) end,
+        case when h6 % 10 < ${CATEGORIES} and h7 % 2 = 0 then ${workspaceId} || '_c' || (1 + h6 % 10) || '_s' || (1 + (h7 / 2) % ${SUBCATEGORIES}) end
       from dated`);
     accounts.push({ id, name, operations: size });
   }
