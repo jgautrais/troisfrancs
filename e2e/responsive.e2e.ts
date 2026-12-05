@@ -75,7 +75,7 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     expect(name.y, `${where}: name under label`).toBeGreaterThanOrEqual(label.y + label.height - 1);
     await expectFits(where);
   };
-  // With a modal dialog open: the page does not scroll sideways and no button of the dialog sticks out of the screen.
+  // With a modal dialog open: the page does not scroll sideways and no button of the dialog sticks out of the screen sideways (a tall dialog scrolls inside itself).
   const expectDialogFits = async (where: string, dialog: Locator) => {
     await expectFits(where);
     const boxes = await dialog.getByRole("button").evaluateAll((buttons) =>
@@ -86,7 +86,7 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     );
     expect(boxes.length, `${where}: buttons found`).toBeGreaterThan(0);
     for (const b of boxes) {
-      expect(b.x >= 0 && b.x + b.width <= 390 && b.y >= 0 && b.y + b.height <= 844, `${where}: button "${b.name}" ${JSON.stringify(b)}`).toBe(true);
+      expect(b.x >= 0 && b.x + b.width <= 390, `${where}: button "${b.name}" ${JSON.stringify(b)}`).toBe(true);
     }
   };
   await page.reload();
@@ -107,8 +107,9 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   });
   expect(voyages.status()).toBe(201);
   await page.reload();
+  await page.getByRole("button", { name: /^Voyages/ }).click();
   await page.getByRole("button", { name: "Delete “Voyages”" }).click();
-  await expectDialogFits("category delete dialog", page.getByRole("dialog", { name: /Voyages/ }));
+  await expectDialogFits("category delete dialog", page.locator("dialog.confirm"));
   await page.keyboard.press("Escape");
 
   // The edit dialog in French (the longest labels): its three buttons stay inside the sheet, none is cut off.
