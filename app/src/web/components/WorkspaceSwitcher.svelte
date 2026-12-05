@@ -2,28 +2,19 @@
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
   import { categoriesPath, workspacePath } from "../lib/routes";
+  import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (profile, management page): nothing is marked. */
   let { workspaces, current, categoryCount = null }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null } = $props();
 
   let details = $state<HTMLDetailsElement>();
-  let summary = $state<HTMLElement>();
   const sorted = $derived(sortWorkspaces(workspaces));
 
   const items = () => [...(details?.querySelectorAll<HTMLElement>("[data-item]") ?? [])];
 
-  function close() {
-    if (details) details.open = false;
-  }
-
   function onKeydown(event: KeyboardEvent) {
     if (!details?.open) return;
-    if (event.key === "Escape") {
-      close();
-      summary?.focus();
-      return;
-    }
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
       event.preventDefault();
       const list = items();
@@ -43,20 +34,11 @@
     });
   }
 
-  function onWindowClick(event: MouseEvent) {
-    if (details?.open && !details.contains(event.target as Node)) close();
-  }
-
-  function onFocusOut(event: FocusEvent) {
-    if (details?.open && event.relatedTarget && !details.contains(event.relatedTarget as Node)) close();
-  }
 </script>
 
-<svelte:window onclick={onWindowClick} />
-
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
-<details bind:this={details} class="relative flex min-w-0" onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <summary bind:this={summary} class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
+<details bind:this={details} class="relative flex min-w-0" use:dismissable onkeydown={onKeydown}>
+  <summary class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
       <!-- On a phone the label sits above the name, which is cut with an ellipsis, so the header stays on one line. -->

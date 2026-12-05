@@ -16,6 +16,7 @@
   import WorkspaceNotFound from "./pages/WorkspaceNotFound.svelte";
   import WorkspaceSwitcher from "./components/WorkspaceSwitcher.svelte";
   import { swatchColor } from "./lib/workspace-menu";
+  import { dismissable } from "./actions/dismissable";
   import Logo from "./components/Logo.svelte";
   import AccountDialog from "./components/AccountDialog.svelte";
   import type { Account } from "./lib/accounts";
@@ -104,7 +105,7 @@
         {#if inWorkspace && workspace}
           <a href={categoriesPath(workspace.id)} class="cell max-[760px]:hidden" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
         {/if}
-        <details class="relative ml-auto flex min-w-0">
+        <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
           <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
