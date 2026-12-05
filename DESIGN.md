@@ -215,10 +215,10 @@ In the command bar, after the pointing and direction filters. **One facet** inst
 
 ### Workspace menu link
 
-The link to the management page lives in **two places**, both only while a workspace is current:
+The link to the management page lives in **two places**, both only while a workspace is current (the second one on desktop only):
 
 1. **Foot of the workspace menu** (the `WorkspaceSwitcher` panel of the header): a row after the list of workspaces and **above** "Gérer les portefeuilles", separated by a 1px `--line` rule, like it: the text "Catégories" (Categories) on the left, the number of categories in mono (`--text-xs`, `--ink-muted`) and a drawn arrow "→" (decorative) on the right. 44px, `--bg-sunken` and bold on hover, it is a link (`<a>`), part of the arrow-key order of the menu like the other entries. When the menu is opened outside a workspace (profile, management of workspaces), the row is not shown.
-2. **Header navigation**: a cell "Catégories" right after the workspace selector cell, same rules (no arrow, `aria-current="page"` on the management page). On mobile, where the header wraps, it wraps with the cells.
+2. **Header navigation**: a cell "Catégories" right after the workspace selector cell, same rules (no arrow, `aria-current="page"` on the management page). **Desktop only**: at 760px and below the cell is not shown (the header would wrap onto one more line) and the menu row is the way in.
 
 The link inside the category selector ("Gérer les catégories") is the third entry point.
 

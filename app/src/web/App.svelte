@@ -102,7 +102,7 @@
         <a href="/" class="cell" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} />
         {#if inWorkspace && workspace}
-          <a href={categoriesPath(workspace.id)} class="cell" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
+          <a href={categoriesPath(workspace.id)} class="cell max-[760px]:hidden" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
         {/if}
         <details class="relative ml-auto flex min-w-0">
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
