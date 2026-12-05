@@ -54,5 +54,24 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await page.goto(`${new URL(home).pathname}/categories`);
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
   await expectFits("categories");
+
+  // The edit dialog in French (the longest labels): its three buttons stay inside the sheet, none is cut off.
+  const accounts = (await (await page.request.get(`/api/workspaces/${home.split("/").pop()}/accounts?today=2026-01-01`)).json()).accounts as { id: string }[];
+  const created = await page.request.post(`/api/workspaces/${home.split("/").pop()}/operations`, {
+    data: { accountId: accounts[0].id, amount: -1250, date: "2026-01-01", description: "Edit me", cleared: false },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(created.status()).toBe(201);
+  const french = await browser.newContext({ baseURL: base, locale: "fr", viewport: { width: 390, height: 844 }, storageState: await context.storageState() });
+  const fr = await french.newPage();
+  await fr.goto(`${new URL(home).pathname}/accounts/${accounts[0].id}`);
+  await fr.locator("[data-op]").filter({ hasText: "Edit me" }).click();
+  const sheet = fr.getByRole("dialog", { name: "Modifier la transaction" });
+  await expect(sheet).toBeVisible();
+  for (const name of ["Supprimer", "Annuler", "Enregistrer"]) {
+    const box = await sheet.getByRole("button", { name, exact: true }).boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 390, `button ${name}: ${JSON.stringify(box)}`).toBe(true);
+  }
+  await french.close();
   await context.close();
 });

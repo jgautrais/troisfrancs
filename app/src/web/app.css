@@ -352,7 +352,7 @@
   .sheet-form { display: flex; max-height: 92dvh; flex-direction: column; }
   .sheet-head, .sheet-foot { display: flex; flex: none; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
   .sheet-head { justify-content: space-between; border-bottom: 1px solid var(--line); }
-  .sheet-foot { justify-content: flex-end; border-top: 1px solid var(--line); padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  .sheet-foot { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--line); padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
   .sheet-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); overflow-y: auto; padding: var(--space-5); }
   .sheet-wide { grid-column: 1 / -1; }
   .sheet-close { width: 2.75rem; height: 2.75rem; font-size: var(--text-xl); line-height: 1; color: var(--ink); cursor: pointer; background: transparent; border: 0; }
