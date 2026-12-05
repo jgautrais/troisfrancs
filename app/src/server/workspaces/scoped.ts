@@ -242,7 +242,10 @@ export interface OperationListQuery {
   /** Offset pagination, `page` from 1. */
   page: number;
   pageSize: number;
-  /** Balance of the account after each row: only meaningful for one account and no filter (the caller checks). */
+  /**
+   * Balance of the account after each row: only meaningful for one account and no filter. The caller checks the
+   * filters it can see in the request; `list` also drops it when a `payeeId` it was given applies (`hasRunningBalance`).
+   */
   runningBalance: boolean;
 }
 
@@ -263,6 +266,8 @@ export interface OperationPage {
    * all its rows); null when the day mixes accounts. Empty unless the list is sorted by date (the only one that groups).
    */
   dayTotals: Record<string, number | null>;
+  /** Whether the rows carry their running balance: asked for, and no filter applied (an ignored `payeeId` is none). */
+  hasRunningBalance: boolean;
 }
 
 export interface WorkspaceScope {
@@ -636,11 +641,17 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           .where(and(eq(payee.workspaceId, workspaceId), sql`unaccent_immutable(${payee.name}) ilike unaccent_immutable(${pattern}::text)`));
         conditions.push(matching.length > 0 ? or(byDescription, inArray(operation.payeeId, matching.map((p) => p.id))) : byDescription);
       }
-      if (q.payeeId === NO_PAYEE) conditions.push(isNull(operation.payeeId));
-      else if (q.payeeId !== undefined) {
+      let payeeApplied = false;
+      if (q.payeeId === NO_PAYEE) {
+        conditions.push(isNull(operation.payeeId));
+        payeeApplied = true;
+      } else if (q.payeeId !== undefined) {
         // An identifier that is not a payee of this workspace (unknown or foreign) drops the filter without a trace.
         const [known] = await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, q.payeeId)));
-        if (known) conditions.push(eq(operation.payeeId, q.payeeId));
+        if (known) {
+          conditions.push(eq(operation.payeeId, q.payeeId));
+          payeeApplied = true;
+        }
       }
       if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId));
       else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
@@ -704,7 +715,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         for (const d of days) dayTotals[d.date] = d.accounts === 1 ? sumToInteger(d.total) : null;
       }
       let balances: (number | null)[] = rows.map(() => null);
-      if (q.runningBalance && q.accountId !== undefined && rows.length > 0) {
+      const hasRunningBalance = q.runningBalance && q.accountId !== undefined && !payeeApplied;
+      if (hasRunningBalance && q.accountId !== undefined && rows.length > 0) {
         // Balance after a row = opening balance + every operation up to it in the stable order. One range sum up to
         // the newest row of the page, then the amounts of the page rows that come after each row are taken off.
         const ascending = q.dir === "asc" ? rows : [...rows].reverse();
@@ -729,6 +741,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       return {
         total: n,
         dayTotals,
+        hasRunningBalance,
         rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
       };
     },

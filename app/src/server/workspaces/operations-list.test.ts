@@ -455,6 +455,17 @@ test("payee filter: an unknown or foreign identifier is ignored, with no visible
   expect((await list(`payeeId=${theirs.id}&q=loyer`)).body).toEqual((await list("payeeId=AAAAAAAAAAAA&q=loyer")).body);
 });
 
+test("payee filter: an ignored identifier keeps the running balance, exactly as if not given", async () => {
+  const { f, list, pay, acc } = await withPayees();
+  const theirs = await pay(createScope(f.app.database, f.b.workspaceId), "Café du coin");
+  const plain = (await list(`accountId=${acc.id}`)).body;
+  expect(plain.hasRunningBalance).toBe(true);
+  for (const id of ["AAAAAAAAAAAA", theirs.id]) {
+    expect((await list(`accountId=${acc.id}&payeeId=${id}`)).body).toEqual(plain);
+  }
+  expect((await list(`accountId=${acc.id}&payeeId=none`)).body.hasRunningBalance).toBe(false);
+});
+
 test("payee filter: combines with period, cleared, direction, category, search, sort and pagination; no running balance", async () => {
   const { list, cafe, acc, scope, add } = await withPayees();
   expect((await list(`payeeId=${cafe.id}&from=2026-03-03&to=2026-03-10`)).body.total).toBe(3);

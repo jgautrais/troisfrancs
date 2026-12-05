@@ -72,8 +72,9 @@ export function operationsListRoutes() {
     if (query.accountId !== undefined && !(await scope.accounts.get(query.accountId))) {
       return c.json({ error: "account_not_found" }, 404);
     }
-    // The balance of a row only means something in the whole account, in date order, unfiltered.
-    const hasRunningBalance =
+    // The balance of a row only means something in the whole account, in date order, unfiltered. `payeeId` is left to
+    // `list`: an identifier it ignores (unknown, foreign) is no filter.
+    const wantsRunningBalance =
       query.accountId !== undefined &&
       query.sort === "date" &&
       query.from === undefined &&
@@ -82,9 +83,8 @@ export function operationsListRoutes() {
       query.direction === undefined &&
       query.q === undefined &&
       query.categoryId === undefined &&
-      query.subcategoryId === undefined &&
-      query.payeeId === undefined;
-    const { rows, total, dayTotals } = await scope.operations.list({ ...query, runningBalance: hasRunningBalance });
+      query.subcategoryId === undefined;
+    const { rows, total, dayTotals, hasRunningBalance } = await scope.operations.list({ ...query, runningBalance: wantsRunningBalance });
     return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
   });
   return routes;
