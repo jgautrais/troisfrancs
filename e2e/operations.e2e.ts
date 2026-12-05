@@ -298,6 +298,81 @@ test.describe.serial("transactions of an account", () => {
   });
 });
 
+test("a transaction is edited from the home lists, on desktop and on a 390 px screen", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Hugo Home", "hugo-home@example.com");
+  try {
+    await addAccount(page, "Main");
+    const { Main } = await accountIds(page, workspaceId);
+    await seed(page, workspaceId, [
+      { accountId: Main, amount: -1200, date: day(-1), description: "Lunch", cleared: false },
+      { accountId: Main, amount: -3000, date: day(1), description: "Gym", cleared: false },
+      { accountId: Main, amount: -800, date: day(-2), description: "Taxi", cleared: false },
+    ]);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    const todo = page.locator('[data-section="todo"]');
+    const recent = page.locator('[data-section="recent"]');
+    const dialog = page.getByRole("dialog", { name: "Edit transaction" });
+    const rowIn = (section: typeof todo, description: string) => section.locator("[data-op]").filter({ hasText: description });
+    await expect(todo).toContainText("Gym");
+    await page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
+
+    // A click on the row, outside its controls, opens the dialog; saving reloads the lists without a page reload.
+    await rowIn(todo, "Lunch").locator(".op-amt").click();
+    await expect(dialog.getByLabel("Description")).toHaveValue("Lunch");
+    await dialog.getByLabel("Description").fill("Lunch with Ana");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
+    await expect(rowIn(todo, "Lunch with Ana")).toBeVisible();
+    await expect(rowIn(todo, "Lunch with Ana")).toHaveAttribute("data-flash", "true");
+    expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
+
+    // The description is a button in the tab order: Enter opens, and the focus comes back on it.
+    const link = rowIn(todo, "Lunch with Ana").getByRole("button", { name: "Lunch with Ana" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(link).toBeFocused();
+
+    // The pointing box and the account link keep their role and never open the dialog.
+    await rowIn(todo, "Taxi").getByRole("checkbox").click();
+    await expect(rowIn(recent, "Taxi")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await rowIn(recent, "Taxi").getByRole("link", { name: "Main" }).click();
+    await expect(page).toHaveURL(new RegExp(`/accounts/${Main}$`));
+    await expect(dialog).toHaveCount(0);
+    await page.goBack();
+    await page.waitForLoadState("networkidle");
+
+    // On a phone, a date more than 7 days ahead takes the row out of "À pointer": only the saved toast.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await rowIn(todo, "Gym").locator(".op-amt").click();
+    await expect(dialog.getByLabel("Description")).toHaveValue("Gym");
+    await dialog.getByLabel("Date").fill(day(10));
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
+    await expect(todo).not.toContainText("Gym");
+    await expect(page.getByRole("status").filter({ hasText: "no longer appears" })).toHaveCount(0);
+
+    // Delete, then Undo: the transaction comes back (with a new identity) and flashes.
+    await rowIn(recent, "Taxi").getByRole("button", { name: "Taxi" }).click();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    const toast = page.getByRole("status").filter({ hasText: "Transaction deleted." });
+    await expect(toast).toBeVisible();
+    await expect(recent).not.toContainText("Taxi");
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Transaction restored." })).toBeVisible();
+    await expect(rowIn(recent, "Taxi")).toHaveAttribute("data-flash", "true");
+  } finally {
+    await context.close();
+  }
+});
+
 test("a user cannot see or reach the transactions of another", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const secrets = ["Secret payout", "Hidden invoice"];

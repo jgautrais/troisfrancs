@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchAccountList, fetchOperations, setCleared, type CurrentUser, type WorkspaceSummary } from "../lib/api";
   import { sortAccounts, type Account, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
@@ -30,7 +30,12 @@
   import CategoryMark from "../components/CategoryMark.svelte";
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
+  import OperationDialog from "../components/OperationDialog.svelte";
   import Toast from "../components/Toast.svelte";
+  import { FLASH_MS, operationFlow } from "../lib/operation-flow";
+  import { fetchCategories } from "../lib/categories-api";
+  import type { CategoryNode } from "../lib/category-manage";
+  import type { ToastData } from "../lib/toast";
 
   /**
    * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
@@ -47,7 +52,6 @@
 
   /** How long a pointed row stays in its section, with its annotation, before it moves. */
   const HOLD_MS = 1200;
-  const FLASH_MS = 1600;
 
   /** The day the person lives in; refreshed when the page gets the focus back after midnight. */
   let today = $state(localToday());
@@ -60,7 +64,10 @@
   let pending = $state<Record<string, true>>({});
   let flashId = $state<string | null>(null);
   let announcement = $state("");
-  let toast = $state<{ message: string; action?: { label: string; run: () => void } } | null>(null);
+  let toast = $state<{ message: string; action?: { label: string; run: () => void }; duration?: number } | null>(null);
+  /** The transaction being edited in the dialog (the same dialog as on the account page). */
+  let dialog = $state<{ operation: HomeOperation } | null>(null);
+  let categories = $state<CategoryNode[] | null>(null);
 
   let shownWorkspace: string | null = null;
   const nextAccounts = latestOnly();
@@ -191,6 +198,58 @@
     loadSections(id, today);
   }
 
+  function flash(id: string) {
+    flashId = id;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flashId = null), FLASH_MS);
+  }
+
+  /** Reloads both sections and the balances at once: a saved edit never waits for the hold of a pointing. */
+  function refresh() {
+    loadAccounts(workspace.id, today);
+    loadSections(workspace.id, today);
+  }
+
+  const flow = operationFlow(
+    { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories() },
+    () => ({
+      saved: m.operation_saved(),
+      deleted: m.operation_deleted(),
+      undo: m.toast_undo(),
+      deleteError: m.operation_delete_error(),
+      restored: m.operation_restored(),
+      restoredNoCategory: m.operation_restored_no_category(),
+      restoredNoSubcategory: m.operation_restored_no_subcategory(),
+      restoreError: m.operation_restore_error(),
+    }),
+  );
+
+  async function loadCategories() {
+    const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;
+    if (tree) categories = tree;
+  }
+
+  /** A pointing still in its hold ends as if the hold were over, then the dialog opens. */
+  function edit(row: HomeOperation) {
+    if (!loaded || loaded === "error") return;
+    if (held) flushHold();
+    dialog = { operation: row };
+  }
+
+  /** The row of a click anywhere outside its controls opens the dialog like its description button. */
+  function openRow(event: MouseEvent, row: HomeOperation) {
+    if ((event.target as HTMLElement).closest("input, button, a")) return;
+    edit(row);
+  }
+
+  /** The dialog goes away: the focus goes back to the description button of the row, when it is still listed. */
+  async function closeDialog() {
+    const id = dialog?.operation.id;
+    dialog = null;
+    await tick();
+    document.querySelector<HTMLElement>(`[data-op="${id}"] .op-link`)?.focus();
+  }
+
   const noteOf = (destination: "recent" | "todo" | "out") =>
     destination === "recent" ? m.home_moves_recent() : destination === "todo" ? m.home_moves_back() : m.home_moves_out();
 
@@ -218,7 +277,8 @@
           {@const isHeld = held?.op.id === row.id}
           {@const checked = isHeld ? held!.op.cleared : row.cleared}
           {@const days = lateDays(row, today)}
-          <div role="row" class="op-row" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id}>
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div role="row" class="op-row" tabindex="-1" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id} onclick={(e) => openRow(e, row)}>
             <div role="cell" class="op-chk">
               <PointingBox
                 {checked}
@@ -228,7 +288,7 @@
               />
             </div>
             <div role="cell" class="op-desc">
-              <span class="op-text" title={row.description}>{row.description}</span>
+              <button type="button" class="op-link op-text" title={row.description} onclick={() => edit(row)}>{row.description}</button>
               {#if days > 0}
                 <span class="op-tag op-tag-late">{m.home_late_tag({ days })}</span><span class="sr-only">{m.home_late_sr()}</span>
               {/if}
@@ -331,8 +391,15 @@
   <p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 </section>
 
+{#if dialog && loaded && loaded !== "error"}
+  {#key dialog}
+    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} accountId={dialog.operation.accountId} {today}
+      bind:categories onsaved={flow.saved} ondelete={flow.remove} onclose={closeDialog} />
+  {/key}
+{/if}
+
 {#if toast}
   {#key toast}
-    <Toast message={toast.message} action={toast.action} duration={toast.action ? 8000 : 3500} onclose={() => (toast = null)} />
+    <Toast message={toast.message} action={toast.action} duration={toast.duration ?? (toast.action ? 8000 : 3500)} onclose={() => (toast = null)} />
   {/key}
 {/if}

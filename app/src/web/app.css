@@ -589,11 +589,12 @@
   }
   .op-row:hover { background: var(--bg-active); }
   .op-row[data-held="true"] { background: var(--bg-note); }
-  .op-row[data-flash="true"] { animation: op-flash 1.6s ease-out; }
+  .op-row[data-flash="true"] { animation: op-flash 1.7s ease-out; }
   @keyframes op-flash { from { background: var(--bg-active); } }
   @media (prefers-reduced-motion: reduce) { .op-row[data-flash="true"] { animation: none; } }
   .op-desc { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); min-width: 0; padding: var(--space-2) 0; font-size: var(--text-sm); color: var(--ink); }
   .op-text { overflow-wrap: anywhere; }
+  .op-link { padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; background: transparent; border: 0; }
   .op-acct { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); text-decoration: none; }
   .op-acct:hover { color: var(--ink); text-decoration: underline; }
   .op-note { width: 100%; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-body); }
