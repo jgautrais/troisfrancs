@@ -77,6 +77,7 @@ The user's palette is eight named swatches, in this order: `--swatch-blue`, `--s
 
 - The dot (pastille) is a square with `--radius` corners (never a circle), decorative, next to the name and never alone: the name always carries the meaning too.
 - A 3px strip in the swatch colour runs along the top of the header.
+- On a phone (760px and below) the header cells stay on a single line: in the workspace cell the mono label sits above the workspace name (stacked, not side by side), and the name is cut with an ellipsis when it is too long, like the user name. Desktop keeps label and name side by side.
 - Surfaces are never tinted: no coloured background, card or band.
 
 ## Operations

@@ -98,8 +98,8 @@
       <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
     </a>
     {#if user}
-      <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:border-t max-[760px]:border-line">
-        <a href="/" class="cell" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
+      <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
+        <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} />
         {#if inWorkspace && workspace}
           <a href={categoriesPath(workspace.id)} class="cell max-[760px]:hidden" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>

@@ -59,7 +59,8 @@
   <summary bind:this={summary} class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
-      <span class="min-w-0 truncate"><span class="label mr-2">{m.workspace_label()}</span>{current.name}</span>
+      <!-- On a phone the label sits above the name, which is cut with an ellipsis, so the header stays on one line. -->
+      <span class="min-w-0 truncate max-[760px]:flex max-[760px]:flex-col"><span class="label mr-2 max-[760px]:mr-0">{m.workspace_label()}</span><span data-ws-name class="max-[760px]:truncate">{current.name}</span></span>
     {:else}
       <span>{m.workspace_choose()}</span>
     {/if}

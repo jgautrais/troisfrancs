@@ -60,6 +60,24 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await expect(wide.locator("header nav > a", { hasText: "Categories" })).toBeVisible();
   expect((await wide.locator("header").boundingBox())!.height, "desktop header is a single row").toBeLessThan(headerHeight);
   await wide.close();
+  // One line on a phone, even with a long workspace name: the label sits above the name, which is cut with an ellipsis.
+  const renamed = await page.request.patch(`/api/workspaces/${home.split("/").pop()}`, {
+    data: { name: "Famille Montgolfier-Delacroix (joint)" },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(renamed.status()).toBe(200);
+  const stacked = async (where: string) => {
+    await page.waitForLoadState("networkidle");
+    const tops = await page.evaluate(() => [...document.querySelectorAll("header nav > a, header nav summary")].filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `${where}: header cells share one line ${tops}`).toBe(1);
+    const label = (await page.locator("header nav details summary .label").first().boundingBox())!;
+    const name = (await page.locator("header nav details summary [data-ws-name]").first().boundingBox())!;
+    expect(name.y, `${where}: name under label`).toBeGreaterThanOrEqual(label.y + label.height - 1);
+    await expectFits(where);
+  };
+  await page.reload();
+  await expect(page.getByText("Hello")).toBeVisible();
+  await stacked("home, long workspace name");
   await page.locator('[data-account="Main"] a').click();
   await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
   await expectFits("account");
