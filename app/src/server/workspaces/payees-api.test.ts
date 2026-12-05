@@ -1,0 +1,200 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { createApp } from "../app";
+import { createDb } from "../db";
+import { runMigrations } from "../db/migrate";
+import { financialAccount, operation, payee } from "../db/schema";
+import { generateId } from "../ids";
+import { generateSetupToken } from "../setup-token";
+import { createTestDatabase } from "../test-db";
+import { PAYEES_MAX } from "./payees";
+import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
+import { createScope } from "./scoped";
+
+const BASE_URL = "http://tf.test";
+const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>shell</title>");
+
+const cleanups: (() => Promise<void>)[] = [];
+afterAll(async () => {
+  await Promise.all(cleanups.map((c) => c()));
+}, 60_000);
+
+async function fresh() {
+  const testDb = await createTestDatabase();
+  const database = createDb(testDb.url);
+  await runMigrations(database);
+  cleanups.push(async () => {
+    await database.close();
+    await testDb.drop();
+  });
+  const setupToken = generateSetupToken();
+  const app = createApp({
+    version: "test",
+    webRoot,
+    database,
+    baseUrl: BASE_URL,
+    secret: "test-secret-test-secret-test-secret-0123",
+    setupToken,
+    access: { allowSignup: true },
+  });
+  const request = (path: string, init: RequestInit = {}) => app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) });
+  const f = await createIsolationFixture({ request, database, baseUrl: BASE_URL, setupToken });
+  const api = async (who: IsolationUser | undefined, method: string, path: string, body?: unknown) => {
+    const res = await f.as(who, path, {
+      method,
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const base = (u: IsolationUser) => `/api/workspaces/${u.workspaceId}/payees`;
+  const mk = (u: IsolationUser, name: unknown) => api(u, "POST", base(u), { name });
+  const list = async (u: IsolationUser) => (await api(u, "GET", base(u))).body.payees as any[];
+  const names = async (u: IsolationUser) => (await list(u)).map((p) => p.name);
+  const account = async (u: IsolationUser) => {
+    const id = generateId();
+    await database.db.insert(financialAccount).values({ id, workspaceId: u.workspaceId, name: "A", color: "blue", currency: "EUR", openingBalance: 0 });
+    return id;
+  };
+  const op = async (u: IsolationUser, accountId: string, payeeId: string | null, description: string | null) => {
+    const id = generateId();
+    await database.db.insert(operation).values({ id, workspaceId: u.workspaceId, accountId, amount: -100, date: "2026-03-01", description, payeeId });
+    return id;
+  };
+  const opRow = async (id: string) => (await database.db.select().from(operation).where(eq(operation.id, id)))[0];
+  return { f, api, base, mk, list, names, account, op, opRow, database };
+}
+
+const json = { "content-type": "application/json" };
+
+test("isolation: every payees route answers 404 to B and the administrator, 401 without a session", async () => {
+  const { f, mk } = await fresh();
+  const p = (await mk(f.a, "Bakery")).body;
+  const url = (w: string, rest = "") => `/api/workspaces/${w}/payees${rest}`;
+  const put = (method: string, body?: unknown) => ({ method, headers: json, body: body === undefined ? undefined : JSON.stringify(body) });
+  await expectWorkspaceIsolated(f, (w) => url(w));
+  await expectWorkspaceIsolated(f, (w) => url(w), put("POST", { name: "Intruder" }));
+  await expectWorkspaceIsolated(f, (w) => url(w, `/${p.id}`), put("PATCH", { name: "Hacked" }));
+  await expectWorkspaceIsolated(f, (w) => url(w, `/${p.id}`), put("DELETE"));
+});
+
+test("a payee of A reached through B's workspace is the same 404 as a missing one, and stays untouched", async () => {
+  const { f, api, base, mk, names } = await fresh();
+  const p = (await mk(f.a, "Bakery")).body;
+  const missing = await api(f.b, "PATCH", `${base(f.b)}/nope`, { name: "X" });
+  expect(missing.status).toBe(404);
+  for (const [method, body] of [["PATCH", { name: "Hacked" }], ["DELETE", undefined]] as const) {
+    const res = await api(f.b, method, `${base(f.b)}/${p.id}`, body);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual(missing.body);
+  }
+  expect(await names(f.a)).toEqual(["Bakery"]);
+  expect(await names(f.b)).toEqual([]);
+});
+
+test("creates a trimmed payee, refuses empty and 101-character names without writing", async () => {
+  const { f, mk, list } = await fresh();
+  const ok = await mk(f.a, " Café ");
+  expect(ok.status).toBe(201);
+  expect(ok.body).toMatchObject({ name: "Café", operationCount: 0, unlabelledCount: 0 });
+  for (const bad of ["", "   ", "x".repeat(101), 5, null, undefined]) {
+    const res = await mk(f.a, bad);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_name");
+  }
+  expect((await mk(f.a, "x".repeat(100))).status).toBe(201);
+  expect(await list(f.a)).toHaveLength(2);
+});
+
+test("a taken name (case and accents ignored) answers 409 name_taken on creation and renaming, in this workspace only", async () => {
+  const { f, api, base, mk, names } = await fresh();
+  const cafe = (await mk(f.a, "Café")).body;
+  const other = (await mk(f.a, "Other")).body;
+  for (const dup of ["cafe", "CAFÉ", " Cafe "]) {
+    const res = await mk(f.a, dup);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("name_taken");
+  }
+  const clash = await api(f.a, "PATCH", `${base(f.a)}/${other.id}`, { name: "cafe" });
+  expect(clash.status).toBe(409);
+  expect(clash.body.error).toBe("name_taken");
+  expect((await mk(f.b, "cafe")).status).toBe(201);
+  // Its own name, with another case or accents, is fine.
+  const self = await api(f.a, "PATCH", `${base(f.a)}/${cafe.id}`, { name: "CAFE" });
+  expect(self.status).toBe(200);
+  expect(self.body.name).toBe("CAFE");
+  expect((await api(f.a, "PATCH", `${base(f.a)}/${cafe.id}`, { name: "  " })).status).toBe(400);
+  expect(await names(f.a)).toEqual(["CAFE", "Other"]);
+});
+
+test("the list is in name order without accents or case, then by id", async () => {
+  const { f, list, mk } = await fresh();
+  for (const n of ["zèbre", "Éclair", "eclair2", "Apple", "banane", "École"]) await mk(f.a, n);
+  expect((await list(f.a)).map((p) => p.name)).toEqual(["Apple", "banane", "Éclair", "eclair2", "École", "zèbre"]);
+});
+
+test("the list counts the operations of each payee and those without description, in the same entry", async () => {
+  const { f, mk, list, api, base, account, op } = await fresh();
+  const a = (await mk(f.a, "A")).body;
+  const b = (await mk(f.a, "B")).body;
+  await mk(f.a, "C");
+  const acc = await account(f.a);
+  await op(f.a, acc, a.id, null);
+  await op(f.a, acc, a.id, null);
+  await op(f.a, acc, a.id, "Label");
+  await op(f.a, acc, b.id, "Label");
+  await op(f.a, acc, null, "No payee");
+  expect(await list(f.a)).toEqual([
+    { id: a.id, name: "A", operationCount: 3, unlabelledCount: 2 },
+    { id: b.id, name: "B", operationCount: 1, unlabelledCount: 0 },
+    expect.objectContaining({ name: "C", operationCount: 0, unlabelledCount: 0 }),
+  ]);
+  const renamed = await api(f.a, "PATCH", `${base(f.a)}/${a.id}`, { name: "A2" });
+  expect(renamed.body).toMatchObject({ operationCount: 3, unlabelledCount: 2 });
+});
+
+test("deleting a payee keeps its operations without payee: unlabelled ones take its name, labelled ones keep theirs", async () => {
+  const { f, mk, api, base, account, op, opRow, list } = await fresh();
+  const a = (await mk(f.a, "Bakery")).body;
+  const keep = (await mk(f.a, "Keep")).body;
+  const acc = await account(f.a);
+  const bare = await op(f.a, acc, a.id, null);
+  const labelled = await op(f.a, acc, a.id, "Bread");
+  const other = await op(f.a, acc, keep.id, null);
+  const res = await api(f.a, "DELETE", `${base(f.a)}/${a.id}`);
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ operationCount: 2, unlabelledCount: 1 });
+  expect(await opRow(bare)).toMatchObject({ payeeId: null, description: "Bakery" });
+  expect(await opRow(labelled)).toMatchObject({ payeeId: null, description: "Bread" });
+  expect(await opRow(other)).toMatchObject({ payeeId: keep.id, description: null });
+  expect((await list(f.a)).map((p) => p.name)).toEqual(["Keep"]);
+  expect((await api(f.a, "DELETE", `${base(f.a)}/${a.id}`)).status).toBe(404);
+});
+
+test("the 1001st payee answers 409 limit_reached; the limit is per workspace", async () => {
+  const { f, mk, list, database } = await fresh();
+  await database.db.insert(payee).values(
+    Array.from({ length: PAYEES_MAX - 1 }, (_, i) => ({ id: generateId(), workspaceId: f.a.workspaceId, name: `P ${i}` })),
+  );
+  expect((await mk(f.a, "Last")).status).toBe(201);
+  const over = await mk(f.a, "Over");
+  expect(over.status).toBe(409);
+  expect(over.body.error).toBe("limit_reached");
+  expect(await list(f.a)).toHaveLength(PAYEES_MAX);
+  expect((await mk(f.b, "Fine")).status).toBe(201);
+});
+
+test("two simultaneous creations at the limit create only one", async () => {
+  const { f, mk, list, database } = await fresh();
+  await database.db.insert(payee).values(
+    Array.from({ length: PAYEES_MAX - 1 }, (_, i) => ({ id: generateId(), workspaceId: f.a.workspaceId, name: `P ${i}` })),
+  );
+  const results = await Promise.all(Array.from({ length: 4 }, (_, i) => mk(f.a, `Race ${i}`)));
+  expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+  expect(results.filter((r) => r.status === 409 && r.body.error === "limit_reached")).toHaveLength(3);
+  expect(await list(f.a)).toHaveLength(PAYEES_MAX);
+});

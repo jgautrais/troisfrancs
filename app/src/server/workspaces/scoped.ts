@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, payee, subcategory, workspace } from "../db/schema";
@@ -175,10 +175,21 @@ export interface OperationQueries {
    * count what they answer about, not the whole workspace.
    */
   categoryCounts(categoryId?: string): Promise<CategoryCounts>;
+  /**
+   * Operations per payee, and among them those without description (they would take the payee's name on its deletion),
+   * in one grouped query. Payees without operation are absent from the map. With `payeeId`, only that payee is read.
+   */
+  payeeCounts(payeeId?: string): Promise<Map<string, PayeeCounts>>;
   /** Sum of the absolute values of every amount of the workspace (exact, whatever its size). */
   absoluteTotal(): Promise<bigint>;
   /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
   list(query: OperationListQuery): Promise<OperationPage>;
+}
+
+export interface PayeeCounts {
+  operationCount: number;
+  /** Operations of the payee whose description is null. */
+  unlabelledCount: number;
 }
 
 export interface CategoryCounts {
@@ -567,6 +578,22 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         if (r.subcategoryId !== null) bySubcategory.set(r.subcategoryId, r.n);
       }
       return { byCategory, bySubcategory, uncategorized };
+    },
+    payeeCounts: async (payeeId) => {
+      const rows = await db
+        .select({
+          payeeId: operation.payeeId,
+          n: count(),
+          unlabelled: sql<number>`count(*) filter (where ${operation.description} is null)`.mapWith(Number),
+        })
+        .from(operation)
+        .where(
+          payeeId === undefined
+            ? and(eq(operation.workspaceId, workspaceId), isNotNull(operation.payeeId))
+            : and(eq(operation.workspaceId, workspaceId), eq(operation.payeeId, payeeId)),
+        )
+        .groupBy(operation.payeeId);
+      return new Map(rows.map((r) => [r.payeeId!, { operationCount: r.n, unlabelledCount: r.unlabelled }]));
     },
     absoluteTotal: async () => {
       const [{ total }] = await db

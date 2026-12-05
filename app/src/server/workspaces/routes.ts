@@ -14,6 +14,7 @@ import {
 } from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation, deleteOperation, updateOperation } from "./operations";
+import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
@@ -111,6 +112,13 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.delete("/:id/categories/:categoryId/subcategories/:subcategoryId", async (c) =>
     respond(c, await deleteSubcategory(c.get("scope"), c.req.param("categoryId"), c.req.param("subcategoryId"))),
   );
+
+  routes.get("/:id/payees", async (c) => c.json(await listPayees(c.get("scope"))));
+  routes.post("/:id/payees", async (c) => respond(c, await createPayee(c.get("scope"), await body(c)), 201));
+  routes.patch("/:id/payees/:payeeId", async (c) =>
+    respond(c, await updatePayee(c.get("scope"), c.req.param("payeeId"), await body(c))),
+  );
+  routes.delete("/:id/payees/:payeeId", async (c) => respond(c, await deletePayee(c.get("scope"), c.req.param("payeeId"))));
 
   routes.post("/:id/operations", async (c) => respond(c, await createOperation(c.get("scope"), await body(c)), 201));
   routes.patch("/:id/operations/:operationId", async (c) =>
