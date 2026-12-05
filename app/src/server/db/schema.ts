@@ -255,5 +255,9 @@ export const operation = pgTable(
     // Filter of the list by payee inside an account / across the workspace, in the stable order.
     index("operation_account_payee_order").on(table.accountId, table.payeeId, table.date, table.createdAt, table.id),
     index("operation_workspace_payee_order").on(table.workspaceId, table.payeeId, table.date, table.createdAt, table.id),
+    // "No payee" (a third of the operations): partial, so the stable order is read straight from a smaller index and
+    // the count does not scan the other two thirds' entries.
+    index("operation_account_no_payee_order").on(table.accountId, table.date, table.createdAt, table.id).where(sql`${table.payeeId} is null`),
+    index("operation_workspace_no_payee_order").on(table.workspaceId, table.date, table.createdAt, table.id).where(sql`${table.payeeId} is null`),
   ],
 );

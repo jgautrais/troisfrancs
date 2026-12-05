@@ -1,0 +1,2 @@
+CREATE INDEX "operation_account_no_payee_order" ON "operation" USING btree ("account_id","date","created_at","id") WHERE "operation"."payee_id" is null;--> statement-breakpoint
+CREATE INDEX "operation_workspace_no_payee_order" ON "operation" USING btree ("workspace_id","date","created_at","id") WHERE "operation"."payee_id" is null;

@@ -17,6 +17,10 @@ const DAYS_BEFORE = 2000;
 const DAYS_SPREAD = 3000;
 const CATEGORIES = 8;
 const SUBCATEGORIES = 3;
+/** Payees of the workspace; a third of the operations have none, and 30% of those with one have no description. */
+export const PAYEES = 300;
+const NO_PAYEE_PERCENT = 33;
+const NO_DESCRIPTION_PERCENT = 30;
 
 /** Free-text labels, with accents and mixed case; a number is appended to each one. */
 const LABELS = [
@@ -71,6 +75,11 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
         values (${`${workspaceId}_c${c}_s${u}`}, ${workspaceId}, ${`${workspaceId}_c${c}`}, ${`Subcategory ${u}`})`);
     }
   }
+  // Names are a label and a number, so "café" and "mollat" match payees as well as descriptions.
+  await db.execute(sql`
+    insert into payee (id, workspace_id, name)
+    select ${workspaceId} || '_p' || g, ${workspaceId}, (${labels})[1 + g % ${LABELS.length}] || ' ' || (g / ${LABELS.length})
+    from generate_series(1, ${PAYEES}) as g`);
   const accounts: GeneratedAccount[] = [];
   for (const [index, size] of accountSizes.entries()) {
     const id = `${workspaceId}_a${index + 1}`;
@@ -87,18 +96,21 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
           hashtextextended(${index + 1} || ':' || g, ${SEED + 3}) & 2147483647 as h4,
           hashtextextended(${index + 1} || ':' || g, ${SEED + 4}) & 2147483647 as h5,
           hashtextextended(${index + 1} || ':' || g, ${SEED + 5}) & 2147483647 as h6,
-          hashtextextended(${index + 1} || ':' || g, ${SEED + 6}) & 2147483647 as h7
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 6}) & 2147483647 as h7,
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 7}) & 2147483647 as h8,
+          hashtextextended(${index + 1} || ':' || g, ${SEED + 8}) & 2147483647 as h9
         from generate_series(1, ${size}) as g
       ), dated as (
         select *, (${PERF_TODAY}::date - ${DAYS_BEFORE}::int + (h3 % ${DAYS_SPREAD})::int) as day from rows
       )
-      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at, category_id, subcategory_id)
+      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at, category_id, subcategory_id, payee_id)
       select
         ${id} || '_' || lpad(g::text, 7, '0'),
         ${workspaceId}, ${id},
         (case when h1 % 100 < 70 then -1 else 1 end) * (1 + h2 % 250000)::bigint,
         day,
-        (${labels})[1 + h5 % ${LABELS.length}] || ' ' || (h5 / ${LABELS.length}) % 1000,
+        case when h8 % 100 >= ${NO_PAYEE_PERCENT} and h9 % 100 < ${NO_DESCRIPTION_PERCENT} then null
+          else (${labels})[1 + h5 % ${LABELS.length}] || ' ' || (h5 / ${LABELS.length}) % 1000 end,
         case
           when day <= ${PERF_TODAY}::date - 14::int then h4 % 100 < 95
           when day <= ${PERF_TODAY}::date then h4 % 100 < 30
@@ -107,7 +119,8 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
         timestamp '2020-01-01' + g * interval '1 second',
         timestamp '2020-01-01' + g * interval '1 second',
         case when h6 % 10 < ${CATEGORIES} then ${workspaceId} || '_c' || (1 + h6 % 10) end,
-        case when h6 % 10 < ${CATEGORIES} and h7 % 2 = 0 then ${workspaceId} || '_c' || (1 + h6 % 10) || '_s' || (1 + (h7 / 2) % ${SUBCATEGORIES}) end
+        case when h6 % 10 < ${CATEGORIES} and h7 % 2 = 0 then ${workspaceId} || '_c' || (1 + h6 % 10) || '_s' || (1 + (h7 / 2) % ${SUBCATEGORIES}) end,
+        case when h8 % 100 >= ${NO_PAYEE_PERCENT} then ${workspaceId} || '_p' || (1 + (h8 / 100) % ${PAYEES}) end
       from dated`);
     accounts.push({ id, name, operations: size });
   }

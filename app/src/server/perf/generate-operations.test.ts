@@ -38,7 +38,7 @@ test("is deterministic: the same options give the same operations", async () => 
   await generateOperations(database.db, { workspaceId: "ws_perf_b", ...SMALL });
   const dump = (ws: string) =>
     rows<{ d: string }>(sql`
-      select string_agg(o.amount || '|' || o.date || '|' || o.description || '|' || o.cleared, ',' order by a.name, o.date, o.created_at, o.id) as d
+      select string_agg(o.amount || '|' || o.date || '|' || coalesce(o.description, '-') || '|' || coalesce(replace(o.payee_id, o.workspace_id, ''), '-') || '|' || o.cleared, ',' order by a.name, o.date, o.created_at, o.id) as d
       from operation o join financial_account a on a.id = o.account_id where o.workspace_id = ${ws}`);
   expect(await dump("ws_perf_a")).toEqual(await dump("ws_perf_b"));
 });
@@ -58,6 +58,21 @@ test("the data is varied: both signs, cleared or not, past and future, accents, 
   expect(r.labels as number).toBeGreaterThan(20);
   expect(r.shortest as number).toBeGreaterThanOrEqual(1);
   expect(r.longest as number).toBeLessThanOrEqual(200);
+});
+
+test("payees: a third of the operations have none, some with a payee have no description, every operation has one of the two", async () => {
+  const [r] = await rows<Record<string, number>>(sql`
+    select count(*)::int as total,
+      count(*) filter (where payee_id is null)::int as no_payee,
+      count(*) filter (where description is null)::int as no_description,
+      count(*) filter (where description is null and payee_id is null)::int as neither,
+      count(distinct payee_id)::int as payees
+    from operation where workspace_id = 'ws_perf_a'`);
+  expect(r.no_payee / r.total).toBeGreaterThan(0.25);
+  expect(r.no_payee / r.total).toBeLessThan(0.4);
+  expect(r.no_description / r.total).toBeGreaterThan(0.1);
+  expect(r.neither).toBe(0);
+  expect(r.payees).toBeGreaterThan(100);
 });
 
 test("the workspace can be removed with all its data", async () => {

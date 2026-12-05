@@ -7,7 +7,7 @@ import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
-import { createScope, NO_CATEGORY, type OperationListQuery } from "../workspaces/scoped";
+import { createScope, NO_CATEGORY, NO_PAYEE, type OperationListQuery } from "../workspaces/scoped";
 import { generateOperations, PERF_TODAY } from "./generate-operations";
 import { formatTable, median, type Measure } from "./measure";
 
@@ -118,6 +118,18 @@ perf(
         ["filter category + search q (café)", list({ categoryId: "ws_perf_c5", q: "café" }), true],
         ["filter category, whole workspace", workspaceList({ categoryId: "ws_perf_c6" }), true],
         ["filter no category, whole workspace", workspaceList({ categoryId: NO_CATEGORY }), true],
+        ["search q (payee name or description), accented (café)", list({ q: "café" }), true],
+        ["search q (payee name or description), rare term (mollat)", list({ q: "mollat" }), true],
+        ["search q (payee name or description), no match (zorglub)", list({ q: "zorglub" }), true],
+        ["search q (payee name or description) + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
+        ["search q (payee name or description), whole workspace (mollat)", workspaceList({ q: "mollat" }), false],
+        ["filter payee, page 1, total", list({ payeeId: "ws_perf_p7" }), true],
+        ["filter payee, sort amount desc", list({ payeeId: "ws_perf_p8", sort: "amount" }), true],
+        ["filter payee, date asc, page 5", list({ payeeId: "ws_perf_p9", dir: "asc", page: 5 }), true],
+        ["filter payee + period (one year) + money out", list({ payeeId: "ws_perf_p10", from: day(-365), to: day(0), direction: "out" }), true],
+        ["filter payee, whole workspace", workspaceList({ payeeId: "ws_perf_p11" }), true],
+        ["filter no payee", list({ payeeId: NO_PAYEE }), true],
+        ["filter no payee, whole workspace", workspaceList({ payeeId: NO_PAYEE }), true],
         ["balances: GET accounts (today and until)", async () => {
           const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, until: day(31) });
           if (!out.ok) throw new Error("balances refused");
