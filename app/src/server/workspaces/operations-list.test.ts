@@ -391,3 +391,101 @@ test("category filter: unknown or foreign category or subcategory gives an empty
   expect((await list(`categoryId=`)).status).toBe(400);
   expect((await list(`subcategoryId=`)).status).toBe(400);
 });
+
+/** The 12 operations of the milestone: 4 at "Café du coin" without description, 2 there with one, 3 "Café" without payee, 3 plain. */
+async function withPayees() {
+  const ctx = await fresh();
+  const acc = await ctx.account();
+  const pay = async (s: typeof ctx.scope, name: string) => {
+    const row = await s.payees.insert({ name });
+    if (row === "name_taken") throw new Error("name taken");
+    return row;
+  };
+  const cafe = await pay(ctx.scope, "Café du coin");
+  for (let i = 0; i < 4; i++) await ctx.add(acc.id, { description: undefined, payeeId: cafe.id, date: `2026-03-0${i + 1}`, amount: -100 - i });
+  for (let i = 0; i < 2; i++) await ctx.add(acc.id, { description: `Menu ${i}`, payeeId: cafe.id, date: `2026-03-1${i}`, amount: 500 + i });
+  for (let i = 0; i < 3; i++) await ctx.add(acc.id, { description: `Café ${i}`, date: `2026-03-2${i}`, amount: -200 - i });
+  for (let i = 0; i < 3; i++) await ctx.add(acc.id, { description: `Loyer ${i}`, date: `2026-04-0${i + 1}`, amount: -900 - i });
+  return { ...ctx, acc, cafe, pay };
+}
+
+test("search: finds the name of a payee, the description, or both, one row each", async () => {
+  const { list, acc, scope, add, pay } = await withPayees();
+  const body = (await list("q=cafe")).body;
+  expect(body.total).toBe(9);
+  expect(new Set(body.operations.map((o: any) => o.id)).size).toBe(body.operations.length);
+  // Description and payee name both match the same operation: one row.
+  const both = await pay(scope, "Café Zen");
+  await add(acc.id, { description: "Café noir", payeeId: both.id });
+  expect((await list("q=cafe")).body.total).toBe(10);
+  expect((await list("q=CAFÉ%20DU")).body.total).toBe(6);
+  // Wildcards are literal in the payee name too.
+  const odd = await pay(scope, "100% pain_");
+  await add(acc.id, { description: undefined, payeeId: odd.id });
+  expect((await list(`q=${encodeURIComponent("100%")}`)).body.total).toBe(1);
+  expect((await list(`q=${encodeURIComponent("n_")}`)).body.total).toBe(1);
+  expect((await list(`q=${encodeURIComponent("%")}`)).body.total).toBe(1);
+  expect((await list("q=zorglub")).body.total).toBe(0);
+});
+
+test("payee filter: one payee, none, counts and the row carries payeeId and payeeName", async () => {
+  const { list, cafe } = await withPayees();
+  const mine = (await list(`payeeId=${cafe.id}`)).body;
+  expect(mine.total).toBe(6);
+  expect(mine.operations.every((o: any) => o.payeeId === cafe.id && o.payeeName === "Café du coin")).toBe(true);
+  expect(mine.operations.filter((o: any) => o.description === null)).toHaveLength(4);
+  const none = (await list("payeeId=none")).body;
+  expect(none.total).toBe(6);
+  expect(none.operations.every((o: any) => o.payeeId === null && o.payeeName === null)).toBe(true);
+  expect((await list("payeeId=")).status).toBe(400);
+  expect((await list(`payeeId=${"x".repeat(65)}`)).status).toBe(400);
+});
+
+test("payee filter: an unknown or foreign identifier is ignored, with no visible difference", async () => {
+  const { f, list, pay } = await withPayees();
+  const theirs = await pay(createScope(f.app.database, f.b.workspaceId), "Café du coin");
+  const plain = (await list("")).body;
+  const unknown = await list("payeeId=AAAAAAAAAAAA");
+  const foreign = await list(`payeeId=${theirs.id}`);
+  expect(unknown.status).toBe(200);
+  expect(unknown.body).toEqual(foreign.body);
+  expect(unknown.body.total).toBe(plain.total);
+  // The other filters still apply.
+  expect((await list("payeeId=AAAAAAAAAAAA&q=loyer")).body.total).toBe(3);
+  expect((await list(`payeeId=${theirs.id}&q=loyer`)).body).toEqual((await list("payeeId=AAAAAAAAAAAA&q=loyer")).body);
+});
+
+test("payee filter: combines with period, cleared, direction, category, search, sort and pagination; no running balance", async () => {
+  const { list, cafe, acc, scope, add } = await withPayees();
+  expect((await list(`payeeId=${cafe.id}&from=2026-03-03&to=2026-03-10`)).body.total).toBe(3);
+  expect((await list(`payeeId=${cafe.id}&direction=in`)).body.total).toBe(2);
+  expect((await list(`payeeId=${cafe.id}&cleared=yes`)).body.total).toBe(0);
+  expect((await list(`payeeId=${cafe.id}&q=menu`)).body.total).toBe(2);
+  expect((await list(`payeeId=none&q=cafe`)).body.total).toBe(3);
+  const cat = (await scope.categories.insert({ name: "Sorties", swatch: "red" })) as { id: string };
+  await add(acc.id, { description: "Resto", payeeId: cafe.id, categoryId: cat.id });
+  expect((await list(`payeeId=${cafe.id}&categoryId=${cat.id}`)).body.total).toBe(1);
+  const p2 = (await list(`payeeId=${cafe.id}&pageSize=4&page=2&sort=amount&dir=asc`)).body;
+  expect(p2).toMatchObject({ total: 7, page: 2 });
+  expect(p2.operations).toHaveLength(3);
+  const filtered = (await list(`accountId=${acc.id}&payeeId=${cafe.id}`)).body;
+  expect(filtered.hasRunningBalance).toBe(false);
+  expect(filtered.operations.every((o: any) => o.runningBalance === null)).toBe(true);
+  expect((await list(`accountId=${acc.id}&payeeId=none`)).body.hasRunningBalance).toBe(false);
+  expect((await list(`accountId=${acc.id}`)).body.hasRunningBalance).toBe(true);
+});
+
+test("description sort: operations without description keep a stable order", async () => {
+  const { list } = await withPayees();
+  for (const dir of ["asc", "desc"]) {
+    const first = (await list(`sort=description&dir=${dir}`)).body.operations.map((o: any) => o.id);
+    expect((await list(`sort=description&dir=${dir}`)).body.operations.map((o: any) => o.id)).toEqual(first);
+    const p1 = (await list(`sort=description&dir=${dir}&pageSize=5`)).body.operations.map((o: any) => o.id);
+    const p2 = (await list(`sort=description&dir=${dir}&pageSize=5&page=2`)).body.operations.map((o: any) => o.id);
+    expect(new Set([...p1, ...p2]).size).toBe(10);
+  }
+  const asc = (await list("sort=description&dir=asc")).body.operations.map((o: any) => o.description);
+  const desc = (await list("sort=description&dir=desc")).body.operations.map((o: any) => o.description);
+  expect(asc.slice(-4)).toEqual([null, null, null, null]);
+  expect(desc.slice(0, 4)).toEqual([null, null, null, null]);
+});

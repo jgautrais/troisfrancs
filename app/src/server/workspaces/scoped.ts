@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, payee, subcategory, workspace } from "../db/schema";
@@ -212,6 +212,9 @@ export interface OperationSums {
 /** Reserved `categoryId` of the list filter: operations without category. Never an identifier (12 base62 characters). */
 export const NO_CATEGORY = "none";
 
+/** Reserved `payeeId` of the list filter: operations without payee. Never an identifier (12 base62 characters). */
+export const NO_PAYEE = "none";
+
 /** A page of the operations of a workspace; every field was validated by `operations-list.ts`. */
 export interface OperationListQuery {
   accountId?: string;
@@ -220,7 +223,7 @@ export interface OperationListQuery {
   to?: string;
   cleared?: boolean;
   direction?: "in" | "out";
-  /** Raw text to search for in the description (wildcards are escaped here). */
+  /** Raw text to search for in the description or the name of a payee (wildcards are escaped here). */
   q?: string;
   /**
    * A category of the workspace (its subcategories included), or `NO_CATEGORY` for the operations without one.
@@ -229,6 +232,11 @@ export interface OperationListQuery {
   categoryId?: string;
   /** One subcategory alone. With a `categoryId` it does not belong to (or `NO_CATEGORY`), it is ignored. */
   subcategoryId?: string;
+  /**
+   * A payee of the workspace, or `NO_PAYEE` for the operations without one. An unknown or foreign identifier is
+   * ignored (the filter is dropped, as if it was not given).
+   */
+  payeeId?: string;
   sort: "date" | "amount" | "description";
   dir: "asc" | "desc";
   /** Offset pagination, `page` from 1. */
@@ -620,7 +628,19 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
         // `unaccent_immutable` is the function of the trigram index (migration 0007).
         const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
-        conditions.push(sql`unaccent_immutable(${operation.description}) ilike unaccent_immutable(${pattern}::text)`);
+        const byDescription = sql`unaccent_immutable(${operation.description}) ilike unaccent_immutable(${pattern}::text)`;
+        // The payees whose name matches come first, so the description test keeps its trigram index.
+        const matching = await db
+          .select({ id: payee.id })
+          .from(payee)
+          .where(and(eq(payee.workspaceId, workspaceId), sql`unaccent_immutable(${payee.name}) ilike unaccent_immutable(${pattern}::text)`));
+        conditions.push(matching.length > 0 ? or(byDescription, inArray(operation.payeeId, matching.map((p) => p.id))) : byDescription);
+      }
+      if (q.payeeId === NO_PAYEE) conditions.push(isNull(operation.payeeId));
+      else if (q.payeeId !== undefined) {
+        // An identifier that is not a payee of this workspace (unknown or foreign) drops the filter without a trace.
+        const [known] = await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, q.payeeId)));
+        if (known) conditions.push(eq(operation.payeeId, q.payeeId));
       }
       if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId));
       else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
