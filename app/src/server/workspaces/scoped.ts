@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { category, financialAccount, operation, subcategory, workspace } from "../db/schema";
+import { category, financialAccount, operation, payee, subcategory, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
@@ -47,8 +47,11 @@ export interface OperationView {
   amount: number;
   /** "YYYY-MM-DD", never converted through a time zone. */
   date: string;
-  description: string;
+  /** Null when the operation has a payee and no description. */
+  description: string | null;
   cleared: boolean;
+  /** Null when the operation has no payee. */
+  payeeId: string | null;
   /** Null when the operation has no category; a subcategory always comes with its category. */
   categoryId: string | null;
   subcategoryId: string | null;
@@ -62,8 +65,11 @@ export interface OperationInput {
   accountId: string;
   amount: number;
   date: string;
-  description: string;
+  /** At least one of `description` and `payeeId` must be set (the database refuses an operation with neither). */
+  description: string | null;
   cleared?: boolean;
+  /** A payee of this workspace; one of another workspace is as unknown as a missing one. */
+  payeeId?: string | null;
   categoryId?: string | null;
   /** Needs `categoryId` (or the operation's current category on update), and must belong to it. */
   subcategoryId?: string | null;
@@ -94,6 +100,28 @@ export interface CategoryQueries {
   remove(id: string): Promise<boolean>;
 }
 
+export interface PayeeView {
+  id: string;
+  name: string;
+}
+
+export interface PayeeInput {
+  name: string;
+}
+
+/** Queries on the payees of one workspace. */
+export interface PayeeQueries {
+  /** Name order, regardless of case and accents. */
+  list(): Promise<PayeeView[]>;
+  get(id: string): Promise<PayeeView | undefined>;
+  count(): Promise<number>;
+  /** `"name_taken"` when the name (case and accents ignored) is already used in the workspace. */
+  insert(input: PayeeInput): Promise<PayeeView | "name_taken">;
+  update(id: string, changes: PayeeInput): Promise<PayeeView | "name_taken" | undefined>;
+  /** Its operations stay without payee; those without description take its name (trigger of the database). */
+  remove(id: string): Promise<boolean>;
+}
+
 export interface SubcategoryView {
   id: string;
   categoryId: string;
@@ -120,7 +148,7 @@ export interface SubcategoryQueries {
 }
 
 /**
- * Queries on the operations of one workspace. An `accountId`, `categoryId` or `subcategoryId` of another workspace
+ * Queries on the operations of one workspace. An `accountId`, `payeeId`, `categoryId` or `subcategoryId` of another workspace
  * (or a subcategory that is not one of the category) is as unknown as a missing one: `insert` and `update` answer
  * `undefined`. On `update`, a new `categoryId` without `subcategoryId` clears the subcategory. Lists and balances come with their own queries.
  */
@@ -227,12 +255,20 @@ export interface WorkspaceScope {
   readonly categories: CategoryQueries;
   /** Subcategory queries of the workspace. */
   readonly subcategories: SubcategoryQueries;
+  /** Payee queries of the workspace. */
+  readonly payees: PayeeQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
    * a limit or a uniqueness check. The queries given to `fn` belong to that transaction.
    */
   locked<T>(
-    fn: (accounts: AccountQueries, operations: OperationQueries, categories: CategoryQueries, subcategories: SubcategoryQueries) => Promise<T>,
+    fn: (
+      accounts: AccountQueries,
+      operations: OperationQueries,
+      categories: CategoryQueries,
+      subcategories: SubcategoryQueries,
+      payees: PayeeQueries,
+    ) => Promise<T>,
   ): Promise<T>;
   /** Condition restricting a business table to this workspace: `and(scope.inWorkspace(t.workspaceId), ...)`. */
   inWorkspace(column: AnyPgColumn): SQL;
@@ -293,6 +329,31 @@ function categoryQueries(db: Handle, workspaceId: string): CategoryQueries {
         return row;
       }),
     remove: async (id) => (await db.delete(category).where(mine(id)).returning({ id: category.id })).length > 0,
+  };
+}
+
+const payeeColumns = { id: payee.id, name: payee.name };
+
+function payeeQueries(db: Handle, workspaceId: string): PayeeQueries {
+  const mine = (id?: string) => (id === undefined ? eq(payee.workspaceId, workspaceId) : and(eq(payee.workspaceId, workspaceId), eq(payee.id, id)));
+  return {
+    list: () => db.select(payeeColumns).from(payee).where(mine()).orderBy(nameOrder(payee.name), asc(payee.id)),
+    get: async (id) => (await db.select(payeeColumns).from(payee).where(mine(id)))[0],
+    count: async () => (await db.select({ n: count() }).from(payee).where(mine()))[0].n,
+    insert: (input) =>
+      guardedWrite(db, async (handle) => {
+        const [row] = await handle
+          .insert(payee)
+          .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+          .returning(payeeColumns);
+        return row;
+      }),
+    update: (id, changes) =>
+      guardedWrite(db, async (handle) => {
+        const [row] = await handle.update(payee).set({ ...changes, updatedAt: new Date() }).where(mine(id)).returning(payeeColumns);
+        return row;
+      }),
+    remove: async (id) => (await db.delete(payee).where(mine(id)).returning({ id: payee.id })).length > 0,
   };
 }
 
@@ -381,6 +442,7 @@ const operationColumns = {
   date: operation.date,
   description: operation.description,
   cleared: operation.cleared,
+  payeeId: operation.payeeId,
   categoryId: operation.categoryId,
   subcategoryId: operation.subcategoryId,
 };
@@ -410,6 +472,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     return subcategoryId === null || (await ownsSubcategory(categoryId, subcategoryId));
   };
   const mine = (id: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.id, id));
+  const ownsPayee = async (payeeId: string) =>
+    (await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, payeeId)))).length > 0;
   const ownsAccount = async (accountId: string) =>
     (
       await db
@@ -429,6 +493,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
   return {
     insert: async (input) => {
       if (!(await ownsAccount(input.accountId))) return undefined;
+      if (input.payeeId != null && !(await ownsPayee(input.payeeId))) return undefined;
       if (!(await checkedCategories(input.categoryId ?? null, input.subcategoryId ?? null))) return undefined;
       const [row] = await db
         .insert(operation)
@@ -440,6 +505,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     get,
     update: async (id, changes) => {
       if (changes.accountId !== undefined && !(await ownsAccount(changes.accountId))) return undefined;
+      if (changes.payeeId != null && !(await ownsPayee(changes.payeeId))) return undefined;
       let { categoryId, subcategoryId } = changes;
       if (categoryId !== undefined || subcategoryId !== undefined) {
         const current = (await db.select(operationColumns).from(operation).where(mine(id)))[0];
@@ -634,10 +700,11 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     operations: operationQueries(database.db, workspaceId),
     categories: categoryQueries(database.db, workspaceId),
     subcategories: subcategoryQueries(database.db, workspaceId),
+    payees: payeeQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
-        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId));
+        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId), payeeQueries(tx, workspaceId));
       }),
   };
 }

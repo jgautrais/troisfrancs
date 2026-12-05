@@ -347,3 +347,47 @@ test("an operation row with a subcategory outside its category is refused", asyn
   ).rejects.toThrow(/not a subcategory of category/);
   expect(((await database.db.execute(sql`select 1 from category where name in ('One', 'Two')`)) as unknown as unknown[]).length).toBe(0);
 });
+
+test("payee rows are referenced by name, and an operation may have a payee and no description", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  await loadFixtures(database, {
+    tables: {
+      financial_account: [{ workspaceId: row.id, name: "Payee account", color: "blue", currency: "EUR", openingBalance: 0 }],
+      // Listed out of order on purpose: the loader inserts them in table order.
+      operation: [
+        { workspaceId: row.id, accountId: { $account: "Payee account" }, amount: -500, date: "2026-03-01", payeeId: { $payee: "CAFÉ" } },
+        { workspaceId: row.id, accountId: { $account: "Payee account" }, amount: -700, date: "2026-03-02", description: "Plain" },
+      ],
+      payee: [{ workspaceId: row.id, name: " Café " }],
+    },
+  }, { today });
+  const rows = (await database.db.execute(sql`
+    select o.description, p.name as payee from operation o left join payee p on p.id = o.payee_id
+    where o.workspace_id = ${row.id} and o.account_id = (select id from financial_account where name = 'Payee account' and workspace_id = ${row.id})
+    order by o.amount`)) as unknown as { description: string | null; payee: string | null }[];
+  expect(rows).toEqual([
+    { description: "Plain", payee: null },
+    { description: null, payee: "Café" },
+  ]);
+});
+
+test("bad payee rows are refused before anything is inserted", async () => {
+  const [row] = await workspaceRows(SEED_USER.email);
+  const settings = await countRows("app_settings");
+  const pay = { workspaceId: row.id, name: "Café" };
+  const op = { workspaceId: row.id, accountId: { $account: "Payee account" }, amount: 1, date: "2026-03-01" };
+  const cases: Record<string, Record<string, unknown>[]>[] = [
+    { payee: [{ ...pay, name: "" }] },
+    { payee: [{ ...pay, name: "x".repeat(101) }] },
+    { payee: [{ ...pay, workspaceId: undefined }] },
+    { payee: [pay, { ...pay, name: "CAFE" }] },
+    { payee: [{ ...pay, workspaceId: "nowhere" }] },
+    { payee: [pay], operation: [{ ...op }] },
+    { payee: [pay], operation: [{ ...op, payeeId: { $payee: "Absent" } }] },
+    { payee: [pay], operation: [{ ...op, payeeId: "raw" }] },
+  ];
+  for (const tables of cases) {
+    await expect(loadFixtures(database, { tables: { app_settings: [{ key: "half5", value: "v" }], ...tables } }, { today })).rejects.toThrow();
+    expect(await countRows("app_settings")).toBe(settings);
+  }
+});

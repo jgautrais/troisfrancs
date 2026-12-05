@@ -100,6 +100,7 @@ test("rows carry the account, the date and the cleared flag", async () => {
       cleared: true,
       categoryId: null,
       subcategoryId: null,
+      payeeId: null,
       categoryName: null,
       categorySwatch: null,
       subcategoryName: null,

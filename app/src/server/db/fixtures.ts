@@ -9,7 +9,7 @@ import { generateId } from "../ids";
 import { isSwatch } from "../swatches";
 import { cleanName } from "../workspaces/service";
 import { defaultWorkspaceName } from "../workspaces";
-import { appSettings, category, financialAccount, operation, subcategory, user, workspace, workspaceMember } from "./schema";
+import { appSettings, category, financialAccount, operation, payee, subcategory, user, workspace, workspaceMember } from "./schema";
 
 /**
  * A date written relative to the day the fixtures are loaded, so that sample data always looks recent.
@@ -61,6 +61,7 @@ export const FIXTURE_TABLES: Record<string, PgTable> = {
   financial_account: financialAccount,
   category,
   subcategory,
+  payee,
   operation,
 };
 
@@ -151,7 +152,8 @@ const isAccountRef = (value: unknown): value is AccountRef =>
 
 /**
  * Checks the `operation` rows of a set with the rules of the service: non-zero integer amount within bounds, valid
- * calendar day, description of 1 to 200 characters once trimmed, a workspace and an account.
+ * calendar day, description of 1 to 200 characters once trimmed (optional with a payee, but one of the two is needed),
+ * a workspace and an account.
  */
 export function validateOperations(rows: Record<string, unknown>[]) {
   rows.forEach((row, i) => {
@@ -159,8 +161,12 @@ export function validateOperations(rows: Record<string, unknown>[]) {
     if (!isValidMinor(row.amount) || row.amount === 0) throw new Error(`Fixtures: ${label}: amount must be a non-zero integer in minor units within bounds`);
     const day = typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? new Date(`${row.date}T00:00:00Z`) : undefined;
     if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== row.date) throw new Error(`Fixtures: ${label}: date must be a valid YYYY-MM-DD day`);
-    const description = typeof row.description === "string" ? row.description.trim() : "";
-    if (description.length < 1 || description.length > 200) throw new Error(`Fixtures: ${label}: description must have 1 to 200 characters`);
+    const noDescription = row.description === undefined || row.description === null;
+    if (noDescription && row.payeeId === undefined) throw new Error(`Fixtures: ${label}: needs a description or a payeeId`);
+    if (!noDescription) {
+      const description = typeof row.description === "string" ? row.description.trim() : "";
+      if (description.length < 1 || description.length > 200) throw new Error(`Fixtures: ${label}: description must have 1 to 200 characters`);
+    }
     if (row.workspaceId === undefined) throw new Error(`Fixtures: ${label}: needs a workspaceId`);
     if (row.accountId === undefined) throw new Error(`Fixtures: ${label}: needs an accountId`);
     if (row.cleared !== undefined && typeof row.cleared !== "boolean") throw new Error(`Fixtures: ${label}: cleared must be a boolean`);
@@ -181,6 +187,14 @@ const isCategoryRef = (value: unknown): value is CategoryRef =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "$category" in value;
 const isSubcategoryRef = (value: unknown): value is SubcategoryRef =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "$subcategory" in value;
+
+/** Reference to a payee of the same workspace by name (case and accents ignored), in the set or stored. */
+export interface PayeeRef {
+  $payee: string;
+}
+
+const isPayeeRef = (value: unknown): value is PayeeRef =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && "$payee" in value;
 
 /** Same rule as the unique indexes of `category` and `subcategory`: case and accents ignored. */
 const nameKey = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -212,6 +226,26 @@ export function validateCategories(categories: Record<string, unknown>[], subcat
     if (seenSub.has(key)) throw new Error(`Fixtures: ${label}: name already used in the category`);
     seenSub.add(key);
   }
+}
+
+/** Checks the `payee` rows of a set: 1 to 100 characters once trimmed, names unique per workspace like the index. */
+export function validatePayees(rows: Record<string, unknown>[]) {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const label = `payee "${String(row.name)}"`;
+    const name = cleanPayeeName(row.name);
+    if (!name) throw new Error(`Fixtures: ${label}: name must have 1 to 100 characters`);
+    if (row.workspaceId === undefined) throw new Error(`Fixtures: ${label}: needs a workspaceId`);
+    const owner = isWorkspaceRef(row.workspaceId) ? `ref:${row.workspaceId.$workspace}` : `id:${String(row.workspaceId)}`;
+    const key = `${owner}\0${nameKey(name)}`;
+    if (seen.has(key)) throw new Error(`Fixtures: ${label}: name already used in the workspace`);
+    seen.add(key);
+  }
+}
+
+function cleanPayeeName(value: unknown): string | undefined {
+  const name = typeof value === "string" ? value.trim() : "";
+  return name.length >= 1 && name.length <= 100 ? name : undefined;
 }
 
 function cleanCategoryName(value: unknown): string | undefined {
@@ -266,7 +300,7 @@ async function resolveWorkspaces(database: Database, rows: Row[], setUserIds: st
  * Operations: the workspace by name or id, the account by `{ $account: name }` (among the accounts of that workspace,
  * in the set or already stored) or by id, the description trimmed. `accounts` are the resolved account rows of the set.
  */
-async function resolveOperations(database: Database, rows: Row[], setUserIds: string[], accounts: Row[], categories: Row[] = [], subcategories: Row[] = []) {
+async function resolveOperations(database: Database, rows: Row[], setUserIds: string[], accounts: Row[], categories: Row[] = [], subcategories: Row[] = [], payees: Row[] = []) {
   const resolve = await workspaceResolver(database, setUserIds);
   const stored = await database.db
     .select({ id: financialAccount.id, name: financialAccount.name, workspaceId: financialAccount.workspaceId })
@@ -276,6 +310,8 @@ async function resolveOperations(database: Database, rows: Row[], setUserIds: st
   const knownCategories = [...storedCategories, ...categories.map((c) => ({ id: String(c.id), name: String(c.name), workspaceId: String(c.workspaceId) }))];
   const storedSubcategories = await database.db.select({ id: subcategory.id, name: subcategory.name, categoryId: subcategory.categoryId }).from(subcategory);
   const knownSubcategories = [...storedSubcategories, ...subcategories.map((s) => ({ id: String(s.id), name: String(s.name), categoryId: String(s.categoryId) }))];
+  const storedPayees = await database.db.select({ id: payee.id, name: payee.name, workspaceId: payee.workspaceId }).from(payee);
+  const knownPayees = [...storedPayees, ...payees.map((p) => ({ id: String(p.id), name: String(p.name), workspaceId: String(p.workspaceId) }))];
   const start = Date.now();
   return rows.map((row, i) => {
     const workspaceId = resolve(row.workspaceId) as string;
@@ -304,7 +340,16 @@ async function resolveOperations(database: Database, rows: Row[], setUserIds: st
     } else if (row.categoryId !== undefined || row.subcategoryId !== undefined) {
       throw new Error(`Fixtures: operation #${i + 1}: categoryId must be { $category: name }, and subcategoryId { $subcategory: name } with it`);
     }
-    return { id: generateId(), createdAt: when, updatedAt: when, ...row, workspaceId, accountId, ...picked, description: String(row.description).trim() } as Row;
+    if (isPayeeRef(row.payeeId)) {
+      const wanted = nameKey(row.payeeId.$payee);
+      const found = knownPayees.filter((p) => p.workspaceId === workspaceId && nameKey(p.name) === wanted);
+      if (found.length !== 1) throw new Error(`Fixtures: operation #${i + 1}: payee "${row.payeeId.$payee}" matches ${found.length} payees of its workspace, expected exactly one`);
+      picked.payeeId = found[0].id;
+    } else if (row.payeeId !== undefined && row.payeeId !== null) {
+      throw new Error(`Fixtures: operation #${i + 1}: payeeId must be { $payee: name }`);
+    }
+    const description = row.description === undefined || row.description === null ? null : String(row.description).trim();
+    return { id: generateId(), createdAt: when, updatedAt: when, ...row, workspaceId, accountId, ...picked, description } as Row;
   });
 }
 
@@ -320,6 +365,7 @@ async function checkWorkspaceTargets(database: Database, set: FixtureSet, listed
     ...(set.tables?.operation ?? []).map((row, i) => ({ label: `operation #${i + 1}`, target: row.workspaceId })),
     ...(set.tables?.category ?? []).map((row) => ({ label: `category "${String(row.name)}"`, target: row.workspaceId })),
     ...(set.tables?.subcategory ?? []).map((row) => ({ label: `subcategory "${String(row.name)}"`, target: row.workspaceId })),
+    ...(set.tables?.payee ?? []).map((row) => ({ label: `payee "${String(row.name)}"`, target: row.workspaceId })),
   ];
   if (rows.length === 0) return;
   const stored = await database.db.select({ id: workspace.id, name: workspace.name }).from(workspace);
@@ -373,6 +419,7 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   prepare(expected);
   validateFinancialAccounts(set.tables?.financial_account ?? []);
   validateCategories(set.tables?.category ?? [], set.tables?.subcategory ?? []);
+  validatePayees(set.tables?.payee ?? []);
   validateOperations(prepare(expected).find(([name]) => name === "operation")?.[1] ?? []);
   await checkWorkspaceTargets(database, set, listed);
   const setUserIds: string[] = [];
@@ -388,12 +435,14 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   const categoryRows = await resolveWorkspaces(database, rowsOf("category"), setUserIds, cleanCategoryName);
   const storedCategories = await database.db.select({ id: category.id, name: category.name, workspaceId: category.workspaceId }).from(category);
   const subcategoryRows = resolveSubcategories(await resolveWorkspaces(database, rowsOf("subcategory"), setUserIds, cleanCategoryName), categoryRows, storedCategories);
+  const payeeRows = await resolveWorkspaces(database, rowsOf("payee"), setUserIds, cleanPayeeName);
   const ready: (readonly [string, Row[]])[] = [];
   for (const [name, rows] of prepared) {
     if (name === "financial_account") ready.push([name, accountRows]);
     else if (name === "category") ready.push([name, categoryRows]);
     else if (name === "subcategory") ready.push([name, subcategoryRows]);
-    else if (name === "operation") ready.push([name, await resolveOperations(database, rows, setUserIds, accountRows, categoryRows, subcategoryRows)]);
+    else if (name === "payee") ready.push([name, payeeRows]);
+    else if (name === "operation") ready.push([name, await resolveOperations(database, rows, setUserIds, accountRows, categoryRows, subcategoryRows, payeeRows)]);
     else ready.push([name, rows]);
   }
   await database.db.transaction(async (tx) => {

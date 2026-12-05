@@ -172,6 +172,28 @@ export const subcategory = pgTable(
 );
 
 /**
+ * A payee of a workspace (a shop, an employer...): a name and nothing else. Names are unique per workspace regardless
+ * of case and accents. Reads and writes go through `workspaces/scoped.ts` only. Deleting a payee copies its name into
+ * the description of its operations that have none: a `BEFORE DELETE` trigger of the migration (invisible to drizzle-kit).
+ */
+export const payee = pgTable(
+  "payee",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("payee_workspace_name_unique").on(table.workspaceId, sql`lower(unaccent_immutable(${table.name}))`),
+    check("payee_name_length", sql`char_length(${table.name}) between 1 and 100`),
+  ],
+);
+
+/**
  * A bank operation on a financial account. The currency is the account's.
  * Reads and writes go through `workspaces/scoped.ts` only.
  */
@@ -189,10 +211,12 @@ export const operation = pgTable(
     amount: bigint("amount", { mode: "number" }).notNull(),
     /** Calendar day "YYYY-MM-DD", no time of day and no time zone: read and written as a string. */
     date: date("date", { mode: "string" }).notNull(),
-    description: text("description").notNull(),
+    /** Optional when the operation has a payee (`operation_description_or_payee`). */
+    description: text("description"),
     cleared: boolean("cleared").notNull().default(false),
     categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
     subcategoryId: text("subcategory_id"),
+    payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -225,5 +249,11 @@ export const operation = pgTable(
     index("operation_account_category_order").on(table.accountId, table.categoryId, table.date, table.createdAt, table.id),
     // The same across the whole workspace (no account chosen): the page is an ordered index-only scan, the count too.
     index("operation_workspace_category_order").on(table.workspaceId, table.categoryId, table.date, table.createdAt, table.id),
+    check("operation_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null`),
+    // Counts per payee and the `SET NULL` of a payee deletion.
+    index("operation_payee").on(table.payeeId),
+    // Filter of the list by payee inside an account / across the workspace, in the stable order.
+    index("operation_account_payee_order").on(table.accountId, table.payeeId, table.date, table.createdAt, table.id),
+    index("operation_workspace_payee_order").on(table.workspaceId, table.payeeId, table.date, table.createdAt, table.id),
   ],
 );
