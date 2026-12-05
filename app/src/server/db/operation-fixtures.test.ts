@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { createAuth } from "../auth";
 import { createTestDatabase } from "../test-db";
-import { devFixtures } from "./dev-fixtures";
-import { loadFixtures, resolveDates, validateCategories, validateOperations } from "./fixtures";
+import { devFixtures, LONG_PAYEE } from "./dev-fixtures";
+import { loadFixtures, resolveDates, validateCategories, validateOperations, validatePayees } from "./fixtures";
 import { createDb, type Database } from "./index";
 import { runMigrations } from "./migrate";
 
@@ -13,7 +13,7 @@ const day = (offset: number) => new Date(today.getTime() - 21 * 3_600_000 - 45 *
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let database: Database;
 
-type Row = { workspace: string; account: string; currency: string; date: string; amount: number; cleared: boolean; description: string };
+type Row = { workspace: string; account: string; currency: string; date: string; amount: number; cleared: boolean; description: string | null };
 const rows = async () =>
   (await database.db.execute(sql`
     select w.name as workspace, a.name as account, a.currency, o.date::text as date, o.amount::int as amount, o.cleared, o.description
@@ -58,7 +58,7 @@ test("the seed follows the rules of the service: bounds, descriptions, one curre
   const all = await rows();
   for (const r of all) {
     expect(Number.isInteger(r.amount) && r.amount !== 0).toBe(true);
-    expect(r.description.length >= 1 && r.description.length <= 200).toBe(true);
+    expect(r.description === null || (r.description.length >= 1 && r.description.length <= 200)).toBe(true);
   }
   expect(new Set(all.filter((r) => r.account === "Travel USD").map((r) => r.currency))).toEqual(new Set(["USD"]));
 });
@@ -134,4 +134,47 @@ test("a new workspace has no category", async () => {
 
 test("the category rows of the seed pass the validation of the loader", () => {
   expect(() => validateCategories(devFixtures.tables!.category, devFixtures.tables!.subcategory)).not.toThrow();
+});
+
+const payeeRows = async () =>
+  (await database.db.execute(sql`select p.name, w.name as workspace from payee p join workspace w on w.id = p.workspace_id order by p.name`)) as unknown as { name: string; workspace: string }[];
+
+test("the sample workspace has about fifteen French payees, one with a name close to 100 characters", async () => {
+  const all = await payeeRows();
+  expect(new Set(all.map((r) => r.workspace))).toEqual(new Set(["Personnel", "Association"]));
+  const personal = all.filter((r) => r.workspace === "Personnel");
+  expect(personal.length >= 14 && personal.length <= 18).toBe(true);
+  expect(personal.map((r) => r.name)).toEqual(expect.arrayContaining(["Carrefour", "Boulangerie Martin", "SNCF", "EDF", "Pharmacie du Centre", "Netflix", "Employeur SA", "Propriétaire"]));
+  expect(personal.some((r) => r.name === LONG_PAYEE && r.name.length >= 90 && r.name.length <= 100)).toBe(true);
+  expect(personal.some((r) => /[éèÉô]/.test(r.name))).toBe(true);
+  expect(() => validatePayees(devFixtures.tables!.payee)).not.toThrow();
+});
+
+test("operations come in three states: description only, payee only and both; a third has no payee", async () => {
+  const [c] = (await database.db.execute(sql`
+    select count(*)::int as total,
+           count(*) filter (where payee_id is null and description is not null)::int as description_only,
+           count(*) filter (where payee_id is not null and description is null)::int as payee_only,
+           count(*) filter (where payee_id is not null and description is not null)::int as both,
+           count(*) filter (where payee_id is null and description is null)::int as neither
+    from operation`)) as unknown as { total: number; description_only: number; payee_only: number; both: number; neither: number }[];
+  expect(c.description_only).toBeGreaterThan(0);
+  expect(c.payee_only).toBeGreaterThan(0);
+  expect(c.both).toBeGreaterThan(0);
+  expect(c.neither).toBe(0);
+  const share = (c.total - c.payee_only - c.both) / c.total;
+  expect(share >= 0.3 && share <= 0.4).toBe(true);
+});
+
+test("operations carry a payee that fits their description", async () => {
+  const [row] = (await database.db.execute(sql`
+    select count(*)::int as n from operation o join payee p on p.id = o.payee_id
+    where (o.description = 'Loyer' and p.name <> 'Propriétaire') or (o.description = 'Billets de train' and p.name <> 'SNCF')`)) as unknown as { n: number }[];
+  expect(row.n).toBe(0);
+});
+
+test("a workspace created after the fixtures has no payee", async () => {
+  await database.db.execute(sql`insert into workspace (id, name, color) values ('Fresh0000001', 'Fresh', 'teal')`);
+  const [row] = (await database.db.execute(sql`select count(*)::int as n from payee where workspace_id = 'Fresh0000001'`)) as unknown as { n: number }[];
+  expect(row.n).toBe(0);
 });

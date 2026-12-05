@@ -40,6 +40,41 @@ const CATEGORY_OF: Record<string, [string, string?]> = {
   "Billets de train": ["Transports"],
 };
 
+/** Long on purpose (97 characters): exercises truncation and wrapping of the payee name in lists and pickers. */
+export const LONG_PAYEE = "Atelier coopératif de réparation de vélos et d'équipements de mobilité douce de l'Île-de-Ré Ouest";
+
+/** Payee of the operations of "Personnel", by description. The others (market stalls, cafés, transfers...) have none. */
+const PAYEE_OF: Record<string, string> = {
+  Salaire: "Employeur SA",
+  Loyer: "Propriétaire",
+  Internet: "Free",
+  "Abonnement vidéo": "Netflix",
+  "Salle de sport": "Basic-Fit",
+  Électricité: "EDF",
+  "Assurance habitation": "MAIF",
+  "Forfait mobile": "Orange",
+  Supermarché: "Carrefour",
+  "Supermarché bio": "Biocoop",
+  Boulangerie: "Boulangerie Martin",
+  Pharmacie: "Pharmacie du Centre",
+  "Billets de train": "SNCF",
+  Restaurant: "Le Bistrot du Coin",
+  Cinéma: "UGC",
+  Librairie: "Fnac",
+  "Réparation vélo": LONG_PAYEE,
+};
+
+/** Payee of the operations of "Association", by description; the others (members' fees, cakes sold...) have none. */
+const ASSOCIATION_PAYEE_OF: Record<string, string> = {
+  "Location de la salle": "Mairie de Saint-Brieuc",
+  "Subvention communale": "Mairie de Saint-Brieuc",
+  "Assurance association": "MAIF",
+  "Matériel d'atelier": "Leroy Merlin",
+  "Impression des affiches": "Imprimerie Dupont",
+  "Boissons pour l'assemblée": "Carrefour",
+  Fournitures: "Bureau Vallée",
+};
+
 const SHOPS = ["Supermarché", "Marché", "Boulangerie", "Primeur", "Supermarché bio"];
 
 /**
@@ -105,12 +140,27 @@ export function sampleOperations(): Row[] {
   cash(-26, -3_200, "Boissons pour l'assemblée");
   cash(-7, 6_900, "Buvette du tournoi");
   cash(1, -2_500, "Fournitures");
+  // Every third operation of a payee keeps no description, so that all states exist: description only,
+  // payee only and both (an operation needs at least one of them).
+  const seen = new Map<string, number>();
   return rows.map((row) => {
-    const picked = row.workspaceId === PERSONAL ? CATEGORY_OF[String(row.description)] : undefined;
-    if (!picked) return row;
+    const description = String(row.description);
+    const personal = row.workspaceId === PERSONAL;
+    const picked = personal ? CATEGORY_OF[description] : undefined;
+    const payeeName = (personal ? PAYEE_OF : ASSOCIATION_PAYEE_OF)[description];
+    const n = seen.get(description) ?? 0;
+    seen.set(description, n + 1);
+    const withPayee = payeeName ? { ...row, payeeId: { $payee: payeeName }, ...(n % 3 === 2 ? { description: null } : {}) } : row;
+    if (!picked) return withPayee;
     const [name, sub] = picked;
-    return { ...row, categoryId: { $category: name }, ...(sub ? { subcategoryId: { $subcategory: sub } } : {}) };
+    return { ...withPayee, categoryId: { $category: name }, ...(sub ? { subcategoryId: { $subcategory: sub } } : {}) };
   });
+}
+
+/** Payees of the two sample workspaces: a new workspace has none. One of "Personnel" has a name of 97 characters. */
+export function samplePayees(): Row[] {
+  const of = (workspaceId: unknown, names: Record<string, string>) => [...new Set(Object.values(names))].map((name) => ({ workspaceId, name }));
+  return [...of(PERSONAL, PAYEE_OF), ...of(ASSOCIATION, ASSOCIATION_PAYEE_OF)];
 }
 
 /** Categories of the "Personnel" workspace only: a new workspace has none. One swatch is shared on purpose. */
@@ -156,6 +206,7 @@ export const devFixtures: FixtureSet = {
     ],
     category: sampleCategories(),
     subcategory: sampleSubcategories(),
+    payee: samplePayees(),
     operation: sampleOperations(),
   },
 };
