@@ -117,7 +117,7 @@ test("deleting a payee detaches its operations; those without description take i
   expect((await db.select().from(payee)).map((p) => p.id)).toEqual([other]);
 });
 
-test("deleting a workspace deletes its payees without a check error, and the trigger updates nothing", async () => {
+test("deleting a workspace deletes its payees without a check error, and the trigger has nothing to update", async () => {
   const { db, ws, pay, account, op } = await fresh();
   const [w, keep] = [await ws(), await ws()];
   const a = await account(w);
@@ -128,7 +128,7 @@ test("deleting a workspace deletes its payees without a check error, and the tri
     const rows = await tx.execute(sql`select n_tup_upd::int as n from pg_stat_xact_user_tables where relname = 'operation'`);
     return (rows as unknown as { n: number }[])[0]?.n ?? 0;
   });
-  // The operations go with the workspace first: the trigger sees no workspace and leaves them alone.
+  // The operations go with the workspace first: no operation references a payee any more, nothing to update.
   expect(updated).toBe(0);
   expect((await db.select().from(payee)).map((p) => p.id)).toEqual([kept]);
   expect((await db.select().from(operation)).length).toBe(0);
@@ -146,4 +146,24 @@ test("deleting a payee on its own does update the operations that need its name"
     return (rows as unknown as { n: number }[])[0]?.n ?? 0;
   });
   expect(updated).toBe(1);
+});
+
+test("deleting a payee works while its workspace is already gone, as when the payees' cascade runs first", async () => {
+  const { db, ws, pay, account, op } = await fresh();
+  // Postgres fires the cascades of a workspace in an order nothing guarantees, and the order seen in practice is
+  // the favourable one. Switching the referential triggers off for the deletion of the workspace row alone
+  // reproduces the other one: the payees go while the workspace is absent and their operations still exist.
+  const w = await ws();
+  const a = await account(w);
+  const ids = [];
+  for (let i = 0; i < 5; i++) ids.push(await op(w, a, { description: null, payeeId: await pay(w, `P${i}`) }));
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`set local session_replication_role = replica`);
+    await tx.delete(workspace).where(eq(workspace.id, w));
+    await tx.execute(sql`set local session_replication_role = origin`);
+    await tx.delete(payee).where(eq(payee.workspaceId, w));
+    const rows = await tx.select().from(operation).where(eq(operation.workspaceId, w));
+    expect(rows.map((r) => r.description).sort()).toEqual(["P0", "P1", "P2", "P3", "P4"]);
+    expect(rows.every((r) => r.payeeId === null)).toBe(true);
+  });
 });
