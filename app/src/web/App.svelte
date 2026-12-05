@@ -4,12 +4,14 @@
   import { fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
   import { categoriesPath, homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { fetchCategories } from "./lib/categories-api";
+  import { fetchPayees } from "./lib/payees-api";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
   import Workspaces from "./pages/Workspaces.svelte";
   import Profile from "./pages/Profile.svelte";
   import Home from "./pages/Home.svelte";
   import AccountPage from "./pages/Account.svelte";
   import Categories from "./pages/Categories.svelte";
+  import Payees from "./pages/Payees.svelte";
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
@@ -35,8 +37,10 @@
   let accountsVersion = $state(0);
   /** Number of categories of the current workspace, shown in the workspace menu; null until known. */
   let categoryCount = $state<number | null>(null);
+  /** Number of payees of the current workspace, shown in the workspace menu; null until known. */
+  let payeeCount = $state<number | null>(null);
   let ready = $state(publicPage !== null);
-  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories";
+  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees";
 
   onMount(async () => {
     try {
@@ -65,12 +69,14 @@
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "workspaces") return;
-    if (route.page === "workspace" || route.page === "account" || route.page === "categories") {
+    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
       // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
       if (workspace && route.page === "workspace") fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
+      // The payees page reports its own count; the other pages ask once.
+      if (workspace) fetchPayees(workspace.id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
       return;
     }
     const home = homeWorkspace(list);
@@ -101,7 +107,7 @@
     {#if user}
       <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} />
+        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} />
         {#if inWorkspace && workspace}
           <a href={categoriesPath(workspace.id)} class="cell max-[760px]:hidden" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
         {/if}
@@ -149,7 +155,9 @@
       <AccountPage {workspace} accountId={route.accountId} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "categories" && workspace}
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
-    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories")}
+    {:else if user && route.page === "payees" && workspace}
+      <Payees {workspace} oncount={(count) => (payeeCount = count)} />
+    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees")}
       <WorkspaceNotFound />
     {/if}
   </main>

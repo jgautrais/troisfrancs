@@ -1,12 +1,12 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { categoriesPath, workspacePath } from "../lib/routes";
+  import { categoriesPath, payeesPath, workspacePath } from "../lib/routes";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (profile, management page): nothing is marked. */
-  let { workspaces, current, categoryCount = null }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null } = $props();
+  let { workspaces, current, categoryCount = null, payeeCount = null }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null; payeeCount?: number | null } = $props();
 
   let details = $state<HTMLDetailsElement>();
   const sorted = $derived(sortWorkspaces(workspaces));
@@ -64,13 +64,23 @@
         </li>
       {/each}
     </ul>
+    <!-- The "Manage" group: header row, then Categories and Payees (inside a workspace only) and Workspaces. -->
+    <div class="menu-group" role="presentation">{m.nav_manage()}</div>
     {#if current}
       <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
         <span class="flex-1">{m.nav_categories()}</span>
         {#if categoryCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.category_menu_count_label({ count: categoryCount })}>{categoryCount}</span>{/if}
         <span aria-hidden="true">→</span>
       </a>
+      <a href={payeesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <span class="flex-1">{m.nav_payees()}</span>
+        {#if payeeCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.payee_menu_count_label({ count: payeeCount })}>{payeeCount}</span>{/if}
+        <span aria-hidden="true">→</span>
+      </a>
     {/if}
-    <a href="/workspaces" data-item class="menu-item border-t border-line">{m.workspace_manage()}</a>
+    <a href="/workspaces" data-item class="menu-item menu-link border-t border-line">
+      <span class="flex-1">{m.nav_workspaces()}</span>
+      <span aria-hidden="true">→</span>
+    </a>
   </div>
 </details>

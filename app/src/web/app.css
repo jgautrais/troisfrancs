@@ -319,6 +319,9 @@
   .menu-link { min-height: 2.75rem; }
   .menu-link:hover { background: var(--bg-sunken); font-weight: var(--weight-semibold); }
 
+  /* Header row of the "Manage" group of the workspace menu. */
+  .menu-group { padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink-muted); background: var(--bg-sunken); border-top: 1px solid var(--line); }
+
   /* Section number: mono, accent, in a box with a rule. */
   .section-no {
     padding-right: var(--space-3);
