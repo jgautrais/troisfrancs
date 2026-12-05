@@ -7,11 +7,13 @@
   import {
     PAGE_SIZE,
     NO_CATEGORY,
+    NO_PAYEE,
     activeFilterCount,
     apiQuery,
     changeFilter,
     changePage,
     chooseCategory,
+    choosePayee,
     clearFilters,
     parseView,
     showsRunningBalance,
@@ -26,7 +28,11 @@
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
-  import { reconcileCategoryFilter } from "../lib/category-filter";
+  import { categoryOptions, categoryToken, reconcileCategoryFilter } from "../lib/category-filter";
+  import { fetchPayees, type Payee } from "../lib/payees-api";
+  import { payeeOptions, payeeToken, reconcilePayeeFilter } from "../lib/payee-filter";
+  import { recentPayeeIds } from "../lib/payee-picker";
+  import { operationText, threadOf } from "../lib/operation-form";
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
   import { fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
@@ -36,7 +42,8 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
   import Amount from "../components/Amount.svelte";
-  import CategoryFilter from "../components/CategoryFilter.svelte";
+  import TokenFilter from "../components/TokenFilter.svelte";
+  import OperationText from "../components/OperationText.svelte";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
   import PointingBox from "../components/PointingBox.svelte";
@@ -122,6 +129,22 @@
     else categoriesFailed = true;
   }
 
+  // The payees: the filter, the selector of the dialog and the reconciliation of the address use them.
+  let payees = $state<Payee[] | null>(null);
+  let payeesFailed = $state(false);
+  async function loadPayees() {
+    const fresh = await fetchPayees(workspace.id).catch(() => null);
+    if (fresh) payees = fresh;
+    else payeesFailed = true;
+  }
+
+  // An address naming a payee that no longer exists (or of another workspace): the filter goes, silently.
+  $effect(() => {
+    if (!payees) return;
+    const fixed = reconcilePayeeFilter(view, payees);
+    if (fixed !== view) go(fixed, true);
+  });
+
   // An address naming a category that no longer exists, or a subcategory that is not its own: the filter goes, silently.
   $effect(() => {
     if (!categories) return;
@@ -139,6 +162,8 @@
     if (!knownAccountId) return;
     // A category filter waits for the tree: an id the tree does not know is dropped before the first request.
     if (view.category !== "" && view.category !== NO_CATEGORY && !categories && !categoriesFailed) return;
+    // The same for a payee filter: an unknown id is dropped before the first request.
+    if (view.payee !== "" && view.payee !== NO_PAYEE && !payees && !payeesFailed) return;
     const isLatest = nextList();
     listBusy = true;
     fetchOperationPage(id, query)
@@ -180,7 +205,7 @@
   }
 
   const flow = operationFlow(
-    { workspaceId: () => workspace.id, toast: (t) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories() },
+    { workspaceId: () => workspace.id, toast: (t) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
     () => ({
       saved: m.operation_saved(),
       deleted: m.operation_deleted(),
@@ -189,6 +214,8 @@
       restored: m.operation_restored(),
       restoredNoCategory: m.operation_restored_no_category(),
       restoredNoSubcategory: m.operation_restored_no_subcategory(),
+      restoredNoPayee: m.operation_restored_no_payee(),
+      restoredNoPayeeNamed: m.operation_restored_no_payee_named(),
       restoreError: m.operation_restore_error(),
     }),
   );
@@ -217,7 +244,7 @@
       toast = plainToast(m.operation_pointing_error());
       return;
     }
-    announce = next ? m.operation_pointed({ description: row.description }) : m.operation_unpointed({ description: row.description });
+    announce = next ? m.operation_pointed({ description: operationText(row) }) : m.operation_unpointed({ description: operationText(row) });
     balancesVersion++;
   }
 
@@ -285,6 +312,7 @@
 
   onMount(() => {
     void loadCategories();
+    void loadPayees();
     return () => clearTimeout(searchTimer);
   });
 
@@ -348,7 +376,7 @@
           <div class="flex flex-wrap items-end gap-3">
             <div class="field-small min-w-[14rem] flex-1">
               <label class="label" for="operation-search">{m.operation_search_label()}</label>
-              <input id="operation-search" class="input" type="search" bind:this={searchInput} bind:value={searchText} oninput={onsearch} autocomplete="off" />
+              <input id="operation-search" class="input" type="search" placeholder={m.operation_search_placeholder()} bind:this={searchInput} bind:value={searchText} oninput={onsearch} autocomplete="off" />
             </div>
             <button type="button" class="btn btn-secondary filters-button" aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>
               {m.operation_filters_button()}{filtered ? " •" : ""}
@@ -371,8 +399,23 @@
                 </select>
               </div>
               {#if categories && (categories.length > 0 || view.category)}
+                {@const tree = categories}
                 <div class="field-small">
-                  <CategoryFilter tree={categories} {view} onchange={(category, subcategory) => go(chooseCategory(view, category, subcategory))} />
+                  <TokenFilter id="filter-category" label={m.catfilter_label()} placeholder={m.catfilter_all()} clearLabel={m.catfilter_clear()} listLabel={m.catfilter_list()}
+                    token={categoryToken(view, tree, m.catfilter_none())}
+                    options={(query) => categoryOptions(view, tree, { all: m.catfilter_all(), none: m.catfilter_none() }, query.trim() !== "")}
+                    onchoose={(o) => go(chooseCategory(view, o.value.category, o.value.subcategory))}
+                    onclear={() => go(chooseCategory(view, ""))} />
+                </div>
+              {/if}
+              {#if payees && (payees.length > 0 || view.payee)}
+                {@const known = payees}
+                <div class="field-small">
+                  <TokenFilter id="filter-payee" label={m.payee_label()} placeholder={m.payeefilter_all()} clearLabel={m.payeefilter_clear()} listLabel={m.payeefilter_list()} mono
+                    token={payeeToken(view, known, m.payeefilter_none())}
+                    options={() => payeeOptions(view, known, { all: m.payeefilter_all(), none: m.payeefilter_none() })}
+                    onchoose={(o) => go(choosePayee(view, o.value))}
+                    onclear={() => go(choosePayee(view, ""))} />
                 </div>
               {/if}
               <div class="field-small">
@@ -431,16 +474,17 @@
 
             {#snippet row(r: OperationRow)}
               {@const late = lateDays(r, today)}
+              {@const thread = threadOf(r)}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div role="row" class="jr-row" tabindex="-1" data-op={r.id} data-future={r.date > today ? "" : undefined}
                 data-pending={pending[r.id] ? "" : undefined} data-flash={flashId === r.id ? "" : undefined}
                 onclick={(e) => openRow(e, r)}>
                 <div role="cell" class="jr-chk">
-                  <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: r.description })} onchange={(next) => point(r, next)} />
+                  <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: operationText(r) })} onchange={(next) => point(r, next)} />
                 </div>
                 <div role="cell" class="jr-desc">
                   {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
-                  <button type="button" class="jr-link" title={r.description} onclick={() => (dialog = { operation: r })}>{r.description}</button>
+                  <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = { operation: r })}><OperationText {thread} /></button>
                   {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}
                   {#if late > 0}<span class="jr-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
                 </div>
@@ -496,6 +540,7 @@
     {#key dialog}
       <OperationDialog workspaceId={workspace.id} accounts={accounts.accounts} operation={dialog.operation} accountId={account.id} {today}
         bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
+        bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
         onsaved={saved} ondelete={remove} onclose={() => (dialog = null)} />
     {/key}
   {/if}

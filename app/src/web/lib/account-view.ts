@@ -28,12 +28,17 @@ export interface View {
   category: string;
   /** A subcategory id, only together with a category id (a category filter includes its subcategories). */
   subcategory: string;
+  /** One payee facet: "" (all), `NO_PAYEE` (operations with no payee) or a payee id. */
+  payee: string;
 }
+
+/** The value of the payee facet (and of the API's `payeeId`) for the operations with no payee. */
+export const NO_PAYEE = "none";
 
 /** The value of the category facet (and of the API's `categoryId`) for the operations with no category. */
 export const NO_CATEGORY = "none";
 
-export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "" };
+export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "" };
 
 const ID_SHAPE = /^[0-9A-Za-z]{1,40}$/;
 
@@ -55,6 +60,8 @@ export function parseView(search: string): View {
   const rawSubcategory = params.get("subcategory") ?? "";
   // A subcategory means its category: alone, or with "no category", it cannot hold.
   const subcategory = category !== "" && category !== NO_CATEGORY && ID_SHAPE.test(rawSubcategory) ? rawSubcategory : "";
+  const rawPayee = params.get("payee") ?? "";
+  const payee = rawPayee === NO_PAYEE || ID_SHAPE.test(rawPayee) ? rawPayee : "";
   return {
     page: /^\d{1,9}$/.test(page) && Number(page) >= 1 && Number(page) <= PAGE_MAX ? Number(page) : 1,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_VIEW.sort),
@@ -66,13 +73,14 @@ export function parseView(search: string): View {
     q: (params.get("q") ?? "").slice(0, SEARCH_MAX),
     category,
     subcategory,
+    payee,
   };
 }
 
 /** The address query of a view: `""` for the default view, else `?` and only the fields that differ. */
 export function viewSearch(view: View): string {
   const params = new URLSearchParams();
-  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory"] as const) {
+  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee"] as const) {
     if (view[key] !== DEFAULT_VIEW[key]) params.set(key, String(view[key]));
   }
   const text = params.toString();
@@ -80,13 +88,16 @@ export function viewSearch(view: View): string {
 }
 
 /** A filter changed: the page numbers of the old result mean nothing, so go back to page 1. */
-export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory">>): View {
+export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee">>): View {
   return { ...view, ...change, page: 1 };
 }
 
 /** The category facet changed (a category, or "no category", with an optional subcategory of it): back to page 1. */
 export const chooseCategory = (view: View, category: string, subcategory = ""): View =>
   changeFilter(view, { category, subcategory: category === "" || category === NO_CATEGORY ? "" : subcategory });
+
+/** The payee facet changed (a payee id, `NO_PAYEE` or "" for all): back to page 1. */
+export const choosePayee = (view: View, payee: string): View => changeFilter(view, { payee });
 
 export const changePage = (view: View, page: number): View => ({ ...view, page });
 
@@ -101,7 +112,7 @@ export function sortBy(view: View, sort: SortKey): View {
 export const clearFilters = (view: View): View => ({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
 
 export function activeFilterCount(view: View): number {
-  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0);
+  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0);
 }
 
 /** The API computes the balance of each row only by date and unfiltered: the column exists only then. */
@@ -117,5 +128,6 @@ export function apiQuery(accountId: string, view: View): string {
   if (view.q.trim()) params.set("q", view.q.trim());
   if (view.category) params.set("categoryId", view.category);
   if (view.subcategory) params.set("subcategoryId", view.subcategory);
+  if (view.payee) params.set("payeeId", view.payee);
   return params.toString();
 }

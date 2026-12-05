@@ -14,7 +14,10 @@ export interface HomeOperation extends CategoryLabel {
   amount: number;
   /** "YYYY-MM-DD". */
   date: string;
-  description: string;
+  /** Null when the operation has a payee and no description. */
+  description: string | null;
+  payeeId: string | null;
+  payeeName: string | null;
   cleared: boolean;
   accountName: string;
   accountColor: string;

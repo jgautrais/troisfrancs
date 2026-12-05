@@ -110,7 +110,7 @@ test.describe.serial("transactions of an account", () => {
     await expect(dialog.getByRole("alert").filter({ hasText: "cannot be zero" })).toBeVisible();
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(dialog.getByRole("alert").filter({ hasText: "description is required" })).toBeVisible();
+    await expect(dialog.getByRole("alert").filter({ hasText: "Enter a payee or a description" })).toBeVisible();
     await dialog.getByLabel("Description").fill("Groceries");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();

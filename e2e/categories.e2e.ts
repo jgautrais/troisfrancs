@@ -80,10 +80,11 @@ async function goToCategories(page: Page) {
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
 }
 
-const facet = (page: Page) => page.getByRole("button", { name: /^Category (All|No category|\S)/ }).filter({ hasNotText: "Clear" }).first();
+// The Category filter: a token field (the box holds the token and the search input) and its list of options.
+const facet = (page: Page) => page.locator(".tfilter-box").filter({ has: page.locator("#filter-category") });
 async function chooseFacet(page: Page, row: string | RegExp) {
-  await facet(page).click();
-  await page.getByRole("menuitemradio", { name: row }).click();
+  await page.locator("#filter-category").click();
+  await page.getByRole("option", { name: typeof row === "string" ? new RegExp(`^${row}`) : row }).click();
 }
 
 test.describe.serial("categories of a workspace", () => {
@@ -230,7 +231,7 @@ test.describe.serial("categories of a workspace", () => {
     await page.reload();
     await expect(rowOf(page, "Cash")).toBeVisible();
     await expect(rowOf(page, "Supermarket")).toHaveCount(0);
-    await chooseFacet(page, "All");
+    await chooseFacet(page, "All categories");
     await expect(rowOf(page, "Supermarket")).toBeVisible();
     await expect(page).not.toHaveURL(/category=/);
   });

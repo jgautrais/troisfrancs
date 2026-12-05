@@ -29,8 +29,12 @@ export async function fetchOperationPage(workspaceId: string, query: string): Pr
   return out.ok ? { operations: out.body.operations, total: out.body.total, dayTotals: out.body.dayTotals ?? {}, hasRunningBalance: !!out.body.hasRunningBalance } : null;
 }
 
-/** What the API takes: the filing is optional (a new operation without category sends none) and null clears it. */
-export type OperationBody = Omit<OperationValues, "id" | "categoryId" | "subcategoryId"> & { categoryId?: string | null; subcategoryId?: string | null };
+/** What the API takes: the filing and the payee are optional (a new operation without them sends none) and null clears them. */
+export type OperationBody = Omit<OperationValues, "id" | "categoryId" | "subcategoryId" | "payeeId" | "payeeName"> & {
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+  payeeId?: string | null;
+};
 
 /** Each call returns the operation as stored, or the error code of the server ("network" when unreachable). */
 export async function createOperation(workspaceId: string, input: OperationBody): Promise<{ operation: OperationValues } | { code: string }> {

@@ -28,6 +28,10 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
   import CategoryMark from "../components/CategoryMark.svelte";
+  import OperationText from "../components/OperationText.svelte";
+  import { fetchPayees, type Payee } from "../lib/payees-api";
+  import { recentPayeeIds } from "../lib/payee-picker";
+  import { operationText, threadOf } from "../lib/operation-form";
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
@@ -68,6 +72,7 @@
   /** The transaction being edited in the dialog (the same dialog as on the account page). */
   let dialog = $state<{ operation: HomeOperation } | null>(null);
   let categories = $state<CategoryNode[] | null>(null);
+  let payees = $state<Payee[] | null>(null);
 
   let shownWorkspace: string | null = null;
   const nextAccounts = latestOnly();
@@ -98,6 +103,7 @@
     if (shownWorkspace !== id) {
       loaded = null;
       sections = null;
+      payees = null;
       dropHold();
       toast = null;
     }
@@ -179,7 +185,7 @@
     flushHold();
     const op: HomeOperation = { ...row, ...saved, cleared: saved.cleared };
     held = { op, destination: destinationOf(op) };
-    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: row.description });
+    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: operationText(row) });
     loadAccounts(id, today);
     holdTimer = setTimeout(flushHold, HOLD_MS);
   }
@@ -193,7 +199,7 @@
       toast = { message: m.home_clear_error() };
       return;
     }
-    announcement = m.home_cleared_undone({ description: op.description });
+    announcement = m.home_cleared_undone({ description: operationText(op) });
     loadAccounts(id, today);
     loadSections(id, today);
   }
@@ -211,7 +217,7 @@
   }
 
   const flow = operationFlow(
-    { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories() },
+    { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
     () => ({
       saved: m.operation_saved(),
       deleted: m.operation_deleted(),
@@ -220,6 +226,8 @@
       restored: m.operation_restored(),
       restoredNoCategory: m.operation_restored_no_category(),
       restoredNoSubcategory: m.operation_restored_no_subcategory(),
+      restoredNoPayee: m.operation_restored_no_payee(),
+      restoredNoPayeeNamed: m.operation_restored_no_payee_named(),
       restoreError: m.operation_restore_error(),
     }),
   );
@@ -227,6 +235,11 @@
   async function loadCategories() {
     const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;
     if (tree) categories = tree;
+  }
+
+  async function loadPayees() {
+    const fresh = await fetchPayees(workspace.id).catch(() => null);
+    if (fresh) payees = fresh;
   }
 
   /** A pointing still in its hold ends as if the hold were over, then the dialog opens. */
@@ -277,18 +290,19 @@
           {@const isHeld = held?.op.id === row.id}
           {@const checked = isHeld ? held!.op.cleared : row.cleared}
           {@const days = lateDays(row, today)}
+          {@const thread = threadOf(row)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div role="row" class="op-row" tabindex="-1" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id} onclick={(e) => openRow(e, row)}>
             <div role="cell" class="op-chk">
               <PointingBox
                 {checked}
                 busy={!!pending[row.id]}
-                label={m.home_operation_cleared_label({ description: row.description, date: dayShort(row.date, locale) })}
+                label={m.home_operation_cleared_label({ description: operationText(row), date: dayShort(row.date, locale) })}
                 onchange={(next) => toggle(row, next)}
               />
             </div>
             <div role="cell" class="op-desc">
-              <button type="button" class="op-link op-text" title={row.description} onclick={() => edit(row)}>{row.description}</button>
+              <button type="button" class="op-link op-text" class:thread={!!thread.payee} title={thread.title} onclick={() => edit(row)}><OperationText {thread} /></button>
               {#if days > 0}
                 <span class="op-tag op-tag-late">{m.home_late_tag({ days })}</span><span class="sr-only">{m.home_late_sr()}</span>
               {/if}
@@ -394,7 +408,7 @@
 {#if dialog && loaded && loaded !== "error"}
   {#key dialog}
     <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} accountId={dialog.operation.accountId} {today}
-      bind:categories onsaved={flow.saved} ondelete={flow.remove} onclose={closeDialog} />
+      bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} onclose={closeDialog} />
   {/key}
 {/if}
 

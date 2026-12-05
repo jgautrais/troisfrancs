@@ -5,15 +5,15 @@ import type { ToastData } from "./toast";
 
 const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
-  restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoreError: "restore error",
+  restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoreError: "restore error",
 };
-const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1" };
+const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
 function setup(api: Partial<FlowApi> = {}) {
   const log: string[] = [];
   const toasts: ToastData[] = [];
   const flow = operationFlow(
-    { workspaceId: () => "w", toast: (t) => { toasts.push(t); log.push(`toast:${t.message}`); }, flash: (id) => log.push(`flash:${id}`), refresh: () => log.push("refresh"), categoriesChanged: () => log.push("categories") },
+    { workspaceId: () => "w", toast: (t) => { toasts.push(t); log.push(`toast:${t.message}`); }, flash: (id) => log.push(`flash:${id}`), refresh: () => log.push("refresh"), categoriesChanged: () => log.push("categories"), payeesChanged: () => log.push("payees") },
     () => texts,
     { createOperation: async () => ({ operation: { ...op, id: "new" } }), deleteOperation: async () => null, ...api },
   );
@@ -61,4 +61,40 @@ test("a failed undo shows the error and reloads nothing", async () => {
   const { flow, log } = setup({ createOperation: async () => ({ code: "network" }) });
   await flow.restore(op);
   expect(log).toEqual(["toast:restore error"]);
+});
+
+test("the undo restores the payee, and sends it", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const { flow } = setup({ createOperation: async (_w, body) => { bodies.push(body); return { operation: { ...op, id: "new" } }; } });
+  await flow.restore({ ...op, payeeId: "p1", payeeName: "Café du coin" });
+  expect(bodies[0]).toMatchObject({ payeeId: "p1", description: "Pain" });
+});
+
+test("the undo retries without a payee that is gone, and says so", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const { flow, log } = setup({
+    createOperation: async (_w, body) => {
+      bodies.push(body);
+      return bodies.length === 1 ? { code: "payee_gone" } : { operation: { ...op, id: "new" } };
+    },
+  });
+  await flow.restore({ ...op, description: "Pain", payeeId: "p1", payeeName: "Boulangerie" });
+  expect(bodies[1]).not.toHaveProperty("payeeId");
+  expect(bodies[1].description).toBe("Pain");
+  expect(log).toEqual(["toast:no payee", "payees", "flash:new", "refresh"]);
+});
+
+test("without description, the payee's name becomes the label when the payee is gone", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const { flow, toasts } = setup({
+    createOperation: async (_w, body) => {
+      bodies.push(body);
+      return bodies.length === 1 ? { code: "payee_gone" } : { operation: { ...op, id: "new" } };
+    },
+  });
+  await flow.restore({ ...op, description: null, payeeId: "p1", payeeName: "Boulangerie" });
+  expect(bodies[0].description).toBeNull();
+  expect(bodies[1]).toMatchObject({ description: "Boulangerie" });
+  expect(bodies[1]).not.toHaveProperty("payeeId");
+  expect(toasts[0].message).toBe("no payee, named");
 });

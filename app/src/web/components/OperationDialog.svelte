@@ -3,6 +3,7 @@
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
   import { createOperation, updateOperation } from "../lib/operations-api";
+  import { fetchPayees, type Payee } from "../lib/payees-api";
   import { fetchCategories } from "../lib/categories-api";
   import { NOT_FILED, type CategoryNode, type Filing } from "../lib/category-manage";
   import { markOfRow, type CategoryLabel } from "../lib/category-mark";
@@ -19,17 +20,18 @@
     type OperationField,
     type OperationValues,
   } from "../lib/operation-form";
-  import { categoriesPath } from "../lib/routes";
+  import { categoriesPath, payeesPath } from "../lib/routes";
   import AmountInput from "./AmountInput.svelte";
   import PointingBox from "./PointingBox.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
+  import PayeePicker from "./PayeePicker.svelte";
 
   /**
    * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
    * the screen (DESIGN.md, "Operation dialog"). `onsaved` gets the stored operation, `ondelete` is called for the
    * Delete button (the page deletes and offers the undo), `onclose` when the dialog goes away.
    */
-  let { workspaceId, accounts, operation, accountId, today, categories = $bindable(null), recent = [], onsaved, ondelete, onclose }: {
+  let { workspaceId, accounts, operation, accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, onclose }: {
     workspaceId: string;
     accounts: Account[];
     operation?: OperationValues & Partial<CategoryLabel>;
@@ -40,6 +42,10 @@
     categories?: CategoryNode[] | null;
     /** The category pairs of the newest operations, for the "Recent" group of the selector. */
     recent?: Filing[];
+    /** The payees of the workspace (the page owns them, the selector adds what it creates); null until loaded. */
+    payees?: Payee[] | null;
+    /** The ids of the payees of the newest operations, for the "Recent" group of the selector. */
+    recentPayees?: string[];
     onsaved: (operation: OperationValues, created: boolean) => void;
     ondelete?: (operation: OperationValues) => void;
     onclose: () => void;
@@ -60,6 +66,7 @@
   let amount = $state<number | null>(start.amount);
   let cleared = $state(start.cleared);
   let filing = $state<Filing>(start.filing);
+  let payeeId = $state<string | null>(start.payeeId);
   let errors = $state<FieldError[]>([]);
   let formError = $state<string | null>(null);
   let busy = $state(false);
@@ -69,6 +76,7 @@
   const errorOf = (field: OperationField) => errors.find((e) => e.field === field);
   const fieldIds: Record<OperationField, string> = {
     amount: "operation-amount",
+    payee: "operation-payee",
     description: "operation-description",
     category: "operation-category",
     date: "operation-date",
@@ -95,6 +103,13 @@
     if (tree) filing = reconcileFiling(filing, tree);
   }
 
+  /** The server says the payee is gone: drop the choice, reload the list, keep every other field. */
+  async function dropGonePayee() {
+    payeeId = null;
+    const fresh = await fetchPayees(workspaceId).catch(() => null);
+    if (fresh) payees = fresh;
+  }
+
   async function focusFirstError() {
     await tick();
     const first = errors[0];
@@ -104,12 +119,12 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
-    const fields = { date, description, accountId: account, amount, negative: false, cleared, filing };
+    const fields = { date, description, accountId: account, amount, negative: false, cleared, filing, payeeId };
     formError = null;
     errors = validateOperationForm(fields);
     if (errors.length) return focusFirstError();
     busy = true;
-    const body = operationPayload(fields, initial ? { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId } : undefined);
+    const body = operationPayload(fields, initial ? { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId } : undefined);
     let out: Awaited<ReturnType<typeof createOperation>>;
     try {
       out = initial ? await updateOperation(workspaceId, initial.id, body) : await createOperation(workspaceId, body);
@@ -121,6 +136,7 @@
     if ("code" in out) {
       const { field, key } = operationErrorKey(out.code);
       if (field === "category") await dropGoneLevel(out.code);
+      if (field === "payee") await dropGonePayee();
       if (field) errors = [{ field, key }];
       else formError = key;
       return focusFirstError();
@@ -160,6 +176,16 @@
       <div class="sheet-wide">
         <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial} />
         {#if errorOf("amount")}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
+      </div>
+
+      <div class="sheet-wide flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-3">
+          <label class="label" for={fieldIds.payee}>{m.payee_label()}</label>
+          <a class="cpick-manage" href={payeesPath(workspaceId)}>{m.payee_manage()}</a>
+        </div>
+        <PayeePicker id={fieldIds.payee} {workspaceId} bind:payees bind:payeeId initialName={initial?.payeeName ?? null} recentIds={recentPayees}
+          invalid={!!errorOf("payee")} describedBy={errorOf("payee") ? "operation-payee-error" : undefined} />
+        {#if errorOf("payee")}<p id="operation-payee-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("payee")!.key)}</p>{/if}
       </div>
 
       <div class="sheet-wide flex flex-col gap-2">

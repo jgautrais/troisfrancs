@@ -12,7 +12,8 @@ This page is about the money movements you record. The page called [Operations](
 ## What a transaction has
 
 - A **date**: a calendar day, in the past or in the future. There is no time of day.
-- A **description**, from 1 to 200 characters, for example "Rent". A counter under the field shows how many characters are left.
+- A **payee**, optional, chosen in the field under the amount (see [Payees](/payees/#choose-a-payee-on-a-transaction)).
+- A **description**, up to 200 characters, for example "Rent". A counter under the field shows how many characters are left. A transaction needs a payee or a description: with neither, saving is refused. A transaction with a payee and no description shows the name of the payee in its place.
 - An **amount**, positive for money in and negative for money out. It cannot be zero. It is entered like the opening balance of an account: see [Enter an amount](/accounts/#enter-an-amount).
 - An **account**. The currency of a transaction is the one of its account.
 - An optional **category**, and within it an optional subcategory: see [Categories](/categories/).
@@ -20,7 +21,7 @@ This page is about the money movements you record. The page called [Operations](
 
 ## Add, edit and delete
 
-Open an account from the home page, then select **Add** (or press `n`). A sheet slides up with the fields in this order: amount, description, category, date, account, cleared.
+Open an account from the home page, then select **Add** (or press `n`). A sheet slides up with the fields in this order: amount, payee, description, category, date, account, cleared.
 
 - The amount starts **negative**, because most transactions are expenses. Use the **+/−** button to make it positive.
 - The date is today, and the account is the one of the page you came from.
@@ -48,11 +49,12 @@ The page of an account lists its transactions, 50 per page, newest first and gro
 
 Above the table:
 
-- **Search** finds the transactions whose description contains the words you type. Capital letters and accents do not matter: `cafe` finds "Café".
+- **Search** finds the transactions whose description or payee name contains the words you type. Capital letters and accents do not matter: `cafe` finds "Café".
 - **Cleared** shows all, only cleared, or only not cleared transactions.
 - **Direction** shows all, income only, or expenses only.
 - **From** and **To** keep the transactions between two dates, both days included.
 - **Category** shows all transactions, only the ones with no category, or one category, optionally narrowed to a subcategory. See [Categories](/categories/#see-and-filter-by-category).
+- **Payee** shows all transactions, only the ones with no payee, or one payee. Click the field, type to narrow the list and choose a value; the **×** or Backspace clears it. The **Category** filter works the same way.
 - **Sort by** orders the table by date, description or amount, each in both directions. The column headers sort too.
 
 **Clear filters** appears while a filter is active. Any change of filter or sort goes back to the first page.

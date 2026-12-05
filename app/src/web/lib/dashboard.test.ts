@@ -26,6 +26,8 @@ const op = (id: string, date: string, cleared = false, extra: Partial<HomeOperat
   amount: -1000,
   date,
   description: `op ${id}`,
+  payeeId: null,
+  payeeName: null,
   cleared,
   accountName: "Checking",
   accountColor: "blue",

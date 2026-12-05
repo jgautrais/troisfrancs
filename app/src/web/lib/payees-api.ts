@@ -1,6 +1,9 @@
 import { workspaceCall } from "./api";
 import type { PayeeNode } from "./payee-manage";
 
+/** A payee as the API lists it (the selector and the filter call it that). */
+export type Payee = PayeeNode;
+
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/payees`;
 const one = (workspaceId: string, id: string) => `${base(workspaceId)}/${encodeURIComponent(id)}`;
 

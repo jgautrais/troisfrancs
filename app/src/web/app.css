@@ -661,26 +661,51 @@
   .cpick-sheet-body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
   .cpick-sheet .cpick-input, .cpick-field .cpick-input { font-size: 16px; }
 
-  /* Filter facet: one button, one menu of radio rows. */
-  .cfilter { position: relative; display: flex; flex-direction: column; gap: 2px; }
-  .cfilter-line { display: flex; align-items: center; }
-  .cfilter-button { display: inline-flex; width: 100%; min-width: 11rem; max-width: 18rem; min-height: 2.5rem; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--ink); text-align: left; cursor: pointer; background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
-  .cfilter-button:focus-visible, .cfilter-item:focus-visible, .cfilter-clear:focus-visible, .cpick-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .cfilter-value { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cfilter-chevron { width: 0.5rem; height: 0.5rem; flex: none; margin-top: -0.2rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-  .cfilter-dot-none { background: transparent; border: 1px dashed var(--ink-muted); }
-  .cfilter-clear { width: 2.5rem; height: 2.5rem; flex: none; font-size: var(--text-lg); color: var(--ink-muted); cursor: pointer; background: transparent; border: 0; }
-  .cfilter-clear:hover { color: var(--ink); }
-  .cfilter-menu { position: absolute; z-index: 30; top: calc(100% + 2px); left: 0; width: 20rem; max-width: calc(100vw - 2rem); max-height: 22rem; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--ink); border-radius: var(--radius-card); }
-  .cfilter-item { display: flex; width: 100%; min-height: 2.75rem; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--ink); text-align: left; cursor: pointer; background: transparent; border: 0; border-bottom: 1px solid var(--line); }
-  .cfilter-item:hover { background: var(--bg-active); }
-  .cfilter-item[data-checked] { font-weight: var(--weight-semibold); background: var(--bg-band); }
-  .cfilter-item[data-sub] { padding-left: var(--space-6); }
-  .cfilter-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Token filter (Category and Payee): a token and the search field in one box, the list under it (in the flow on a phone). */
+  .tfilter { position: relative; display: flex; flex-direction: column; gap: 2px; }
+  .tfilter-box { display: flex; min-width: 12rem; max-width: 20rem; min-height: 2.5rem; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
+  .tfilter[data-open] .tfilter-box, .tfilter-box:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+  .tfilter-input { min-width: 2rem; flex: 1; min-height: 2.25rem; padding: 0; font: inherit; font-size: var(--text-sm); color: var(--ink); background: transparent; border: 0; outline: 0; text-overflow: ellipsis; }
+  .tfilter-input::placeholder { color: var(--ink-muted); }
+  .tfilter-token { display: inline-flex; min-width: 0; max-width: 100%; flex: 0 1 auto; align-items: center; gap: var(--space-2); padding-left: var(--space-2); font-size: var(--text-sm); background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .tfilter-token[data-mono] { font-family: var(--font-mono); font-size: var(--text-xs); }
+  .tfilter-token-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tfilter-x { width: 2rem; height: 2rem; flex: none; font-size: var(--text-lg); line-height: 1; color: var(--ink-muted); cursor: pointer; background: transparent; border: 0; }
+  .tfilter-x:hover { color: var(--ink); }
+  .tfilter-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .tfilter-dot-none { background: transparent; border: 1px dashed var(--ink-muted); }
+  .tfilter-panel { position: absolute; z-index: 30; top: calc(100% + 2px); left: 0; display: flex; width: 20rem; max-width: calc(100vw - 2rem); max-height: 22rem; flex-direction: column; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--ink); border-radius: var(--radius-card); }
+  .tfilter-list { margin: 0; padding: 0; list-style: none; }
+  .tfilter-row { display: flex; min-height: 2.75rem; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); font-size: var(--text-sm); color: var(--ink); cursor: pointer; border-bottom: 1px solid var(--line); }
+  .tfilter-row[data-active] { background: var(--bg-active); }
+  .tfilter-row[data-checked] { font-weight: var(--weight-semibold); background: var(--bg-band); }
+  .tfilter-row[data-checked][data-active] { background: var(--bg-active); }
+  .tfilter-row[data-indent] { padding-left: var(--space-6); }
+  .tfilter-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tfilter-count { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--ink-muted); }
+  .tfilter-tick { flex: none; }
+  .tfilter-note { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--ink-muted); }
+  .tfilter mark { color: var(--ink); background: transparent; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
   @media (max-width: 760px) {
-    .cfilter { width: 100%; }
-    .cfilter-button { max-width: none; }
-    .cfilter-menu { position: static; width: 100%; max-width: none; max-height: 16rem; margin-top: var(--space-1); }
-    .filters .field-small:has(.cfilter) { width: 100%; }
+    .filters { min-width: 0; max-width: 100%; }
+    .tfilter { width: 100%; min-width: 0; }
+    .tfilter-panel { overflow-x: hidden; }
+    .tfilter-box { max-width: none; }
+    .tfilter-panel { position: static; width: 100%; max-width: none; max-height: 16rem; margin-top: var(--space-1); }
+    .filters .field-small:has(.tfilter) { width: 100%; min-width: 0; }
   }
+
+  /* Payee selector: the chosen name in the field with its "×" at the end. */
+  .ppick-field { flex-wrap: nowrap; gap: var(--space-1); padding-right: var(--space-1); }
+  .ppick-field .cpick-input { min-width: 0; text-overflow: ellipsis; }
+  .cpick-count { font-family: var(--font-mono); }
+
+  /* Payee in a row (list and home): "Payee · description" on one line, the description gives way first. */
+  .thread { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); }
+  .thread-p { min-width: 0; max-width: 62%; flex: 0 1 auto; overflow: hidden; font-weight: var(--weight-semibold); color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+  .thread-p[data-solo] { max-width: 100%; font-weight: var(--weight-medium); }
+  .thread-sep { flex: none; color: var(--ink-faint); }
+  .thread-d { min-width: 0; flex: 1 1 0; overflow: hidden; color: var(--ink-muted); text-overflow: ellipsis; white-space: nowrap; }
+  .jr-link.thread, .op-link.thread { flex: 1 1 auto; max-width: 100%; }
+  .op-link.thread { flex: 0 1 auto; }
 }

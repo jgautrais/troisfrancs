@@ -1,5 +1,5 @@
 import { createOperation, deleteOperation } from "./operations-api";
-import { restorePayload, withoutGoneLevel, type OperationValues } from "./operation-form";
+import { restorePayload, withoutGoneLevel, withoutPayee, type OperationValues } from "./operation-form";
 import { plainToast, undoToast, type ToastData } from "./toast";
 
 /** How long a saved or restored row flashes, on the account page and on the home page. */
@@ -14,6 +14,9 @@ export interface FlowTexts {
   restored: string;
   restoredNoCategory: string;
   restoredNoSubcategory: string;
+  restoredNoPayee: string;
+  /** The payee is gone and its name became the description. */
+  restoredNoPayeeNamed: string;
   restoreError: string;
 }
 
@@ -27,6 +30,8 @@ export interface FlowHost {
   refresh: () => void;
   /** The tree of categories changed under the dialog (a level of the undone operation was gone). */
   categoriesChanged?: () => void;
+  /** The payee of the undone operation was gone (it was restored without it). */
+  payeesChanged?: () => void;
 }
 
 export interface FlowApi {
@@ -37,7 +42,8 @@ export interface FlowApi {
 /**
  * Save, delete and undo of an operation edited in `OperationDialog`: the same on the account page and on the home page.
  * The undo creates the operation again (the server gives it a new identity); when its category or subcategory was
- * deleted meanwhile (422), it comes back without that level, and the message says so.
+ * deleted meanwhile (422), it comes back without that level; when its payee was, it comes back without it and keeps
+ * the payee's name as its description if it had none. The message says so.
  */
 export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowApi = { createOperation, deleteOperation }) {
   function saved(operation: OperationValues) {
@@ -49,6 +55,7 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
   async function restore(operation: OperationValues) {
     let body: ReturnType<typeof restorePayload> = restorePayload(operation);
     let dropped: "category" | "subcategory" | null = null;
+    let payeeDropped = false;
     let out: Awaited<ReturnType<typeof createOperation>>;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -56,7 +63,13 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
       } catch {
         out = { code: "network" };
       }
-      const retry = "code" in out && attempt < 2 ? withoutGoneLevel(body, out.code) : null;
+      if (!("code" in out) || attempt >= 3) break;
+      if (out.code === "payee_gone" && !payeeDropped) {
+        payeeDropped = true;
+        body = withoutPayee(body, operation.payeeName);
+        continue;
+      }
+      const retry = withoutGoneLevel(body, out.code);
       if (!retry) break;
       body = retry.body;
       dropped = dropped === "category" || retry.dropped === "category" ? "category" : "subcategory";
@@ -66,8 +79,9 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
       host.toast(plainToast(t.restoreError));
       return;
     }
-    host.toast(plainToast(dropped === "category" ? t.restoredNoCategory : dropped === "subcategory" ? t.restoredNoSubcategory : t.restored));
+    host.toast(plainToast(payeeDropped ? (operation.description?.trim() ? t.restoredNoPayee : t.restoredNoPayeeNamed) : dropped === "category" ? t.restoredNoCategory : dropped === "subcategory" ? t.restoredNoSubcategory : t.restored));
     if (dropped) host.categoriesChanged?.();
+    if (payeeDropped) host.payeesChanged?.();
     host.flash(out.operation.id);
     host.refresh();
   }

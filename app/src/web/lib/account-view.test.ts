@@ -5,6 +5,7 @@ import {
   apiQuery,
   changeFilter,
   chooseCategory,
+  choosePayee,
   changePage,
   clearFilters,
   parseView,
@@ -16,7 +17,7 @@ import {
 describe("the view in the address", () => {
   test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
-    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "" });
+    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "" });
   });
 
   test("the default view writes nothing", () => {
@@ -24,7 +25,7 @@ describe("the view in the address", () => {
   });
 
   test("a view survives a round trip", () => {
-    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "" };
+    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "" };
     expect(parseView(viewSearch(view))).toEqual(view);
   });
 
@@ -142,5 +143,33 @@ describe("the category facet in the address", () => {
 
   test("clearing the filters clears the facet", () => {
     expect(clearFilters({ ...DEFAULT_VIEW, category: "Ab12", sort: "amount" })).toEqual({ ...DEFAULT_VIEW, sort: "amount" });
+  });
+});
+
+describe("the payee facet in the address", () => {
+  test("a payee survives a round trip, written as payee", () => {
+    const view = { ...DEFAULT_VIEW, payee: "Ab12" };
+    expect(viewSearch(view)).toBe("?payee=Ab12");
+    expect(parseView("?payee=Ab12")).toEqual(view);
+  });
+  test("no payee is written as none", () => {
+    expect(viewSearch({ ...DEFAULT_VIEW, payee: "none" })).toBe("?payee=none");
+    expect(parseView("?payee=none").payee).toBe("none");
+  });
+  test("a value that cannot be an identifier is ignored", () => {
+    expect(parseView("?payee=a%20b")).toEqual(DEFAULT_VIEW);
+    expect(parseView("?payee=%E0")).toEqual(DEFAULT_VIEW);
+    expect(parseView("?payee=")).toEqual(DEFAULT_VIEW);
+  });
+  test("choosing a payee goes back to page 1 and counts as a filter", () => {
+    const view = { ...DEFAULT_VIEW, page: 4 };
+    expect(choosePayee(view, "Ab12")).toEqual({ ...DEFAULT_VIEW, page: 1, payee: "Ab12" });
+    expect(activeFilterCount(choosePayee(view, "none"))).toBe(1);
+    expect(showsRunningBalance(choosePayee(view, "Ab12"))).toBe(false);
+  });
+  test("the API gets payeeId, and clearing the filters clears the payee", () => {
+    expect(new URLSearchParams(apiQuery("acc", { ...DEFAULT_VIEW, payee: "none" })).get("payeeId")).toBe("none");
+    expect(new URLSearchParams(apiQuery("acc", DEFAULT_VIEW)).has("payeeId")).toBe(false);
+    expect(clearFilters({ ...DEFAULT_VIEW, payee: "Ab12", sort: "amount" })).toEqual({ ...DEFAULT_VIEW, sort: "amount" });
   });
 });
