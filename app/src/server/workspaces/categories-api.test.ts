@@ -287,7 +287,7 @@ test("the counts of one category read only its own operations", async () => {
   const { scope, food, health, bread, milk } = await withOperations(fx);
   const counts = await scope.operations.categoryCounts(food.id);
   expect([...counts.byCategory]).toEqual([[food.id, 4]]);
-  expect([...counts.bySubcategory].sort()).toEqual([[bread.id, 2], [milk.id, 1]].sort());
+  expect(Object.fromEntries(counts.bySubcategory)).toEqual({ [bread.id]: 2, [milk.id]: 1 });
   expect([...(await scope.operations.categoryCounts(health.id)).byCategory]).toEqual([[health.id, 1]]);
   expect((await scope.operations.categoryCounts("missing")).byCategory.size).toBe(0);
 });
