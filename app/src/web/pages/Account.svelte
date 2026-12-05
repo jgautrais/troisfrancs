@@ -23,14 +23,14 @@
   } from "../lib/account-view";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
-  import { restorePayload, withoutGoneLevel, type OperationValues } from "../lib/operation-form";
+  import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { reconcileCategoryFilter } from "../lib/category-filter";
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
-  import { createOperation, deleteOperation, fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
-  import { plainToast, undoToast, type ToastData } from "../lib/toast";
+  import { fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
+  import { plainToast, type ToastData } from "../lib/toast";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
   import { currentLocale } from "../lib/current-locale.svelte";
@@ -176,58 +176,23 @@
 
   function flash(id: string) {
     flashId = id;
-    setTimeout(() => flashId === id && (flashId = null), 1700);
+    setTimeout(() => flashId === id && (flashId = null), FLASH_MS);
   }
 
-  function saved(operation: OperationValues) {
-    toast = plainToast(m.operation_saved());
-    flash(operation.id);
-    refresh();
-  }
-
-  async function remove(operation: OperationValues) {
-    let code: string | null;
-    try {
-      code = await deleteOperation(workspace.id, operation.id);
-    } catch {
-      code = "network";
-    }
-    if (code && code !== "operation_not_found") {
-      toast = plainToast(m.operation_delete_error());
-      return;
-    }
-    refresh();
-    toast = undoToast(m.operation_deleted(), m.toast_undo(), () => restore(operation));
-  }
-
-  /**
-   * The undo: the same values again (the server gives the operation a new identity). When the category or the
-   * subcategory was deleted meanwhile (422), the operation comes back without that level, and the message says so.
-   */
-  async function restore(operation: OperationValues) {
-    let body: ReturnType<typeof restorePayload> = restorePayload(operation);
-    let dropped: "category" | "subcategory" | null = null;
-    let out: Awaited<ReturnType<typeof createOperation>>;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        out = await createOperation(workspace.id, body);
-      } catch {
-        out = { code: "network" };
-      }
-      const retry = "code" in out && attempt < 2 ? withoutGoneLevel(body, out.code) : null;
-      if (!retry) break;
-      body = retry.body;
-      dropped = dropped === "category" || retry.dropped === "category" ? "category" : "subcategory";
-    }
-    if ("code" in out) {
-      toast = plainToast(m.operation_restore_error());
-      return;
-    }
-    toast = plainToast(dropped === "category" ? m.operation_restored_no_category() : dropped === "subcategory" ? m.operation_restored_no_subcategory() : m.operation_restored());
-    if (dropped) void loadCategories();
-    flash(out.operation.id);
-    refresh();
-  }
+  const flow = operationFlow(
+    { workspaceId: () => workspace.id, toast: (t) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories() },
+    () => ({
+      saved: m.operation_saved(),
+      deleted: m.operation_deleted(),
+      undo: m.toast_undo(),
+      deleteError: m.operation_delete_error(),
+      restored: m.operation_restored(),
+      restoredNoCategory: m.operation_restored_no_category(),
+      restoredNoSubcategory: m.operation_restored_no_subcategory(),
+      restoreError: m.operation_restore_error(),
+    }),
+  );
+  const { saved, remove } = flow;
 
   async function point(row: OperationRow, next: boolean) {
     // A second click while the first request is out would send a second PATCH and mix the two answers.
