@@ -1,6 +1,6 @@
 import { isValidMinor } from "../../shared/money";
 import { staysInRange } from "./balance-range";
-import type { CategoryQueries, OperationInput, OperationView, SubcategoryQueries, WorkspaceScope } from "./scoped";
+import type { CategoryQueries, OperationInput, OperationView, PayeeQueries, SubcategoryQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 import { isValidDay } from "../../shared/day";
 
@@ -8,14 +8,7 @@ export const DESCRIPTION_MAX = 200;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
-
-/** Trimmed description of 1 to 200 characters, or null. */
-export function cleanDescription(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const text = value.trim();
-  return text.length >= 1 && text.length <= DESCRIPTION_MAX ? text : null;
-}
+type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; payeeId?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
 
 /** Validates the fields that are present; the others stay out of the result. */
 function parse(input: Input): Outcome<Partial<OperationInput>> {
@@ -33,9 +26,15 @@ function parse(input: Input): Outcome<Partial<OperationInput>> {
     changes.date = input.date;
   }
   if (input.description !== undefined) {
-    const description = cleanDescription(input.description);
-    if (!description) return fail("invalid_description", 400);
-    changes.description = description;
+    // Absent, null or blank after the trim: no description. Only a too long or non-text value is invalid.
+    if (input.description !== null && typeof input.description !== "string") return fail("invalid_description", 400);
+    const text = input.description?.trim() ?? "";
+    if (text.length > DESCRIPTION_MAX) return fail("invalid_description", 400);
+    changes.description = text === "" ? null : text;
+  }
+  if (input.payeeId !== undefined) {
+    if (input.payeeId !== null && (typeof input.payeeId !== "string" || input.payeeId === "")) return fail("invalid_payee", 400);
+    changes.payeeId = input.payeeId;
   }
   if (input.cleared !== undefined) {
     if (typeof input.cleared !== "boolean") return fail("invalid_cleared", 400);
@@ -48,6 +47,16 @@ function parse(input: Input): Outcome<Partial<OperationInput>> {
     changes[key] = value;
   }
   return { ok: true, value: changes };
+}
+
+/**
+ * Checks the payee asked for: unknown, deleted meanwhile or of another workspace is the same 422 `payee_gone` (the
+ * operation itself exists, and nothing tells whether the payee lives elsewhere). Runs under the workspace lock, so a
+ * payee cannot be deleted between this check and the write.
+ */
+async function checkPayee(payees: PayeeQueries, payeeId: string | null | undefined): Promise<Failure | undefined> {
+  if (typeof payeeId === "string" && !(await payees.get(payeeId))) return { error: "payee_gone", status: 422 };
+  return undefined;
 }
 
 /** What the operation is filed under once the request is applied. */
@@ -86,18 +95,21 @@ async function settleFiling(
 export function createOperation(scope: WorkspaceScope, input: Input): Promise<Outcome<OperationView>> {
   const parsed = parse(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { accountId, amount, date, description, cleared, categoryId, subcategoryId } = parsed.value;
-  if (accountId === undefined || amount === undefined || date === undefined || description === undefined) {
+  const { accountId, amount, date, description, payeeId, cleared, categoryId, subcategoryId } = parsed.value;
+  if (accountId === undefined || amount === undefined || date === undefined) {
     // The first missing field names the error, in the order of the form.
-    const missing = amount === undefined ? "invalid_amount" : date === undefined ? "invalid_date" : description === undefined ? "invalid_description" : null;
+    const missing = amount === undefined ? "invalid_amount" : date === undefined ? "invalid_date" : null;
     return Promise.resolve(missing ? fail(missing, 400) : fail("account_not_found", 404));
   }
-  return scope.locked(async (accounts, operations, categories, subcategories): Promise<Outcome<OperationView>> => {
+  return scope.locked(async (accounts, operations, categories, subcategories, payees): Promise<Outcome<OperationView>> => {
     if (!(await accounts.get(accountId))) return fail("account_not_found", 404);
+    const gone = await checkPayee(payees, payeeId);
+    if (gone) return { ok: false, ...gone };
+    if (!description && !payeeId) return fail("description_or_payee_required", 422);
     const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, { categoryId: null, subcategoryId: null });
     if (!filing.ok) return filing;
     if (!(await staysInRange(accounts, operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
-    const row = await operations.insert({ accountId, amount, date, description, cleared: cleared ?? false, ...filing.value });
+    const row = await operations.insert({ accountId, amount, date, description: description ?? null, payeeId: payeeId ?? null, cleared: cleared ?? false, ...filing.value });
     return row ? { ok: true, value: row } : fail("account_not_found", 404);
   });
 }
@@ -108,9 +120,15 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Input)
   if (!parsed.ok) return Promise.resolve(parsed);
   const { categoryId, subcategoryId, ...changes } = parsed.value;
   if (Object.keys(changes).length === 0 && categoryId === undefined && subcategoryId === undefined) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (accounts, operations, categories, subcategories): Promise<Outcome<OperationView>> => {
+  return scope.locked(async (accounts, operations, categories, subcategories, payees): Promise<Outcome<OperationView>> => {
     const current = await operations.get(id);
     if (!current) return fail("operation_not_found", 404);
+    const gone = await checkPayee(payees, changes.payeeId);
+    if (gone) return { ok: false, ...gone };
+    // The state after the change decides, not only the fields received.
+    const description = changes.description === undefined ? current.description : changes.description;
+    const payeeId = changes.payeeId === undefined ? current.payeeId : changes.payeeId;
+    if (!description && !payeeId) return fail("description_or_payee_required", 422);
     const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, current);
     if (!filing.ok) return filing;
     if (filing.value) Object.assign(changes, filing.value);

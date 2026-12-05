@@ -52,6 +52,8 @@ export interface OperationView {
   cleared: boolean;
   /** Null when the operation has no payee. */
   payeeId: string | null;
+  /** The name of the payee, to draw the row without a second request; null when the operation has no payee. */
+  payeeName: string | null;
   /** Null when the operation has no category; a subcategory always comes with its category. */
   categoryId: string | null;
   subcategoryId: string | null;
@@ -452,6 +454,7 @@ const viewColumns = {
   categoryName: category.name,
   categorySwatch: category.swatch,
   subcategoryName: subcategory.name,
+  payeeName: payee.name,
 };
 
 function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
@@ -488,6 +491,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .from(operation)
         .leftJoin(category, eq(category.id, operation.categoryId))
         .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
+        .leftJoin(payee, eq(payee.id, operation.payeeId))
         .where(mine(id))
     )[0];
   return {
@@ -639,6 +643,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
         .leftJoin(category, eq(category.id, operation.categoryId))
         .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
+        .leftJoin(payee, eq(payee.id, operation.payeeId))
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
       const [{ n }] = await db.select({ n: count() }).from(operation).where(where);

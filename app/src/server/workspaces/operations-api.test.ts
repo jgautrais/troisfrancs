@@ -69,7 +69,7 @@ test("creates an operation with a trimmed description and the same integers back
   const acc = await account(f.a, "Courant");
   const res = await make(f.a, acc, { description: " Courses " });
   expect(res.status).toBe(201);
-  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, payeeId: null, categoryId: null, subcategoryId: null, categoryName: null, categorySwatch: null, subcategoryName: null });
+  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, payeeId: null, payeeName: null, categoryId: null, subcategoryId: null, categoryName: null, categorySwatch: null, subcategoryName: null });
   expect(await count()).toBe(1);
 });
 
@@ -79,11 +79,11 @@ test("invalid values are refused without any write", async () => {
   const bad: Record<string, unknown>[] = [
     { amount: 0 }, { amount: 12.5 }, { amount: "12" }, { amount: MAX_MINOR + 1 }, { amount: -MAX_MINOR - 1 }, { amount: null },
     { date: "2026-02-30" }, { date: "2026-2-3" }, { date: "01/12/2026" }, { date: 20261201 }, { date: null },
-    { description: "" }, { description: "   " }, { description: "x".repeat(201) }, { description: 5 },
+    { description: "x".repeat(201) }, { description: 5 }, { payeeId: 5 }, { payeeId: "" },
     { cleared: "yes" }, { cleared: 1 },
   ];
   for (const b of bad) expect([b, (await make(f.a, acc, b)).status]).toEqual([b, 400]);
-  for (const k of ["amount", "date", "description"]) {
+  for (const k of ["amount", "date"]) {
     const res = await f.as(f.a, `/api/workspaces/${f.a.workspaceId}/operations`, {
       method: "POST", headers: json, body: JSON.stringify(Object.fromEntries(Object.entries({ accountId: acc, amount: 1, date: "2026-12-01", description: "x" }).filter(([key]) => key !== k))),
     });
@@ -134,7 +134,7 @@ test("patch takes a subset of fields; clearing toggles without locking the amoun
   expect(all.body).toMatchObject({ amount: 5, date: "2027-01-02", description: "Loyer" });
   const [after] = await database.db.select().from(operation).where(eq(operation.id, op.id));
   expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
-  for (const b of [{ amount: 0 }, { amount: 1.5 }, { date: "2026-02-30" }, { description: "" }, { cleared: "x" }]) {
+  for (const b of [{ amount: 0 }, { amount: 1.5 }, { date: "2026-02-30" }, { description: "x".repeat(201) }, { payeeId: 5 }, { cleared: "x" }]) {
     expect((await api(f.a, "PATCH", url, b)).status).toBe(400);
   }
   expect((await api(f.a, "PATCH", `${ops(f.a)}/nope`, { cleared: true })).status).toBe(404);
@@ -358,4 +358,107 @@ test("the list carries the classification of each row", async () => {
   await make(f.a, acc, { categoryId: cat, subcategoryId: sub });
   const rows = (await api(f.a, "GET", ops(f.a))).body.operations;
   expect(rows[0]).toMatchObject({ categoryId: cat, subcategoryId: sub, categoryName: "Food", categorySwatch: "blue", subcategoryName: "Bread" });
+});
+
+
+test("payee and description: one of the two is needed, on create and on update", async () => {
+  const { f, api, ops, account, make, count, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const pay = async (name: string) => {
+    const row = await createScope(database, f.a.workspaceId).payees.insert({ name });
+    if (row === "name_taken") throw new Error("name taken");
+    return row;
+  };
+  const bakery = await pay("Boulangerie");
+
+  const both = await make(f.a, acc, { payeeId: bakery.id });
+  expect(both.status).toBe(201);
+  expect(both.body).toMatchObject({ description: "Courses", payeeId: bakery.id, payeeName: "Boulangerie" });
+  const only = await make(f.a, acc, { payeeId: bakery.id, description: undefined });
+  expect(only.status).toBe(201);
+  expect(only.body).toMatchObject({ description: null, payeeId: bakery.id, payeeName: "Boulangerie" });
+  for (const blank of [null, "", "   "]) {
+    expect((await make(f.a, acc, { payeeId: bakery.id, description: blank })).body.description).toBeNull();
+  }
+  const labelled = await make(f.a, acc);
+  expect(labelled.body).toMatchObject({ description: "Courses", payeeId: null, payeeName: null });
+
+  const before = await count();
+  for (const body of [{ description: undefined }, { description: null }, { description: "  " }, { description: "", payeeId: null }]) {
+    const res = await make(f.a, acc, body);
+    expect([body, res.status, res.body.error]).toEqual([body, 422, "description_or_payee_required"]);
+  }
+  expect(await count()).toBe(before);
+
+  // Update: the state that results decides.
+  const url = (id: string) => `${ops(f.a)}/${id}`;
+  expect((await api(f.a, "PATCH", url(labelled.body.id), { description: "" })).body.error).toBe("description_or_payee_required");
+  expect((await api(f.a, "PATCH", url(labelled.body.id), { description: null, payeeId: null })).status).toBe(422);
+  expect((await api(f.a, "PATCH", url(only.body.id), { payeeId: null })).body.error).toBe("description_or_payee_required");
+  expect((await api(f.a, "PATCH", url(only.body.id), { payeeId: null, description: "Pain" })).body).toMatchObject({ description: "Pain", payeeId: null, payeeName: null });
+  expect((await api(f.a, "PATCH", url(both.body.id), { description: "" })).body).toMatchObject({ description: null, payeeId: bakery.id, payeeName: "Boulangerie" });
+  expect((await api(f.a, "PATCH", url(both.body.id), { payeeId: null })).status).toBe(422);
+  // Another field leaves the description and the payee alone, even on an operation without description.
+  const cleared = await api(f.a, "PATCH", url(both.body.id), { cleared: true });
+  expect(cleared.body).toMatchObject({ cleared: true, description: null, payeeId: bakery.id, payeeName: "Boulangerie" });
+  const other = await pay("Banque");
+  expect((await api(f.a, "PATCH", url(both.body.id), { payeeId: other.id })).body).toMatchObject({ payeeId: other.id, payeeName: "Banque", description: null });
+});
+
+test("a payee that is gone or of another workspace is a 422 payee_gone, with no write and no difference between the two", async () => {
+  const { f, api, ops, account, make, count, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const mine = await createScope(database, f.a.workspaceId).payees.insert({ name: "Boulangerie" });
+  const theirs = await createScope(database, f.b.workspaceId).payees.insert({ name: "Boulangerie" });
+  if (mine === "name_taken" || theirs === "name_taken") throw new Error("name taken");
+  const op = (await make(f.a, acc, { payeeId: mine.id })).body;
+  const url = `${ops(f.a)}/${op.id}`;
+  const before = await count();
+  await createScope(database, f.a.workspaceId).payees.remove(mine.id);
+  const answers = [];
+  for (const payeeId of [mine.id, theirs.id, "unknown"]) {
+    const created = await make(f.a, acc, { payeeId });
+    const patched = await api(f.a, "PATCH", url, { payeeId, description: "Changé" });
+    answers.push(created, patched);
+    expect([created.status, patched.status]).toEqual([422, 422]);
+  }
+  expect(new Set(answers.map((a) => JSON.stringify(a.body))).size).toBe(1);
+  expect(answers[0].body).toEqual({ error: "payee_gone" });
+  expect(await count()).toBe(before);
+  // The payee deletion copied its name into the description; the failed PATCH wrote nothing.
+  expect((await api(f.a, "GET", `${ops(f.a)}?accountId=${acc}`)).body.operations[0]).toMatchObject({ description: "Courses", payeeId: null });
+});
+
+test("undoing a delete: the old payee is gone (422), then the operation is recreated with the payee name as description", async () => {
+  const { f, api, ops, account, make, count, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const scope = createScope(database, f.a.workspaceId);
+  const bakery = await scope.payees.insert({ name: "Boulangerie" });
+  if (bakery === "name_taken") throw new Error("name taken");
+  const op = (await make(f.a, acc, { payeeId: bakery.id, description: null })).body;
+  expect((await api(f.a, "DELETE", `${ops(f.a)}/${op.id}`)).status).toBe(200);
+  await scope.payees.remove(bakery.id);
+  const values = { accountId: op.accountId, amount: op.amount, date: op.date, cleared: op.cleared };
+  const undo = await api(f.a, "POST", ops(f.a), { ...values, description: op.description, payeeId: op.payeeId });
+  expect(undo.status).toBe(422);
+  expect(undo.body).toEqual({ error: "payee_gone" });
+  expect(await count()).toBe(0);
+  const again = await api(f.a, "POST", ops(f.a), { ...values, description: "Boulangerie", payeeId: null });
+  expect(again.status).toBe(201);
+  expect(again.body).toMatchObject({ ...values, description: "Boulangerie", payeeId: null, payeeName: null });
+});
+
+test("the list and the home page carry payeeId, payeeName and a null description", async () => {
+  const { f, api, ops, account, make, database } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const bakery = await createScope(database, f.a.workspaceId).payees.insert({ name: "Boulangerie" });
+  if (bakery === "name_taken") throw new Error("name taken");
+  const op = (await make(f.a, acc, { payeeId: bakery.id, description: null })).body;
+  const list = await api(f.a, "GET", `${ops(f.a)}?accountId=${acc}`);
+  expect(list.status).toBe(200);
+  expect(list.body.operations).toHaveLength(1);
+  expect(list.body.operations[0]).toMatchObject({ id: op.id, description: null, payeeId: bakery.id, payeeName: "Boulangerie" });
+  // The home page reads the same list route, across accounts.
+  const home = await api(f.a, "GET", ops(f.a));
+  expect(home.body.operations[0]).toMatchObject({ description: null, payeeName: "Boulangerie" });
 });
