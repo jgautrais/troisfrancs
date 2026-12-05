@@ -1,0 +1,237 @@
+import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
+
+// Payees: the management page (create, rename, delete with the announced counts), the payee in the lists and its
+// search, the restore of a deleted transaction whose payee is gone, and the isolation between users. The selector of
+// the transaction dialog and the payee filter are in payees-picker.e2e.ts. Runs after auth.e2e.ts (files run in name
+// order), which creates the administrator of `web-open`; sign-up is open there and each story has its own users. Keep
+// each test short (see profile.e2e.ts).
+const base = "http://web-open:3000";
+const slow = process.env.E2E_SLOW ? 4 : 1;
+
+const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+// Better Auth allows 3 sign-ups per 10 s per client address: each user comes from its own address (the browser is on
+// a trusted Docker range, so the app believes X-Forwarded-For). The range differs from the one of the other files.
+let nextClient = 190;
+const clientAddress = () => ({ "x-forwarded-for": `198.51.100.${nextClient++}` });
+
+async function signUp(browser: Browser, name: string, email: string) {
+  const context = await browser.newContext({ baseURL: base, locale: "en", extraHTTPHeaders: clientAddress() });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill(name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  return { context, page, workspaceId: page.url().split("/").pop()! };
+}
+
+function day(offset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+async function addAccount(page: Page, name: string) {
+  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "New account" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Opening balance").pressSequentially("100000");
+  await dialog.getByRole("button", { name: "Create the account" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(`[data-account="${name}"]`)).toBeVisible();
+}
+
+async function firstAccountId(page: Page, workspaceId: string): Promise<string> {
+  const res = await page.request.get(`/api/workspaces/${workspaceId}/accounts?today=${day()}`);
+  expect(res.status()).toBe(200);
+  return (await res.json()).accounts[0].id;
+}
+
+async function apiPayee(page: Page, workspaceId: string, name: string): Promise<string> {
+  const res = await page.request.post(`/api/workspaces/${workspaceId}/payees`, { data: { name }, headers: fromApp(page) });
+  expect(res.status()).toBe(201);
+  return (await res.json()).id;
+}
+
+async function apiOperation(
+  page: Page,
+  workspaceId: string,
+  row: { accountId: string; amount: number; payeeId?: string; description?: string; date?: string },
+): Promise<string> {
+  const res = await page.request.post(`/api/workspaces/${workspaceId}/operations`, {
+    data: { date: day(-1), cleared: false, ...row },
+    headers: fromApp(page),
+  });
+  expect(res.status()).toBe(201);
+  return (await res.json()).id;
+}
+
+const rowOf = (page: Page, text: string) => page.locator("[data-op]").filter({ hasText: text });
+const payeeRow = (page: Page, name: string) => page.locator("[data-payee]").filter({ hasText: name });
+
+test.describe.serial("the payees page and the payee on transactions", () => {
+  test.setTimeout(60_000 * slow);
+  let context: BrowserContext;
+  let page: Page;
+  let workspaceId: string;
+  let accountId: string;
+  const payeesPage = () => page.goto(`/w/${workspaceId}/payees`).then(() => page.waitForLoadState("networkidle"));
+
+  test.beforeAll(async ({ browser }) => {
+    ({ context, page, workspaceId } = await signUp(browser, "Pablo Payee", "pablo@example.com"));
+    await addAccount(page, "Main");
+    accountId = await firstAccountId(page, workspaceId);
+  });
+  test.afterAll(async () => {
+    await context.close();
+  });
+
+  test("the page creates a payee, then refuses when the name is taken", async () => {
+    await page.goto(`/w/${workspaceId}/payees`);
+    await expect(page.getByRole("heading", { name: "Payees", level: 1 })).toBeVisible();
+    await expect(page.getByText("They appear here as soon as you create one")).toBeVisible();
+    await page.locator("#payee-new").fill("Bakery");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(payeeRow(page, "Bakery")).toContainText("0");
+    await expect(page.locator("#payee-new")).toHaveValue("");
+    await page.locator("#payee-new").fill("bakery");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "This payee already exists." })).toBeVisible();
+    await expect(page.locator("[data-payee]")).toHaveCount(1);
+  });
+
+  test("a payee shows in the account list and in the sections of the home page, and the search finds it", async () => {
+    const bakery = (await (await page.request.get(`/api/workspaces/${workspaceId}/payees`)).json()).payees[0].id as string;
+    await apiOperation(page, workspaceId, { accountId, amount: -450, payeeId: bakery, description: "Bread" });
+    await apiOperation(page, workspaceId, { accountId, amount: -300, payeeId: bakery });
+    await apiOperation(page, workspaceId, { accountId, amount: -900, description: "Rent" });
+    await page.goto(`/w/${workspaceId}`);
+    await expect(page.locator('[data-section="todo"]')).toContainText(/Bakery\s*·\s*Bread/);
+    await page.locator('[data-account="Main"] a').click();
+    await expect(rowOf(page, "Bread")).toContainText(/Bakery\s*·\s*Bread/);
+    await expect(rowOf(page, "Rent")).not.toContainText("·");
+    await page.getByLabel("Search").fill("BAKERY");
+    await expect(page).toHaveURL(/q=BAKERY/);
+    await expect(page.locator("[data-op]")).toHaveCount(2);
+    await expect(rowOf(page, "Rent")).toHaveCount(0);
+    await page.getByLabel("Search").fill("");
+  });
+
+  test("a payee is renamed, and a name already taken is refused", async () => {
+    await apiPayee(page, workspaceId, "Zinc");
+    await payeesPage();
+    await payeeRow(page, "Bakery").click();
+    const sheet = page.getByRole("dialog", { name: "Bakery" });
+    await expect(sheet).toContainText("2 transactions");
+    await sheet.getByLabel("Rename").fill("zinc");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet.getByRole("alert").filter({ hasText: "This payee already exists." })).toBeVisible();
+    await sheet.getByLabel("Rename").fill("Boulangerie");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(payeeRow(page, "Boulangerie")).toContainText("2");
+    await expect(page.locator("[data-payee]").filter({ hasText: "Bakery" })).toHaveCount(0);
+    await page.getByPlaceholder("Search payees").fill("boulang");
+    await expect(page.locator("[data-payee]")).toHaveCount(1);
+  });
+
+  test("deleting a payee announces the counts, then its transactions have no payee and the nameless ones keep the name", async () => {
+    await payeesPage();
+    await payeeRow(page, "Boulangerie").click();
+    await page.getByRole("dialog", { name: "Boulangerie" }).getByRole("button", { name: "Delete" }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete “Boulangerie”?" });
+    await expect(confirm).toContainText("2 transactions will no longer have a payee.");
+    await expect(confirm).toContainText("The one without a description will keep “Boulangerie” as its description.");
+    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(confirm).toBeHidden();
+    await expect(page.locator("[data-payee]").filter({ hasText: "Boulangerie" })).toHaveCount(0);
+    const res = await page.request.get(`/api/workspaces/${workspaceId}/operations?page=1&pageSize=50`);
+    const ops = (await res.json()).operations as { description: string | null; payeeName: string | null }[];
+    expect(ops).toHaveLength(3);
+    expect(ops.every((o) => !o.payeeName)).toBe(true);
+    expect(ops.map((o) => o.description).sort()).toEqual(["Boulangerie", "Bread", "Rent"]);
+    await page.goto(`/w/${workspaceId}`);
+    await expect(page.locator('[data-section="todo"]')).toContainText("Boulangerie");
+  });
+
+  test("undoing the deletion of a transaction whose payee is gone restores it without the payee", async () => {
+    const gone = await apiPayee(page, workspaceId, "Ghost");
+    await apiOperation(page, workspaceId, { accountId, amount: -700, payeeId: gone });
+    await page.locator('[data-account="Main"] a').click();
+    await rowOf(page, "Ghost").getByRole("button", { name: /Ghost/ }).click();
+    await page.getByRole("dialog", { name: "Edit transaction" }).getByRole("button", { name: "Delete" }).click();
+    const toast = page.getByRole("status").filter({ hasText: "Transaction deleted." });
+    await expect(toast).toBeVisible();
+    const res = await page.request.delete(`/api/workspaces/${workspaceId}/payees/${gone}`, { headers: fromApp(page) });
+    expect(res.status()).toBeLessThan(300);
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Transaction restored without its payee" })).toBeVisible();
+    await expect(rowOf(page, "Ghost")).toBeVisible();
+    const ops = (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?page=1&pageSize=50`)).json()).operations as { description: string | null; payeeName: string | null }[];
+    expect(ops.find((o) => o.description === "Ghost")).toMatchObject({ payeeName: null });
+  });
+});
+
+test("a user sees no payee of another user, in the page, the selector or the API", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const a = await signUp(browser, "Alma Owner", "alma@example.com");
+  const secret = "Zeta Secret Payee";
+  const secretId = await apiPayee(a.page, a.workspaceId, secret);
+  await addAccount(a.page, "Vault");
+  await apiOperation(a.page, a.workspaceId, { accountId: await firstAccountId(a.page, a.workspaceId), amount: -100, payeeId: secretId });
+
+  const b = await signUp(browser, "Bruno Other", "bruno@example.com");
+  await addAccount(b.page, "Mine");
+  const noSecret = (text: string) => expect(text).not.toContain(secret);
+
+  // B's own page, selector and API answers hold nothing of A's.
+  await b.page.goto(`/w/${b.workspaceId}/payees`);
+  await expect(b.page.getByText("They appear here as soon as you create one")).toBeVisible();
+  noSecret(await b.page.content());
+  await b.page.goto(`/w/${b.workspaceId}`);
+  await b.page.locator('[data-account="Mine"] a').click();
+  await b.page.getByRole("button", { name: "Add", exact: true }).first().click();
+  const dialog = b.page.getByRole("dialog", { name: "New transaction" });
+  await dialog.getByRole("combobox", { name: "Payee" }).click();
+  await b.page.keyboard.type("zeta");
+  await expect(dialog.getByRole("option", { name: /Create “zeta”/ })).toBeVisible();
+  noSecret(await b.page.content());
+  await b.page.keyboard.press("Escape");
+  noSecret(await (await b.page.request.get(`/api/workspaces/${b.workspaceId}/payees`)).text());
+  noSecret(await (await b.page.request.get(`/api/workspaces/${b.workspaceId}/operations?page=1&pageSize=50&q=zeta`)).text());
+
+  // A's workspace: the page is "not found", and so is every API route, whatever the method.
+  await b.page.goto(`/w/${a.workspaceId}/payees`);
+  await expect(b.page.getByRole("heading", { name: "Workspace not found" })).toBeVisible();
+  noSecret(await b.page.content());
+  const headers = fromApp(b.page);
+  const url = `/api/workspaces/${a.workspaceId}/payees`;
+  const attempts: APIResponse[] = [
+    await b.page.request.get(url),
+    await b.page.request.post(url, { data: { name: "Mine" }, headers }),
+    await b.page.request.patch(`${url}/${secretId}`, { data: { name: "Mine now" }, headers }),
+    await b.page.request.delete(`${url}/${secretId}`, { headers }),
+    // Through B's own workspace, A's payee is just as unknown.
+    await b.page.request.patch(`/api/workspaces/${b.workspaceId}/payees/${secretId}`, { data: { name: "Mine now" }, headers }),
+    await b.page.request.delete(`/api/workspaces/${b.workspaceId}/payees/${secretId}`, { headers }),
+  ];
+  for (const res of attempts) {
+    expect(res.status()).toBe(404);
+    noSecret(await res.text());
+  }
+  const borrowed = await b.page.request.post(`/api/workspaces/${b.workspaceId}/operations`, {
+    data: { accountId: await firstAccountId(b.page, b.workspaceId), amount: -100, date: day(), payeeId: secretId, cleared: false },
+    headers,
+  });
+  expect(borrowed.ok()).toBe(false);
+  noSecret(await borrowed.text());
+
+  // A still has its payee, untouched.
+  const kept = (await (await a.page.request.get(`/api/workspaces/${a.workspaceId}/payees`)).json()).payees as { name: string }[];
+  expect(kept.map((p) => p.name)).toEqual([secret]);
+  await a.context.close();
+  await b.context.close();
+});
