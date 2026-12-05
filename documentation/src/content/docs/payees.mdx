@@ -17,7 +17,7 @@ In the sheet of a transaction, the **Payee** field comes right after the amount.
 
 When no payee has the name you typed, the first row is **Create "name"**: it creates the payee at once and chooses it, even if you then cancel the transaction. When a payee already has that name, it is offered instead and nothing is created. On a phone the list opens as a sheet at the bottom of the screen.
 
-A transaction needs a payee or a description. In the list, a row shows "Payee · description"; a transaction with no description shows the payee alone.
+A transaction needs a payee or a description: with neither, the sheet refuses to save and asks for one under the **Description** field. In the list, a row shows "Payee · description"; a transaction with no description shows the payee alone.
 
 ## Create, rename and delete
 
@@ -27,3 +27,13 @@ A transaction needs a payee or a description. In the list, a row shows "Payee ·
 - **Delete.** In the sheet, select **Delete**. The confirmation says how many transactions lose their payee. Transactions without a description keep the name of the payee as their description, and the confirmation says so when it applies. Transactions are never deleted, and a deletion cannot be undone.
 
 A name has 1 to 100 characters; extra spaces are removed. Two payees cannot share a name, and case and accents do not count (`Cafe` and `Café` are the same name). A workspace holds up to 1,000 payees: at the limit, delete one to create another.
+
+## Find transactions by payee
+
+In the table of an account, the **Search** field looks in the description and in the name of the payee. The **Payee** filter next to **Category** shows one payee or, with **No payee**, the transactions that have none; the choice is kept in the address of the page, so a reload or a bookmark brings the same view back. See [Transactions](/transactions/#the-table-of-an-account). On the home page, each row of the lists shows its payee before its description.
+
+If you delete a transaction and its payee is deleted before you select **Undo**, the transaction comes back without a payee, and the message says so. When it had no description, the name of the payee becomes its description.
+
+## Isolation
+
+Payees belong to one workspace and one user. Nobody sees the payees of another user, administrators included: the page, the selector and the API answer "not found" for them, exactly as for a payee that does not exist.
