@@ -141,8 +141,10 @@ export interface OperationQueries {
   /**
    * Number of operations per category (subcategories included) and per subcategory, in one grouped query.
    * Categories and subcategories without operation are absent from the maps (their count is 0).
+   * With `categoryId`, only the operations of that category are read (its subcategories included): the write paths
+   * count what they answer about, not the whole workspace.
    */
-  categoryCounts(): Promise<CategoryCounts>;
+  categoryCounts(categoryId?: string): Promise<CategoryCounts>;
   /** Sum of the absolute values of every amount of the workspace (exact, whatever its size). */
   absoluteTotal(): Promise<bigint>;
   /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
@@ -477,11 +479,11 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         ]),
       );
     },
-    categoryCounts: async () => {
+    categoryCounts: async (categoryId) => {
       const rows = await db
         .select({ categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, n: count() })
         .from(operation)
-        .where(eq(operation.workspaceId, workspaceId))
+        .where(categoryId === undefined ? eq(operation.workspaceId, workspaceId) : and(eq(operation.workspaceId, workspaceId), eq(operation.categoryId, categoryId)))
         .groupBy(operation.categoryId, operation.subcategoryId);
       const byCategory = new Map<string, number>();
       const bySubcategory = new Map<string, number>();

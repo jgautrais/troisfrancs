@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
+import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
 import { createScope, NO_CATEGORY, type OperationListQuery } from "../workspaces/scoped";
 import { generateOperations, PERF_TODAY } from "./generate-operations";
@@ -69,10 +70,25 @@ perf(
 
       const list = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(big), ...query });
       const workspaceList = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(undefined), ...query });
-      // [name, run, budgeted]. Not budgeted, reported only: the lists of the whole workspace (a page of all operations
+      // A category to delete per run: some uncategorised operations are filed under it first (outside the timing) and
+      // go back to none when it is deleted, so every run measures the same deletion.
+      let spare = 0;
+      const prepareDelete = (operations: number) => async () => {
+        spare += 1;
+        await database.db.execute(sql`insert into category (id, workspace_id, name, swatch) values (${`ws_perf_spare${spare}`}, 'ws_perf', ${`Spare ${spare}`}, 'blue')`);
+        await database.db.execute(
+          sql`update operation set category_id = ${`ws_perf_spare${spare}`} where id in (select id from operation where workspace_id = 'ws_perf' and category_id is null limit ${operations})`,
+        );
+      };
+      const removeSpare = async () => {
+        const out = await deleteCategory(scope, `ws_perf_spare${spare}`);
+        if (!out.ok) throw new Error("delete refused");
+        return out;
+      };
+      // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the lists of the whole workspace (a page of all operations
       // is out of the milestone; the dashboard only reads filtered lists of 20 rows). Searching "café" there matches
       // 15,000 rows, the heaviest case there is.
-      const queries: [string, () => Promise<unknown>, boolean][] = [
+      const queries: [string, () => Promise<unknown>, boolean, (() => Promise<void>)?][] = [
         ["table date desc, running balance, page 1", list({ runningBalance: true }), true],
         [`table date desc, running balance, page ${DEEP_PAGE}`, list({ runningBalance: true, page: DEEP_PAGE }), true],
         [`table date asc, running balance, page ${DEEP_PAGE}`, list({ runningBalance: true, dir: "asc", page: DEEP_PAGE }), true],
@@ -110,13 +126,22 @@ perf(
         ["section To clear (not cleared, to today + 7, 20 rows)", workspaceList({ cleared: false, to: day(7), dir: "asc", pageSize: 20 }), true],
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
         ["total of the whole workspace list (page 1)", workspaceList({}), false],
+        ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
+        // The cost of the deletion itself, whatever the size of the workspace: the count must not read it all.
+        ["delete category (100 operations)", removeSpare, true, prepareDelete(100)],
+        // Detaching 20,000 operations rewrites each row and its indexes (trigger of the migration): reported only.
+        ["delete category (20,000 operations)", removeSpare, false, prepareDelete(20_000)],
       ];
 
       const measures: Measure[] = [];
-      for (const [name, run, budgeted] of queries) {
-        for (let i = 0; i < WARMUP; i++) await run();
+      for (const [name, run, budgeted, prepare] of queries) {
+        for (let i = 0; i < WARMUP; i++) {
+          await prepare?.();
+          await run();
+        }
         const times: number[] = [];
         for (let i = 0; i < TRIALS; i++) {
+          await prepare?.();
           const t = performance.now();
           await run();
           times.push(performance.now() - t);

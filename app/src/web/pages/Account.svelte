@@ -43,7 +43,8 @@
   import Toast from "../components/Toast.svelte";
   import AccountNotFound from "./AccountNotFound.svelte";
 
-  let { workspace, accountId }: { workspace: WorkspaceSummary; accountId: string } = $props();
+  /** `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again. */
+  let { workspace, accountId, oncount }: { workspace: WorkspaceSummary; accountId: string; oncount: (count: number) => void } = $props();
 
   const today = localToday();
   const text = (key: string, params?: Record<string, string | number>) =>
@@ -111,6 +112,9 @@
   // The category tree: the facet, the selector of the dialog and the reconciliation of the address use it.
   let categories = $state<CategoryNode[] | null>(null);
   let categoriesFailed = $state(false);
+  $effect(() => {
+    if (categories) oncount(categories.length);
+  });
 
   async function loadCategories() {
     const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;

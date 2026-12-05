@@ -68,8 +68,8 @@
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
-      // The categories page reports its own count; the other pages ask once, without holding anything up.
-      if (workspace && route.page !== "categories") fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
+      // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
+      if (workspace && route.page === "workspace") fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
       return;
     }
     const home = homeWorkspace(list);
@@ -145,7 +145,7 @@
         {/key}
       {/if}
     {:else if user && route.page === "account" && workspace}
-      <AccountPage {workspace} accountId={route.accountId} />
+      <AccountPage {workspace} accountId={route.accountId} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "categories" && workspace}
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
     {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories")}

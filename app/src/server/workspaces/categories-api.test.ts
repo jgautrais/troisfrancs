@@ -282,6 +282,16 @@ test("the tree counts operations per category (subcategories included) and per s
   expect((await fx.api(fx.f.b, "GET", fx.base(fx.f.b))).body.uncategorizedCount).toBe(0);
 });
 
+test("the counts of one category read only its own operations", async () => {
+  const fx = await fresh();
+  const { scope, food, health, bread, milk } = await withOperations(fx);
+  const counts = await scope.operations.categoryCounts(food.id);
+  expect([...counts.byCategory]).toEqual([[food.id, 4]]);
+  expect([...counts.bySubcategory].sort()).toEqual([[bread.id, 2], [milk.id, 1]].sort());
+  expect([...(await scope.operations.categoryCounts(health.id)).byCategory]).toEqual([[health.id, 1]]);
+  expect((await scope.operations.categoryCounts("missing")).byCategory.size).toBe(0);
+});
+
 test("deleting a category removes its subcategories, keeps the operations without category, and answers how many", async () => {
   const fx = await fresh();
   const { scope, food, health, bread, ops } = await withOperations(fx);

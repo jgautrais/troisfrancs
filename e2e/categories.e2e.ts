@@ -133,6 +133,8 @@ test.describe.serial("categories of a workspace", () => {
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(markOf(page, "Supermarket")).toHaveAttribute("title", "Courses");
+    // The counter of the workspace menu follows a creation made from the selector (Santé and Courses).
+    await expect(page.getByLabel("2 categories", { exact: true })).toHaveCount(1);
   });
 
   test("the selector creates a subcategory under the chosen category, or under the one typed before the separator", async () => {
@@ -154,6 +156,17 @@ test.describe.serial("categories of a workspace", () => {
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(markOf(page, "Dentist")).toHaveAttribute("title", "Santé › Dentiste");
+
+    // "Y › X" with no Y: one row creates both levels, and the subcategory is not lost.
+    dialog = await openNew(page, "1200", "Cinema");
+    await picker(dialog).fill("Loisirs › Cinéma");
+    await expect(dialog.getByRole("option", { name: "Create “Loisirs › Cinéma”" })).toBeVisible();
+    await dialog.getByRole("option", { name: "Create “Loisirs › Cinéma”" }).click();
+    await expect(dialog.locator(".cpick-token")).toContainText("Loisirs › Cinéma");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(markOf(page, "Cinema")).toHaveAttribute("title", "Loisirs › Cinéma");
+    await expect(page.getByLabel("3 categories", { exact: true })).toHaveCount(1);
   });
 
   test("the search covers both levels and ignores accents and capitals", async () => {

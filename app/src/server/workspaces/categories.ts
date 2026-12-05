@@ -97,7 +97,7 @@ export function updateCategory(scope: WorkspaceScope, id: string, input: Input):
     const row = await categories.update(id, changes);
     if (row === undefined) return fail("category_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
-    const counts = await operations.categoryCounts();
+    const counts = await operations.categoryCounts(id);
     const subs = (await subcategories.list(id)).map((s) => subNode(s, counts)).sort(compareSubcategories);
     return { ok: true, value: { ...row, operationCount: counts.byCategory.get(id) ?? 0, subcategories: subs } };
   });
@@ -107,7 +107,7 @@ export function updateCategory(scope: WorkspaceScope, id: string, input: Input):
 export function deleteCategory(scope: WorkspaceScope, id: string): Promise<Outcome<{ operationCount: number }>> {
   return scope.locked(async (_a, operations, categories): Promise<Outcome<{ operationCount: number }>> => {
     if (!(await categories.get(id))) return fail("category_not_found", 404);
-    const { byCategory } = await operations.categoryCounts();
+    const { byCategory } = await operations.categoryCounts(id);
     await categories.remove(id);
     return { ok: true, value: { operationCount: byCategory.get(id) ?? 0 } };
   });
@@ -136,7 +136,7 @@ export function updateSubcategory(scope: WorkspaceScope, categoryId: string, id:
     const row = await subcategories.update(id, { name });
     if (row === undefined) return fail("subcategory_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
-    return { ok: true, value: subNode(row, await operations.categoryCounts()) };
+    return { ok: true, value: subNode(row, await operations.categoryCounts(categoryId)) };
   });
 }
 
@@ -145,7 +145,7 @@ export function deleteSubcategory(scope: WorkspaceScope, categoryId: string, id:
   return scope.locked(async (_a, operations, _c, subcategories): Promise<Outcome<{ operationCount: number }>> => {
     const current = await subcategories.get(id);
     if (!current || current.categoryId !== categoryId) return fail("subcategory_not_found", 404);
-    const { bySubcategory } = await operations.categoryCounts();
+    const { bySubcategory } = await operations.categoryCounts(categoryId);
     await subcategories.remove(id);
     return { ok: true, value: { operationCount: bySubcategory.get(id) ?? 0 } };
   });
