@@ -22,6 +22,14 @@ export interface CategoryNode {
   subcategories: SubcategoryNode[];
 }
 
+/** What an operation is filed under: both null when it has no category; a subcategory always comes with its category. */
+export interface Filing {
+  categoryId: string | null;
+  subcategoryId: string | null;
+}
+
+export const NOT_FILED: Filing = { categoryId: null, subcategoryId: null };
+
 /** What the page shows: the categories in display order and the operations with no category. */
 export interface CategoryTree {
   categories: CategoryNode[];
@@ -42,7 +50,7 @@ export function validateCategoryName(name: string, siblings: { id: string; name:
 }
 
 /** The first swatch of the palette not used yet, else the least used one (the first of the palette on a tie). */
-export function nextSwatch(categories: { swatch: string }[]): SwatchKey {
+export function nextSwatch(categories: readonly { swatch: string }[]): SwatchKey {
   const used = (key: string) => categories.filter((c) => c.swatch === key).length;
   return SWATCH_KEYS.reduce((best, key) => (used(key) < used(best) ? key : best), SWATCH_KEYS[0]);
 }

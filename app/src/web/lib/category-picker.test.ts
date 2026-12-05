@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { CategoryNode, Filing } from "./categories";
+import type { CategoryNode, Filing } from "./category-manage";
 import {
   backspace,
   buildPanel,
@@ -10,7 +10,6 @@ import {
   highlight,
   isChosen,
   markOf,
-  nextSwatch,
   parseQuery,
   recentFilings,
   reconcileFiling,
@@ -152,16 +151,6 @@ describe("createRows", () => {
       { kind: "error", code: "limit_subcategories" },
       { kind: "create-category", name: "Autre", swatch: "teal" },
     ]);
-  });
-});
-
-describe("nextSwatch", () => {
-  test("the first palette swatch not used, then the least used", () => {
-    expect(nextSwatch([])).toBe("blue");
-    expect(nextSwatch(tree)).toBe("plum");
-    const all = ["blue", "teal", "ochre", "plum", "violet", "olive", "brick", "slate"].map((swatch, i): CategoryNode => ({ id: `c${i}`, name: `n${i}`, swatch, operationCount: 0, subcategories: [] }));
-    expect(nextSwatch(all)).toBe("blue");
-    expect(nextSwatch([...all, { ...all[0], id: "x", name: "x" }])).toBe("teal");
   });
 });
 

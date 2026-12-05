@@ -1,5 +1,5 @@
 import { NO_CATEGORY, type View } from "./account-view";
-import type { CategoryNode, SubcategoryNode } from "./categories";
+import type { CategoryNode, SubcategoryNode } from "./category-manage";
 
 /** The tree has no category of that id any more (deleted, or an address from another workspace): the filter goes. */
 export function reconcileCategoryFilter(view: View, tree: readonly CategoryNode[]): View {

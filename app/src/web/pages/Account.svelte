@@ -24,7 +24,8 @@
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import { restorePayload, withoutGoneLevel, type OperationValues } from "../lib/operation-form";
-  import { fetchCategories, type CategoryNode } from "../lib/categories";
+  import { fetchCategories } from "../lib/categories-api";
+  import type { CategoryNode } from "../lib/category-manage";
   import { reconcileCategoryFilter } from "../lib/category-filter";
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
@@ -112,7 +113,7 @@
   let categoriesFailed = $state(false);
 
   async function loadCategories() {
-    const tree = await fetchCategories(workspace.id).catch(() => null);
+    const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;
     if (tree) categories = tree;
     else categoriesFailed = true;
   }

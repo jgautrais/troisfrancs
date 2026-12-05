@@ -1,7 +1,7 @@
 import { isValidMinor } from "../../shared/money";
 import type { Account } from "./accounts";
 import { isValidDay as isDay } from "../../shared/day";
-import { NOT_FILED, type Filing } from "./categories";
+import { NOT_FILED, type Filing } from "./category-manage";
 
 export const DESCRIPTION_MAX = 200;
 

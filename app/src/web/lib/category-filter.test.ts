@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW, type View } from "./account-view";
 import { facetRows, facetValue, reconcileCategoryFilter } from "./category-filter";
-import type { CategoryNode } from "./categories";
+import type { CategoryNode } from "./category-manage";
 
 const tree: CategoryNode[] = [
   { id: "cA", name: "Santé", swatch: "blue", operationCount: 3, subcategories: [{ id: "sA1", categoryId: "cA", name: "Pharmacie", operationCount: 2 }, { id: "sA2", categoryId: "cA", name: "Ostéo", operationCount: 1 }] },

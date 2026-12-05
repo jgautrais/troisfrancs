@@ -3,7 +3,8 @@
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
   import { createOperation, updateOperation } from "../lib/operations-api";
-  import { fetchCategories, NOT_FILED, type CategoryNode, type Filing } from "../lib/categories";
+  import { fetchCategories } from "../lib/categories-api";
+  import { NOT_FILED, type CategoryNode, type Filing } from "../lib/category-manage";
   import { markOfRow, type CategoryLabel } from "../lib/category-mark";
   import { reconcileFiling } from "../lib/category-picker";
   import {
@@ -81,7 +82,7 @@
   });
 
   async function loadCategories() {
-    const tree = await fetchCategories(workspaceId).catch(() => null);
+    const tree = (await fetchCategories(workspaceId).catch(() => null))?.categories ?? null;
     if (tree) categories = tree;
     return tree;
   }

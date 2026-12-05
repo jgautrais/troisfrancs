@@ -2,13 +2,18 @@
  * Pure logic of the category selector of the operation dialog (DESIGN.md, "Category selector"): the search over both
  * levels, the rows of the panel, the creation rows, the choice and what Backspace removes. The component only draws it.
  */
-import { SWATCHES } from "../../server/swatches";
-import type { CategoryNode, Filing, SubcategoryNode } from "./categories";
-import { NOT_FILED } from "./categories";
+import {
+  CATEGORIES_MAX,
+  CATEGORY_NAME_MAX as NAME_MAX,
+  NOT_FILED,
+  SUBCATEGORIES_MAX,
+  nextSwatch,
+  type CategoryNode,
+  type Filing,
+  type SubcategoryNode,
+} from "./category-manage";
 
-export const NAME_MAX = 50;
-export const CATEGORIES_MAX = 200;
-export const SUBCATEGORIES_MAX = 100;
+export { CATEGORIES_MAX };
 export const RECENT_MAX = 3;
 
 /** Lower case, accents removed: the form two names are compared in. */
@@ -84,15 +89,6 @@ export interface Panel {
   groups: PanelGroup[];
   /** Shown under the rows: nothing matches the query, or the workspace has no category at all. */
   note: "no-results" | "no-categories" | null;
-}
-
-/** The first swatch no category uses, else the least used (the first of the palette on a tie). */
-export function nextSwatch(tree: readonly CategoryNode[]): string {
-  const uses = new Map<string, number>(SWATCHES.map((s) => [s, 0]));
-  for (const c of tree) if (uses.has(c.swatch)) uses.set(c.swatch, uses.get(c.swatch)! + 1);
-  let best: string = SWATCHES[0];
-  for (const s of SWATCHES) if (uses.get(s)! < uses.get(best)!) best = s;
-  return best;
 }
 
 const sameName = (a: string, b: string) => fold(a) === fold(b);

@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { NO_CATEGORY } from "../lib/account-view";
-  import type { CategoryNode } from "../lib/categories";
+  import type { CategoryNode } from "../lib/category-manage";
   import { facetRows, facetValue, type FacetRow } from "../lib/category-filter";
   import { swatchColor } from "../lib/workspace-menu";
   import type { View } from "../lib/account-view";

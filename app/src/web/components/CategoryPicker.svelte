@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
-  import { createCategory, createSubcategory, NOT_FILED, type CategoryNode, type Filing, type SubcategoryNode } from "../lib/categories";
+  import { createCategory, createSubcategory } from "../lib/categories-api";
+  import { NOT_FILED, type CategoryNode, type Filing, type SubcategoryNode } from "../lib/category-manage";
   import { sortTree } from "../../shared/category-order";
   import type { Mark } from "../lib/category-mark";
   import {
@@ -208,9 +209,9 @@
       const out = await createCategory(workspaceId, { name: row.name, swatch: row.swatch }).catch(() => ({ code: "network" }));
       busy = false;
       if ("code" in out) return failCreate(out.code, row.name);
-      replaceTree([...list, out.category]);
-      filing = { categoryId: out.category.id, subcategoryId: null };
-      say(m.catpick_created_category({ name: out.category.name }));
+      replaceTree([...list, out.value]);
+      filing = { categoryId: out.value.id, subcategoryId: null };
+      say(m.catpick_created_category({ name: out.value.name }));
       hide(true);
     } else if (row.kind === "create-path") {
       await createPath(row);
@@ -219,9 +220,9 @@
       const out = await createSubcategory(workspaceId, row.category.id, row.name).catch(() => ({ code: "network" }));
       busy = false;
       if ("code" in out) return failCreate(out.code, row.name);
-      replaceTree(list.map((c) => (c.id === row.category.id ? { ...c, subcategories: [...c.subcategories, out.subcategory] } : c)));
-      filing = { categoryId: row.category.id, subcategoryId: out.subcategory.id };
-      say(m.catpick_created_subcategory({ name: out.subcategory.name, category: row.category.name }));
+      replaceTree(list.map((c) => (c.id === row.category.id ? { ...c, subcategories: [...c.subcategories, out.value] } : c)));
+      filing = { categoryId: row.category.id, subcategoryId: out.value.id };
+      say(m.catpick_created_subcategory({ name: out.value.name, category: row.category.name }));
       hide(true);
     }
   }
@@ -234,7 +235,7 @@
       return failCreate(made.code, row.category);
     }
     // The category exists from here on: keep it in the tree even if its subcategory then fails.
-    const category = { ...made.category, subcategories: [] as SubcategoryNode[] };
+    const category = { ...made.value, subcategories: [] as SubcategoryNode[] };
     replaceTree([...list, category]);
     const out = await createSubcategory(workspaceId, category.id, row.name).catch(() => ({ code: "network" }));
     busy = false;
@@ -242,9 +243,9 @@
       filing = { categoryId: category.id, subcategoryId: null };
       return failCreate(out.code, row.name);
     }
-    replaceTree([...list.filter((c) => c.id !== category.id), { ...category, subcategories: [out.subcategory] }]);
-    filing = { categoryId: category.id, subcategoryId: out.subcategory.id };
-    say(m.catpick_created_subcategory({ name: out.subcategory.name, category: category.name }));
+    replaceTree([...list.filter((c) => c.id !== category.id), { ...category, subcategories: [out.value] }]);
+    filing = { categoryId: category.id, subcategoryId: out.value.id };
+    say(m.catpick_created_subcategory({ name: out.value.name, category: category.name }));
     hide(true);
   }
 
