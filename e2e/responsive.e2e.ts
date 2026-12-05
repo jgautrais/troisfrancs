@@ -1,4 +1,4 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser, type Locator } from "@playwright/test";
 
 // Layout on a phone (390 px wide): the page never scrolls sideways, even with a long user name and the four cells of
 // the header. Runs after auth.e2e.ts (sign-up is open on `web-open`); keep it short (see profile.e2e.ts).
@@ -75,15 +75,41 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     expect(name.y, `${where}: name under label`).toBeGreaterThanOrEqual(label.y + label.height - 1);
     await expectFits(where);
   };
+  // With a modal dialog open: the page does not scroll sideways and no button of the dialog sticks out of the screen.
+  const expectDialogFits = async (where: string, dialog: Locator) => {
+    await expectFits(where);
+    const boxes = await dialog.getByRole("button").evaluateAll((buttons) =>
+      buttons.map((b) => {
+        const { x, y, width, height } = b.getBoundingClientRect();
+        return { name: (b.textContent ?? "").trim(), x, y, width, height };
+      }),
+    );
+    expect(boxes.length, `${where}: buttons found`).toBeGreaterThan(0);
+    for (const b of boxes) {
+      expect(b.x >= 0 && b.x + b.width <= 390 && b.y >= 0 && b.y + b.height <= 844, `${where}: button "${b.name}" ${JSON.stringify(b)}`).toBe(true);
+    }
+  };
   await page.reload();
   await expect(page.getByText("Hello")).toBeVisible();
   await stacked("home, long workspace name");
+  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
+  await expectDialogFits("account dialog", page.getByRole("dialog", { name: "New account" }));
+  await page.keyboard.press("Escape");
   await page.locator('[data-account="Main"] a').click();
   await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
   await expectFits("account");
   await page.goto(`${new URL(home).pathname}/categories`);
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
   await expectFits("categories");
+  const voyages = await page.request.post(`/api/workspaces/${home.split("/").pop()}/categories`, {
+    data: { name: "Voyages" },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(voyages.status()).toBe(201);
+  await page.reload();
+  await page.getByRole("button", { name: "Delete “Voyages”" }).click();
+  await expectDialogFits("category delete dialog", page.getByRole("dialog", { name: /Voyages/ }));
+  await page.keyboard.press("Escape");
 
   // The edit dialog in French (the longest labels): its three buttons stay inside the sheet, none is cut off.
   const accounts = (await (await page.request.get(`/api/workspaces/${home.split("/").pop()}/accounts?today=2026-01-01`)).json()).accounts as { id: string }[];
@@ -102,6 +128,7 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     const box = await sheet.getByRole("button", { name, exact: true }).boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 390, `button ${name}: ${JSON.stringify(box)}`).toBe(true);
   }
+  expect(await fr.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "edit dialog: sideways overflow").toBeLessThanOrEqual(0);
   await french.close();
   await context.close();
 });

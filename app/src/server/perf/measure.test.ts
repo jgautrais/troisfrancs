@@ -33,3 +33,17 @@ test("the table lines up names and flags what is over the budget", () => {
   expect(lines[4]).toContain("not budgeted");
   expect(lines[4]).not.toContain("OVER");
 });
+
+test("a line measured again shows its first measure next to the second", () => {
+  const out = formatTable(
+    [
+      { name: "steady", median: 4, max: 5, budget: 100 },
+      { name: "noisy", median: 60, max: 80, budget: 100, first: { median: 130, max: 150 } },
+    ],
+    100,
+  );
+  const lines = out.split("\n");
+  expect(lines[2]).not.toContain("again");
+  expect(lines[3]).toContain("first: median 130.0 ms, max 150.0 ms");
+  expect(lines[3]).not.toContain("OVER");
+});

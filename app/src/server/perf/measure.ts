@@ -13,6 +13,8 @@ export interface Measure {
   max: number;
   /** Over this budget, the measure is flagged; `Infinity` for a figure that is only reported. */
   budget: number;
+  /** The first measure of a line that was over its budget and measured again: `median` and `max` then hold the second. */
+  first?: { median: number; max: number };
 }
 
 /** Plain-text table of the measures, one line each, with "OVER" next to the ones above their budget. */
@@ -21,7 +23,8 @@ export function formatTable(measures: Measure[], budgetMs: number): string {
   const head = `${"query".padEnd(width)}  ${"median".padStart(9)}  ${"max".padStart(9)}  budget ${budgetMs} ms`;
   const lines = measures.map((m) => {
     const over = m.budget === Number.POSITIVE_INFINITY ? "  not budgeted" : m.median >= m.budget ? "  OVER" : "";
-    return `${m.name.padEnd(width)}  ${`${m.median.toFixed(1)} ms`.padStart(9)}  ${`${m.max.toFixed(1)} ms`.padStart(9)}${over}`;
+    const again = m.first ? `  measured again (first: median ${m.first.median.toFixed(1)} ms, max ${m.first.max.toFixed(1)} ms)` : "";
+    return `${m.name.padEnd(width)}  ${`${m.median.toFixed(1)} ms`.padStart(9)}  ${`${m.max.toFixed(1)} ms`.padStart(9)}${over}${again}`;
   });
   return [head, "-".repeat(head.length), ...lines].join("\n");
 }
