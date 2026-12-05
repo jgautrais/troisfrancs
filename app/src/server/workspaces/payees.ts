@@ -13,10 +13,10 @@ export interface PayeeNode extends PayeeCounts {
 
 const NO_OPERATIONS: PayeeCounts = { operationCount: 0, unlabelledCount: 0 };
 
-/** Trimmed name, or null when it is not a string of 1 to 100 characters. */
+/** Trimmed name with its runs of spaces collapsed to one and composed (NFC), or null when it is not a string of 1 to 100 characters. */
 export function cleanPayeeName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const name = value.trim();
+  const name = value.trim().replace(/\s+/g, " ").normalize("NFC");
   return name.length >= 1 && name.length <= PAYEE_NAME_MAX ? name : null;
 }
 

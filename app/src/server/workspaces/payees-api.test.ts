@@ -110,6 +110,23 @@ test("creates a trimmed payee, refuses empty and 101-character names without wri
   expect(await list(f.a)).toHaveLength(2);
 });
 
+test("inner runs of spaces are collapsed, so they never make a name distinct", async () => {
+  const { f, mk, names } = await fresh();
+  const ok = await mk(f.a, "  Café   du \t coin ");
+  expect(ok.status).toBe(201);
+  expect(ok.body.name).toBe("Café du coin");
+  expect((await mk(f.a, "cafe du    coin")).body.error).toBe("name_taken");
+  expect(await names(f.a)).toEqual(["Café du coin"]);
+});
+
+test("names the database sees as equal (ø/o, ß/ss, æ/ae, ł/l, curly apostrophe) answer 409 name_taken", async () => {
+  const { f, mk } = await fresh();
+  expect((await mk(f.a, "Bjørn")).status).toBe(201);
+  expect((await mk(f.a, "Bjorn")).body.error).toBe("name_taken");
+  expect((await mk(f.a, "L’épicerie")).status).toBe(201);
+  expect((await mk(f.a, "L'epicerie")).body.error).toBe("name_taken");
+});
+
 test("a taken name (case and accents ignored) answers 409 name_taken on creation and renaming, in this workspace only", async () => {
   const { f, api, base, mk, names } = await fresh();
   const cafe = (await mk(f.a, "Café")).body;

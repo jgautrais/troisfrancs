@@ -26,6 +26,11 @@ describe("names", () => {
     expect(findByName(list, "CAFE du COIN")?.id).toBe("p2");
     expect(findByName(list, "epicerie")?.id).toBe("p4");
     expect(findByName(list, "Café")).toBeUndefined();
+    // Same equivalence as the database: ø is o, ß is ss, a typographic apostrophe is a straight one.
+    const odd = [{ id: "q1", name: "Bjørn" }, { id: "q2", name: "Straße" }, { id: "q3", name: "L’épicerie" }] as typeof list;
+    expect(findByName(odd, "Bjorn")?.id).toBe("q1");
+    expect(findByName(odd, "STRASSE")?.id).toBe("q2");
+    expect(findByName(odd, "l'epicerie")?.id).toBe("q3");
     expect(findByName(list, "   ")).toBeUndefined();
   });
 });

@@ -2,10 +2,11 @@
  * Pure logic of the payee selector of the operation dialog (DESIGN.md, "Payee selector"): the search, the rows of the
  * panel, the creation row, the existing-name rule and the recovery from a concurrent creation. The component only draws it.
  */
-import { fold } from "./category-picker";
+import { foldName as fold } from "./unaccent";
 import type { Payee } from "./payees-api";
 
-export { fold, highlight } from "./category-picker";
+export { fold };
+export { highlight } from "./category-picker";
 
 import { PAYEES_MAX, PAYEE_NAME_MAX, cleanPayeeName } from "./payee-manage";
 

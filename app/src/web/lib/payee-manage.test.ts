@@ -36,6 +36,9 @@ describe("name cleaning and validation", () => {
     expect(validatePayeeName(" CAFÉ ", list)).toBe("payee_error_taken");
     expect(validatePayeeName("cafe", list, "1")).toBeNull();
     expect(validatePayeeName("Thé", list)).toBeNull();
+    // Equivalence of the database (unaccent): "Bjørn" is "Bjorn", "Straße" is "Strasse".
+    expect(validatePayeeName("Bjorn", [{ id: "2", name: "Bjørn" }])).toBe("payee_error_taken");
+    expect(validatePayeeName("STRASSE", [{ id: "2", name: "Straße" }])).toBe("payee_error_taken");
   });
 });
 

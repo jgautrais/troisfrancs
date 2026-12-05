@@ -1,3 +1,5 @@
+import { foldName } from "./unaccent";
+
 export const PAYEES_MAX = 1000;
 export const PAYEE_NAME_MAX = 100;
 /** From this many payees the directory shows its rail of letters. */
@@ -15,20 +17,20 @@ export type PayeeNameErrorKey = "payee_error_empty" | "payee_error_too_long" | "
 
 const collator = new Intl.Collator("en", { sensitivity: "base" });
 
-/** A name as the server stores it: trimmed, runs of spaces collapsed to one. */
-export const cleanPayeeName = (name: string) => name.trim().replace(/\s+/g, " ");
+/** A name as the server stores it: trimmed, runs of spaces collapsed to one, composed (NFC). */
+export const cleanPayeeName = (name: string) => name.trim().replace(/\s+/g, " ").normalize("NFC");
 
 /** Why a name cannot be used among the other payees, or null. `ownId` may keep its own name (case and accents included). */
 export function validatePayeeName(name: string, payees: readonly { id: string; name: string }[], ownId?: string): PayeeNameErrorKey | null {
   const clean = cleanPayeeName(name);
   if (clean.length === 0) return "payee_error_empty";
   if (clean.length > PAYEE_NAME_MAX) return "payee_error_too_long";
-  if (payees.some((p) => p.id !== ownId && collator.compare(p.name, clean) === 0)) return "payee_error_taken";
+  if (payees.some((p) => p.id !== ownId && fold(p.name) === fold(clean))) return "payee_error_taken";
   return null;
 }
 
-/** Lower case without accents: what searching and grouping compare. */
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Lower case without accents, as the database compares names (ø is o, ß is ss...): searching, grouping, "taken". */
+const fold = foldName;
 
 /** The payees whose name contains the query, case and accents ignored; a blank query returns the list itself. */
 export function searchPayees<T extends { name: string }>(payees: T[], query: string): T[] {
