@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultCurrency, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultCurrency, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -131,4 +131,38 @@ test("an operation whose category or subcategory the loaded tree lacks is left o
   const expenses = t.sections[1];
   expect(expenses.rows.map((r) => [r.kind, r.id, r.total])).toEqual([["category", "c2", 7], ["none", null, 3]]);
   expect(expenses.totals.total).toBe(10);
+});
+
+// The window shown on a phone: three consecutive months, centred on the current one, inside the period.
+const rolling = (end: string) => {
+  const [y, mo] = end.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(y, mo - 1 - (11 - i), 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+};
+const windowOf = (list: string[], today: string) => {
+  const start = defaultWindow(list, today);
+  return list.slice(start, start + 3);
+};
+
+test("defaultWindow: mid-year shows the month before, the current month and the month after", () => {
+  expect(windowOf(months, "2026-06-15")).toEqual(["2026-05", "2026-06", "2026-07"]);
+});
+
+test("defaultWindow: January of the current year shows January, February, March", () => {
+  expect(windowOf(months, "2026-01-02")).toEqual(["2026-01", "2026-02", "2026-03"]);
+});
+
+test("defaultWindow: December of the current year shows October, November, December", () => {
+  expect(windowOf(months, "2026-12-31")).toEqual(["2026-10", "2026-11", "2026-12"]);
+});
+
+test("defaultWindow: rolling 12 months show the last three", () => {
+  expect(windowOf(rolling("2026-06"), "2026-06-15")).toEqual(["2026-04", "2026-05", "2026-06"]);
+});
+
+test("defaultWindow: a past year shows October, November, December; a future year the first three months", () => {
+  expect(windowOf(monthsOfYear(2025), "2026-06-15")).toEqual(["2025-10", "2025-11", "2025-12"]);
+  expect(windowOf(monthsOfYear(2027), "2026-06-15")).toEqual(["2027-01", "2027-02", "2027-03"]);
 });

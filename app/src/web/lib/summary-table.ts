@@ -47,6 +47,17 @@ export interface SummaryTable {
 export const monthsOfYear = (year: number): string[] =>
   Array.from({ length: 12 }, (_, i) => `${String(year).padStart(4, "0")}-${String(i + 1).padStart(2, "0")}`);
 
+/**
+ * Index of the first of the `size` consecutive months a phone shows by default: centred on the current month when it
+ * belongs to the period, inside the period's bounds; a past period ends the window, a future one starts it.
+ */
+export function defaultWindow(months: readonly string[], today: string, size = 3): number {
+  const last = Math.max(0, months.length - size);
+  const at = months.indexOf(today.slice(0, 7));
+  if (at < 0) return months.length > 0 && today.slice(0, 7) < months[0] ? 0 : last;
+  return Math.min(Math.max(at - 1, 0), last);
+}
+
 /** Past, current or future month, from the day of the browser (never the server's). */
 export function monthState(month: string, today: string): "past" | "current" | "future" {
   const now = today.slice(0, 7);

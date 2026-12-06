@@ -8,6 +8,7 @@
   import {
     averageMinor,
     buildSummary,
+    defaultWindow,
     formatUnits,
     monthState,
     monthsOfYear,
@@ -67,6 +68,27 @@
     row.kind === "none" ? (sub ? m.summary_none_subcategory() : m.summary_none_category()) : row.name;
   const key = (direction: string, row: SummaryRowView) => `${direction}:${row.id}`;
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
+
+  /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all. */
+  let scroller = $state<HTMLElement>();
+  const windowStart = $derived(defaultWindow(months, today));
+  $effect(() => {
+    const box = scroller;
+    const first = box?.querySelector<HTMLElement>(`th[data-col="${months[windowStart]}"]`);
+    const name = box?.querySelector<HTMLElement>("thead th.sum-name");
+    if (!box || !first || !name) return;
+    // Placed once the layout is known (the container's width comes from container queries), then when its width changes.
+    let lastWidth = -1;
+    const place = () => {
+      if (box.clientWidth === lastWidth) return;
+      lastWidth = box.clientWidth;
+      const phone = matchMedia("(max-width: 760px)").matches;
+      box.scrollLeft = phone ? first.getBoundingClientRect().left - name.getBoundingClientRect().right + box.scrollLeft : 0;
+    };
+    const watch = new ResizeObserver(place);
+    watch.observe(box);
+    return () => watch.disconnect();
+  });
 </script>
 
 {#snippet cell(minor: number)}
@@ -98,7 +120,7 @@
   {:else if table.isEmpty}
     <p class="op-none" data-empty="summary">{m.summary_empty()}</p>
   {:else}
-    <div class="sum-scroll" data-summary-table>
+    <div class="sum-scroll" data-summary-table bind:this={scroller}>
       <table class="sum-table">
         <caption class="sr-only">{m.summary_title()} {year}, {currency}</caption>
         <thead>
@@ -106,7 +128,7 @@
             <th scope="col" class="sum-name">{m.summary_category_label()}</th>
             {#each months as month (month)}
               {@const state = monthState(month, today)}
-              <th scope="col" class="sum-num" data-month={state} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
+              <th scope="col" class="sum-num" data-col={month} data-month={state} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
                 {monthName(month)}
                 {#if state !== "past"}<span class="sum-tag">{state === "current" ? m.summary_current() : m.summary_future()}</span>{/if}
               </th>
@@ -118,7 +140,8 @@
         {#each table.sections as section (section.direction)}
           <tbody data-direction={section.direction}>
             <tr class="sum-sechead">
-              <th scope="colgroup" colspan={months.length + 3} class="sum-name">{section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
+              <th scope="row" class="sum-name">{section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
+              <td colspan={months.length + 2}></td>
             </tr>
             {#each section.rows as row (key(section.direction, row))}
               {@const k = key(section.direction, row)}
@@ -127,7 +150,7 @@
                   {#if row.subrows.length > 0}
                     <button type="button" class="sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>{open[k] ? "▾" : "▸"}</button>
                   {/if}
-                  <span class="sum-label" class:sum-indent={row.subrows.length === 0}>{nameOf(row, false)}</span>
+                  <span class="sum-label" class:sum-indent={row.subrows.length === 0} title={nameOf(row, false)}>{nameOf(row, false)}</span>
                 </th>
                 {@render cells(row)}
               </tr>

@@ -132,3 +132,103 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await french.close();
   await context.close();
 });
+
+test("on a 390 px screen the Summary shows three months and the Total, with sticky name column and month row", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(90_000 * slow);
+  const context = await browser.newContext({
+    baseURL: base,
+    locale: "en",
+    viewport: { width: 390, height: 844 },
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.201" },
+  });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Mona Mobile");
+  await page.getByLabel("Email").fill("mona-mobile@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  const workspaceId = page.url().split("/").pop()!;
+  const headers = { origin: new URL(page.url()).origin };
+  const api = `/api/workspaces/${workspaceId}`;
+  const account = await page.request.post(`${api}/accounts`, { data: { name: "Main", currency: "EUR", openingBalance: 0 }, headers });
+  const accountId = (await account.json()).id;
+  // Twenty categories: the table is taller than the screen. The first has subcategories (a chevron).
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const date = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  for (let i = 0; i < 20; i++) {
+    const category = await page.request.post(`${api}/categories`, { data: { name: `Category ${String(i).padStart(2, "0")} with a rather long name`, swatch: "blue" }, headers });
+    const categoryId = (await category.json()).id;
+    let subcategoryId: string | undefined;
+    if (i === 0) {
+      const sub = await page.request.post(`${api}/categories/${categoryId}/subcategories`, { data: { name: "Sub" }, headers });
+      subcategoryId = (await sub.json()).id;
+    }
+    const op = await page.request.post(`${api}/operations`, { data: { accountId, amount: -1250 - i, date, description: "x", cleared: false, categoryId, subcategoryId }, headers });
+    expect(op.status()).toBe(201);
+  }
+  await page.reload();
+  const box = page.locator("[data-summary-table]");
+  await expect(box).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  // The page does not scroll sideways; the container does.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "page overflow").toBeLessThanOrEqual(0);
+  expect(await box.evaluate((e) => e.scrollWidth > e.clientWidth), "the container scrolls").toBe(true);
+
+  // Default window: the month before, the current one and the month after (clamped to the year), then the Total.
+  const start = Math.min(Math.max(month - 1, 0), 9);
+  const expected = [start, start + 1, start + 2].map((i) => new Date(Date.UTC(year, i, 1)).toLocaleString("en", { month: "short", timeZone: "UTC" }).toLowerCase());
+  const visible = async () =>
+    box.evaluate((e) => {
+      const area = e.getBoundingClientRect();
+      const name = e.querySelector("thead th.sum-name")!.getBoundingClientRect();
+      return [...e.querySelectorAll<HTMLElement>("thead th")]
+        .filter((th) => {
+          const r = th.getBoundingClientRect();
+          return !th.classList.contains("sum-name") && r.left >= name.right - 1 && r.right <= area.right + 1 && r.left >= area.left;
+        })
+        .map((th) => (th.textContent ?? "").trim().toLowerCase());
+  });
+  const seen = await visible();
+  expect(seen.map((t) => t.slice(0, 3)), `visible columns: ${seen} ${JSON.stringify(await box.evaluate((e) => ({ left: e.scrollLeft, w: e.clientWidth, cols: [...e.querySelectorAll("thead th")].map((th) => Math.round(th.getBoundingClientRect().width)) })))}`).toEqual([...expected, "tot"]);
+
+  // The first column stays while the months scroll sideways; the month row stays while the rows scroll.
+  const position = async () =>
+    box.evaluate((e) => {
+      const first = e.querySelector<HTMLElement>("tbody tr[data-row] th.sum-name")!.getBoundingClientRect();
+      const head = e.querySelector<HTMLElement>("thead th.sum-name")!.getBoundingClientRect();
+      return { x: Math.round(first.left), headY: Math.round(head.top) };
+    });
+  const before = await position();
+  await box.evaluate((e) => { e.scrollLeft = 0; e.scrollTop = 0; });
+  const origin = await position();
+  await box.evaluate((e) => { e.scrollLeft = 200; e.scrollTop = 200; });
+  const after = await position();
+  expect(after.x, "first column x").toBe(origin.x);
+  expect(after.headY, "month row y").toBe(origin.headY);
+  expect(await box.evaluate((e) => e.scrollTop), "the container scrolled vertically").toBeGreaterThan(0);
+  expect(before.x).toBe(origin.x);
+  // Months out of the window are reachable: scrolled to the start, January is visible.
+  await box.evaluate((e) => { e.scrollLeft = 0; });
+  expect((await visible()).map((t) => t.slice(0, 3))[0]).toBe("jan");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "page overflow after scrolling").toBeLessThanOrEqual(0);
+
+  // Touch targets: 44 px at least, in both directions.
+  await box.evaluate((e) => { e.scrollTop = 0; });
+  const sizes = await box.evaluate((e) => {
+    const of = (el: Element) => { const r = el.getBoundingClientRect(); return { what: `${el.tagName}.${el.className}`, w: Math.round(r.width), h: Math.round(r.height) }; };
+    return [...e.querySelectorAll("button, tbody th.sum-name, tbody tr")].map(of);
+  });
+  expect(sizes.length).toBeGreaterThan(20);
+  for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= 44 && s.h >= 44, JSON.stringify(s)).toBe(true);
+  for (const s of sizes.filter((x) => !x.what.startsWith("BUTTON"))) expect(s.h >= 44, JSON.stringify(s)).toBe(true);
+
+  // Above the breakpoint nothing moves: the table starts at the left edge.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBe(0);
+  await context.close();
+});

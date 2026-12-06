@@ -619,7 +619,7 @@
   .sum-total, .sum-avg { border-left: 1px solid var(--line); }
   .sum-avg { color: var(--ink-muted); }
   .sum-dash { color: var(--ink-faint); }
-  .sum-sechead th { background: var(--bg-sunken); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
+  .sum-sechead th, .sum-sechead td { background: var(--bg-sunken); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
   .sum-subtotal th, .sum-subtotal td, .sum-balance th, .sum-balance td { font-weight: 600; border-top: 1px solid var(--line-strong); }
   .sum-table td[data-month="current"], .sum-table th[data-month="current"] { background: var(--bg-active); color: var(--ink); }
   .sum-table td[data-month="future"], .sum-table th[data-month="future"] { background: var(--bg-band); color: var(--ink-muted); }
@@ -629,6 +629,22 @@
   .sum-indent { padding-left: 1.75rem; }
   .sum-sub-label { padding-left: 2.75rem; color: var(--ink-body); }
   .sum-label { overflow: hidden; text-overflow: ellipsis; }
+  /* Phone: the container (not the page) scrolls both ways. The name column sticks on the left, the Total on the right,
+     the month row on top; each month is a third of what is left, so three months show at once. */
+  @media (max-width: 760px) {
+    .sum-scroll { container-type: inline-size; max-height: 75dvh; overscroll-behavior: contain; }
+    .sum-table { width: max-content; }
+    .sum-table th, .sum-table td { height: 2.75rem; padding-inline: var(--space-2); }
+    .sum-table .sum-num { padding-inline: var(--space-1); }
+    .sum-table .sum-tag { overflow: hidden; text-overflow: ellipsis; }
+    .sum-name { width: 7rem; min-width: 7rem; max-width: 7rem; }
+    .sum-label { display: inline-block; max-width: calc(100% - 2.75rem); vertical-align: middle; }
+    .sum-label.sum-indent { max-width: 100%; padding-left: var(--space-3); }
+    .sum-sub-label { padding-left: 2.75rem; }
+    .sum-table .sum-num:not(.sum-total):not(.sum-avg) { width: calc((100cqw - 7rem - 4.5rem) / 3); min-width: calc((100cqw - 7rem - 4.5rem) / 3); max-width: calc((100cqw - 7rem - 4.5rem) / 3); overflow: hidden; text-overflow: ellipsis; }
+    .sum-table .sum-total { position: sticky; right: 0; z-index: 1; width: 4.5rem; min-width: 4.5rem; }
+    .sum-table thead .sum-total { z-index: 3; background: var(--bg-sunken); }
+  }
   @media (max-width: 760px) {
     .op-row { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "chk desc amt" "chk cat amt"; }
     .op-chk { grid-area: chk; }
