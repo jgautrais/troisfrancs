@@ -2,6 +2,8 @@
   import { m } from "../paraglide/messages";
   import { fetchSummary } from "../lib/summary-api";
   import { fetchCategories } from "../lib/categories-api";
+  import { drillHref, type Drill } from "../lib/summary-drill";
+  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileNav, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { currencyDigits, formatAmount } from "../../shared/money";
@@ -11,7 +13,6 @@
     defaultWindow,
     formatUnits,
     monthState,
-    monthsOfYear,
     toUnits,
     type Line,
     type SummaryRowView,
@@ -19,37 +20,55 @@
   } from "../lib/summary-table";
 
   /**
-   * The Summary: months by category over the current calendar year, in one currency. Read-only.
+   * The Summary: twelve months by category, in one currency. Read-only; every figure links to the operations behind it.
+   * The period and currency are `nav`, owned by the page (its address); `onnav` asks the page to change it (`replace`: without a history entry).
    * `refreshKey` changes when the operations were modified elsewhere on the page.
    */
-  let { workspaceId, currency, today, refreshKey = 0 }: { workspaceId: string; currency: string; today: string; refreshKey?: number } = $props();
+  let { workspaceId, nav, today, refreshKey = 0, onnav }: { workspaceId: string; nav: SummaryNav; today: string; refreshKey?: number; onnav: (nav: SummaryNav, replace?: boolean) => void } = $props();
 
-  const year = $derived(Number(today.slice(0, 4)));
-  const months = $derived(monthsOfYear(year));
+  const currentYear = $derived(Number(today.slice(0, 4)));
+  const wanted = $derived(periodMonths(nav.period, today));
+  const bounds = $derived(periodBounds(wanted));
   const locale = $derived(currentLocale.value);
-  const digits = $derived(currencyDigits(currency));
 
   let table = $state<SummaryTable | "error" | null>(null);
+  /** The months of the table on screen: those of its answer, not yet those of a period being loaded. */
+  let months = $state<string[]>([]);
+  /** The currency of the table, and what the workspace offers: from the last answer. */
+  let currency = $state<string | null>(null);
+  let facets = $state<SummaryFacets>({ years: [], currencies: [] });
+  const cur = $derived(currency ?? "");
+  const digits = $derived(currencyDigits(cur || "EUR"));
+  const years = $derived(offeredYears(facets.years, currentYear));
+  /** The value of the period selector: a year, or "12m". */
+  const periodValue = $derived(nav.period === "rolling" ? "12m" : String(nav.period ?? currentYear));
   /** Expanded categories, "<section>:<id>". Never persisted, never in the URL. */
   let open = $state<Record<string, boolean>>({});
   const next = latestOnly();
 
   $effect(() => {
     const id = workspaceId;
-    const cur = currency;
-    const list = months;
+    const asked = nav;
+    const list = wanted;
+    const { from, to } = bounds;
     void refreshKey;
     const isLatest = next();
-    Promise.all([fetchSummary(id, `${list[0]}-01`, `${list[11]}-31`, cur), fetchCategories(id)])
+    Promise.all([fetchSummary(id, from, to, asked.currency), fetchCategories(id)])
       .catch(() => [null, null] as const)
-      .then(([rows, tree]) => {
+      .then(([answer, tree]) => {
         if (!isLatest()) return;
-        if (!rows || !tree) {
+        if (!answer || !tree) {
           table = "error";
           return;
         }
+        // An address naming a year or a currency the workspace has not (or the default currency): back to the default, then fetched again.
+        const fixed = reconcileNav(asked, answer, currentYear);
+        if (fixed.period !== asked.period || fixed.currency !== asked.currency) return onnav(fixed, true);
+        facets = { years: answer.years, currencies: answer.currencies };
+        currency = answer.currency;
+        months = list;
         try {
-          table = buildSummary(rows, tree.categories, list);
+          table = buildSummary(answer.rows, tree.categories, list);
         } catch {
           // A total out of the safe integer range: no figure rather than a wrong one.
           table = "error";
@@ -62,11 +81,41 @@
   const monthLong = (month: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 
-  const show = (minor: number) => formatUnits(toUnits(minor, digits), currency, locale);
-  const exact = (minor: number) => formatAmount(minor, locale, currency);
+  const show = (minor: number) => formatUnits(toUnits(minor, digits), cur, locale);
+  const exact = (minor: number) => formatAmount(minor, locale, cur);
   const nameOf = (row: SummaryRowView, sub: boolean) =>
     row.kind === "none" ? (sub ? m.summary_none_subcategory() : m.summary_none_category()) : row.name;
   const key = (direction: string, row: SummaryRowView) => `${direction}:${row.id}`;
+  const href = (drill: Omit<Drill, "currency">) => drillHref(workspaceId, { currency: cur, ...drill });
+  const span = $derived(periodBounds(months));
+  /** The whole table period of a figure: both bounds, 12 months. */
+  const whole = $derived({ from: span.from, to: span.to });
+  /** What a row stands for in the Operations filters: its category (or none), its subcategory (or none) beside a parent category. */
+  const targetOf = (row: SummaryRowView, parent?: SummaryRowView): Pick<Drill, "categoryId" | "subcategoryId"> =>
+    parent ? { categoryId: parent.id, subcategoryId: row.kind === "none" ? null : row.id } : { categoryId: row.kind === "none" ? null : row.id };
+  /** The operations a figure of a row adds up: the month (or the whole period) of that row, in that direction. */
+  const rowLink = (row: SummaryRowView, direction: "in" | "out", parent?: SummaryRowView) => (at: number | "total") =>
+    href({ ...(at === "total" ? whole : { month: months[at] }), ...targetOf(row, parent), direction });
+  const sectionLink = (direction: "in" | "out") => (at: number | "total") => href({ ...(at === "total" ? whole : { month: months[at] }), direction });
+  /** January and the first column of a window spanning two years carry the year. */
+  const spansYears = $derived(months.length > 0 && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4));
+  const headLabel = (month: string, i: number) => (spansYears && (i === 0 || month.endsWith("-01")) ? `${monthName(month)} ${month.slice(2, 4)}` : monthName(month));
+  /** The menus follow the address (back button, fallback to the default), also after the person changed them. */
+  let periodSelect = $state<HTMLSelectElement>();
+  let currencySelect = $state<HTMLSelectElement>();
+  $effect(() => {
+    void years;
+    if (periodSelect) periodSelect.value = periodValue;
+  });
+  $effect(() => {
+    void facets;
+    if (currencySelect) currencySelect.value = cur;
+  });
+  function choosePeriod(e: Event & { currentTarget: HTMLSelectElement }) {
+    const value = e.currentTarget.value;
+    const period = value === "12m" ? "rolling" : Number(value) === currentYear ? null : Number(value);
+    onnav({ ...nav, period });
+  }
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
 
   /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all. */
@@ -91,28 +140,48 @@
   });
 </script>
 
-{#snippet cell(minor: number)}
+{#snippet cell(minor: number, to: string | null = null)}
   {#if minor === 0}
     <span class="sum-dash" aria-label={m.summary_empty_cell()}>–</span>
+  {:else if to}
+    <a class="sum-link" href={to} title={exact(minor)}>{show(minor)}</a>
   {:else}
     <span title={exact(minor)}>{show(minor)}</span>
   {/if}
 {/snippet}
 
-{#snippet cells(line: Line)}
+<!-- `link` gives the address of a month cell (its index) or of the Total column ("total"); null: not a link (Balance). The Average is never one. -->
+{#snippet cells(line: Line, link: ((at: number | "total") => string) | null)}
   {#each line.cells as value, i (months[i])}
-    <td class="sum-num" data-month={monthState(months[i], today)}>{@render cell(value)}</td>
+    <td class="sum-num" data-month={monthState(months[i], today)}>{@render cell(value, link ? link(i) : null)}</td>
   {/each}
-  <td class="sum-num sum-total">{@render cell(line.total)}</td>
+  <td class="sum-num sum-total">{@render cell(line.total, link ? link("total") : null)}</td>
   <td class="sum-num sum-avg">{#if line.total === 0}<span class="sum-dash" aria-label={m.summary_empty_cell()}>–</span>{:else}<span title={exact(averageMinor(line.total, months.length))}>{show(averageMinor(line.total, months.length))}</span>{/if}</td>
 {/snippet}
 
 <section aria-labelledby="summary-title" data-section="summary">
   <div class="home-sechead">
     <h2 id="summary-title" class="label">{m.summary_title()}</h2>
-    <span class="home-count">{currency}</span>
+    <span class="home-count">{cur}</span>
   </div>
-  <p class="home-help">{m.summary_help({ year, currency })}</p>
+  <div class="sum-pickers">
+    <div class="field-small">
+      <label class="label" for="summary-period">{m.summary_period_label()}</label>
+      <select id="summary-period" class="input" bind:this={periodSelect} onchange={choosePeriod}>
+        {#each years as y (y)}<option value={String(y)}>{y}</option>{/each}
+        <option value="12m">{m.summary_period_rolling()}</option>
+      </select>
+    </div>
+    {#if facets.currencies.length > 1}
+      <div class="field-small">
+        <label class="label" for="summary-currency">{m.summary_currency_label()}</label>
+        <select id="summary-currency" class="input" bind:this={currencySelect} onchange={(e) => onnav(chooseCurrency(nav, e.currentTarget.value, facets.currencies))}>
+          {#each facets.currencies as c (c.currency)}<option value={c.currency}>{c.currency}</option>{/each}
+        </select>
+      </div>
+    {/if}
+  </div>
+  <p class="home-help">{m.summary_help()}</p>
   {#if table === null}
     <p class="text-ink-muted" role="status">{m.summary_loading()}</p>
   {:else if table === "error"}
@@ -122,14 +191,14 @@
   {:else}
     <div class="sum-scroll" data-summary-table bind:this={scroller}>
       <table class="sum-table">
-        <caption class="sr-only">{m.summary_title()} {year}, {currency}</caption>
+        <caption class="sr-only">{m.summary_title()} {months[0]} – {months[months.length - 1]}, {cur}</caption>
         <thead>
           <tr>
             <th scope="col" class="sum-name">{m.summary_category_label()}</th>
-            {#each months as month (month)}
+            {#each months as month, i (month)}
               {@const state = monthState(month, today)}
               <th scope="col" class="sum-num" data-col={month} data-month={state} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
-                {monthName(month)}
+                <a class="sum-link sum-link-head" href={href({ month })}>{headLabel(month, i)}</a>
                 {#if state !== "past"}<span class="sum-tag">{state === "current" ? m.summary_current() : m.summary_future()}</span>{/if}
               </th>
             {/each}
@@ -150,29 +219,29 @@
                   {#if row.subrows.length > 0}
                     <button type="button" class="sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>{open[k] ? "▾" : "▸"}</button>
                   {/if}
-                  <span class="sum-label" class:sum-indent={row.subrows.length === 0} title={nameOf(row, false)}>{nameOf(row, false)}</span>
+                  <a class="sum-label sum-link sum-name-link" class:sum-indent={row.subrows.length === 0} title={nameOf(row, false)} href={href({ ...whole, ...targetOf(row) })}>{nameOf(row, false)}</a>
                 </th>
-                {@render cells(row)}
+                {@render cells(row, rowLink(row, section.direction))}
               </tr>
               {#if open[k]}
                 {#each row.subrows as sub (sub.id ?? "none")}
                   <tr class="sum-sub" data-row={`${k}/${sub.id}`}>
-                    <th scope="row" class="sum-name"><span class="sum-label sum-indent sum-sub-label">{nameOf(sub, true)}</span></th>
-                    {@render cells(sub)}
+                    <th scope="row" class="sum-name"><a class="sum-label sum-link sum-name-link sum-indent sum-sub-label" href={href({ ...whole, ...targetOf(sub, row) })}>{nameOf(sub, true)}</a></th>
+                    {@render cells(sub, rowLink(sub, section.direction, row))}
                   </tr>
                 {/each}
               {/if}
             {/each}
             <tr class="sum-subtotal" data-total={section.direction}>
-              <th scope="row" class="sum-name">{m.summary_total()} {section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
-              {@render cells(section.totals)}
+              <th scope="row" class="sum-name"><a class="sum-link sum-name-link" href={href({ ...whole, direction: section.direction })}>{m.summary_total()} {section.direction === "in" ? m.summary_income() : m.summary_expenses()}</a></th>
+              {@render cells(section.totals, sectionLink(section.direction))}
             </tr>
           </tbody>
         {/each}
         <tfoot>
           <tr class="sum-balance" data-total="balance">
             <th scope="row" class="sum-name">{m.summary_balance()}</th>
-            {@render cells(table.balance)}
+            {@render cells(table.balance, null)}
           </tr>
         </tfoot>
       </table>

@@ -192,6 +192,8 @@ export interface OperationQueries {
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
   summary(query: { from: string; to: string; currency: string }): Promise<SummaryRow[]>;
+  /** The years with at least one operation (any currency, ascending) and the operation count of each currency (most frequent first). */
+  summaryFacets(): Promise<{ years: number[]; currencies: { currency: string; count: number }[] }>;
 }
 
 /** One cell of the summary: the absolute sum, in minor units, of the operations of one direction. */
@@ -632,6 +634,38 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         direction: r.positive ? ("in" as const) : ("out" as const),
         total: Math.abs(sumToInteger(r.total)),
       }));
+    },
+    summaryFacets: async () => {
+      // Years: one index probe per year present (a loose scan of the date index), not a read of every operation.
+      const years: number[] = [];
+      for (let from: string | null = "0001-01-01"; from !== null; ) {
+        const [first] = await db
+          .select({ date: sql<string>`min(${operation.date})::text` })
+          .from(operation)
+          .where(and(eq(operation.workspaceId, workspaceId), gte(operation.date, from)));
+        if (!first?.date) break;
+        const year = Number(first.date.slice(0, 4));
+        years.push(year);
+        from = year >= 9999 ? null : `${String(year + 1).padStart(4, "0")}-01-01`;
+      }
+      // Counts: per account, each one an index-only count (the correlated subquery), added up per currency.
+      const perAccount = await db
+        .select({
+          currency: financialAccount.currency,
+          n: sql<string>`(select count(*) from operation o where o.account_id = financial_account.id)::text`,
+        })
+        .from(financialAccount)
+        .where(eq(financialAccount.workspaceId, workspaceId));
+      const perCurrency = new Map<string, number>();
+      for (const r of perAccount) perCurrency.set(r.currency, (perCurrency.get(r.currency) ?? 0) + Number(r.n));
+      return {
+        years,
+        // Currencies without operation are left out; ties: alphabetical, so the default never depends on the order the database answers in.
+        currencies: [...perCurrency]
+          .filter(([, count]) => count > 0)
+          .map(([currency, count]) => ({ currency, count }))
+          .sort((a, b) => b.count - a.count || a.currency.localeCompare(b.currency)),
+      };
     },
     categoryCounts: async (categoryId) => {
       const rows = await db

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultCurrency, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -96,12 +96,6 @@ test("the average is the total over the twelve months, rounded from the exact to
   const t = buildSummary([row(1, "c2", null, "out", 1250)], tree, months);
   expect(t.sections[1].rows[0].average).toBe(104);
   expect(t.balance.average).toBe(-104);
-});
-
-test("the default currency is the one with most accounts, the first listed on a tie, none without account", () => {
-  expect(defaultCurrency([{ currency: "USD" }, { currency: "EUR" }, { currency: "EUR" }])).toBe("EUR");
-  expect(defaultCurrency([{ currency: "USD" }, { currency: "EUR" }])).toBe("USD");
-  expect(defaultCurrency([])).toBeNull();
 });
 
 test("a cell shows whole units with a true minus sign", () => {

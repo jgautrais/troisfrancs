@@ -1,0 +1,43 @@
+import { expect, test } from "bun:test";
+import { drillHref } from "./summary-drill";
+import { parseView } from "./account-view";
+
+const ws = "w1";
+const query = (href: string) => Object.fromEntries(new URL(href, "http://x").searchParams);
+const path = (href: string) => new URL(href, "http://x").pathname;
+
+test("a cell: that month, that category, that direction, that currency", () => {
+  const href = drillHref(ws, { currency: "EUR", month: "2026-02", categoryId: "c1", direction: "out" });
+  expect(path(href)).toBe("/w/w1/operations");
+  expect(query(href)).toEqual({ from: "2026-02-01", to: "2026-02-28", category: "c1", direction: "out", currency: "EUR" });
+});
+
+test("a subcategory cell adds the subcategory", () => {
+  const q = query(drillHref(ws, { currency: "EUR", month: "2024-02", categoryId: "c1", subcategoryId: "s1", direction: "in" }));
+  expect(q).toEqual({ from: "2024-02-01", to: "2024-02-29", category: "c1", subcategory: "s1", direction: "in", currency: "EUR" });
+});
+
+test("a month header: the month, every category, either one direction or both", () => {
+  expect(query(drillHref(ws, { currency: "USD", month: "2026-12", direction: "in" }))).toEqual({ from: "2026-12-01", to: "2026-12-31", direction: "in", currency: "USD" });
+  expect(query(drillHref(ws, { currency: "USD", month: "2026-12" }))).toEqual({ from: "2026-12-01", to: "2026-12-31", currency: "USD" });
+});
+
+test("a row name: the category over the whole period, both directions", () => {
+  const q = query(drillHref(ws, { currency: "EUR", from: "2025-07-01", to: "2026-06-30", categoryId: "c1" }));
+  expect(q).toEqual({ from: "2025-07-01", to: "2026-06-30", category: "c1", currency: "EUR" });
+});
+
+test("a section total: the direction over the whole period", () => {
+  expect(query(drillHref(ws, { currency: "EUR", from: "2026-01-01", to: "2026-12-31", direction: "out" }))).toEqual({ from: "2026-01-01", to: "2026-12-31", direction: "out", currency: "EUR" });
+});
+
+test("no category and no subcategory", () => {
+  expect(query(drillHref(ws, { currency: "EUR", month: "2026-03", categoryId: null, direction: "out" })).category).toBe("none");
+  const q = query(drillHref(ws, { currency: "EUR", month: "2026-03", categoryId: "c1", subcategoryId: null, direction: "out" }));
+  expect(q).toMatchObject({ category: "c1", subcategory: "none" });
+});
+
+test("every address is read back by the Operations page as the same filters", () => {
+  const view = parseView(drillHref(ws, { currency: "EUR", month: "2026-03", categoryId: "c1", subcategoryId: null, direction: "out" }).split("?")[1].replace(/^/, "?"), { portfolio: true });
+  expect(view).toMatchObject({ from: "2026-03-01", to: "2026-03-31", category: "c1", subcategory: "none", direction: "out", currency: "EUR" });
+});

@@ -152,15 +152,6 @@ export function buildSummary(rows: SummaryApiRow[], tree: CategoryNode[], months
   };
 }
 
-/** The currency with the most accounts (the first listed on a tie): the table opens on it. */
-export function defaultCurrency(accounts: readonly { currency: string }[]): string | null {
-  const counts = new Map<string, number>();
-  for (const a of accounts) counts.set(a.currency, (counts.get(a.currency) ?? 0) + 1);
-  let best: string | null = null;
-  for (const [currency, n] of counts) if (best === null || n > counts.get(best)!) best = currency;
-  return best;
-}
-
 /** A whole-unit amount of a currency for a cell: no decimals, a true minus sign, zero without sign. */
 export function formatUnits(units: number, currency: string, locale: string): string {
   const text = new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(Math.abs(units));

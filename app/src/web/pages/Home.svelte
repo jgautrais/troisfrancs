@@ -28,7 +28,7 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
   import SummaryTable from "../components/SummaryTable.svelte";
-  import { defaultCurrency } from "../lib/summary-table";
+  import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationText from "../components/OperationText.svelte";
   import { fetchPayees, type Payee } from "../lib/payees-api";
@@ -81,6 +81,13 @@
   let payees = $state<Payee[] | null>(null);
   /** Bumped when an operation was saved or deleted: the Summary is fetched again. */
   let summaryTick = $state(0);
+  /** The period and currency of the Summary live in the address (`?period=…&currency=…`): shareable, and the back button restores them. */
+  let summaryNav = $state<SummaryNav>(parseSummaryNav(location.search));
+
+  function goSummary(next: SummaryNav, replace = false) {
+    summaryNav = next;
+    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + summaryNavSearch(next));
+  }
 
   let shownWorkspace: string | null = null;
   const nextAccounts = latestOnly();
@@ -131,7 +138,6 @@
   });
 
   const accounts = $derived(loaded && loaded !== "error" ? sortAccounts(loaded.accounts) : []);
-  const summaryCurrency = $derived(defaultCurrency(accounts));
   const totals = $derived(loaded && loaded !== "error" ? loaded.totals : []);
   const locale = $derived(currentLocale.value);
 
@@ -303,7 +309,7 @@
   };
 </script>
 
-<svelte:window onfocus={refreshOnFocus} {onkeydown} />
+<svelte:window onfocus={refreshOnFocus} {onkeydown} onpopstate={() => (summaryNav = parseSummaryNav(location.search))} />
 
 {#snippet operationList(section: Section, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
@@ -436,8 +442,8 @@
   {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
 
-  {#if summaryCurrency}
-    <SummaryTable workspaceId={workspace.id} currency={summaryCurrency} {today} refreshKey={reload + summaryTick} />
+  {#if accounts.length > 0}
+    <SummaryTable workspaceId={workspace.id} nav={summaryNav} onnav={goSummary} {today} refreshKey={reload + summaryTick} />
   {/if}
 
   <p class="sr-only" role="status" aria-live="polite">{announcement}</p>

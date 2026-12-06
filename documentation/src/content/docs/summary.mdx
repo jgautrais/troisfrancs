@@ -1,29 +1,57 @@
 ---
 title: Summary
-description: Read the year of a workspace at a glance, month by month and category by category, on the home page.
+description: Read a year or the last 12 months of a workspace at a glance, month by month and category by category, on the home page.
 sidebar:
   order: 9.5
 ---
 
-The Summary is a table on the home page of a [workspace](/workspaces/), under the lists "To clear" and "Recently cleared". It shows, for the current calendar year, how much came in and went out each month, category by category. It is read-only.
+The Summary is a table on the home page of a [workspace](/workspaces/), under the lists "To clear" and "Recently cleared". It shows how much came in and went out each month, category by category, over the period you choose (the current calendar year by default). It is read-only, and every figure leads to the [transactions](/transactions/) behind it.
 
 ## How to read it
 
-- One column per month, from January to December, then a **Total** (the sum of the year) and an **Average** (the total divided by 12). The Average is an experiment and may go away.
-- The table is in one currency: the one most used by the [accounts](/accounts/) of the workspace. All the accounts in that currency count, cleared or not, past or future.
+- One column per month (twelve of them), then a **Total** (the sum of the period) and an **Average** (the total divided by 12). The Average is an experiment and may go away.
+- The table is in one currency at a time. All the accounts in that currency count, cleared or not, past or future.
 - Transactions are split by their sign. The **Income** section lists the money in, the **Expenses** section the money out. A category that holds both has a row in each section. Amounts are shown positive in both sections.
-- Rows follow the order of the [Categories](/categories/) page, then "No category" at the end of each section. Select the arrow before a category to show its subcategories, then "No subcategory" for the transactions of that category without one. A category with no subcategory in use over the year has no arrow. Everything is folded again when you reload the page.
-- A row without any transaction over the year is hidden.
-- Each section ends with its total. The last row, **Balance**, is income minus expenses, month by month and over the year; it is the only signed row.
+- Rows follow the order of the [Categories](/categories/) page, then "No category" at the end of each section. Select the arrow before a category to show its subcategories, then "No subcategory" for the transactions of that category without one. A category with no subcategory in use over the period has no arrow. Everything is folded again when you reload the page.
+- A row without any transaction over the period is hidden.
+- Each section ends with its total. The last row, **Balance**, is income minus expenses, month by month and over the period; it is the only signed row.
 - A cell with nothing in it shows a dash.
+
+## Choosing the period
+
+The **Period** menu offers:
+
+- the current year (the default);
+- the **Last 12 months**: twelve months ending with the current month, included;
+- any past year that has at least one transaction, and the next year when transactions are already dated in it.
+
+There is no free date range. "Current" comes from the date of your device.
+
+## Choosing the currency
+
+When the workspace has transactions in more than one currency, a **Currency** menu appears. The table opens on the currency with the most transactions. Amounts in different currencies are never added: pick a currency to see its own table.
+
+The period and the currency are kept in the address of the page, so you can share the view, reload it, or come back to it with the back button of your browser. A value the workspace does not know (an unknown year, say) is ignored and the default is shown. Which categories are unfolded is not kept.
+
+## Following a figure
+
+Every figure is a link to the [Transactions](/transactions/) page, already filtered. You can open it in a new tab.
+
+- A **cell** shows that month, that category (or subcategory, or "No category" or "No subcategory"), that direction (money in or out) and that currency.
+- A **month** at the top of the table shows every transaction of that month, in and out. The month cells of a section total show that month for that direction only.
+- A **row name** shows that category over the whole period, money in and out.
+- A **total** (the name of a section total, or the Total column) shows that direction, or that row, over the whole period.
+- The Balance row, the Average column and empty cells are not links.
+
+The list adds up to the figure you followed.
 
 ## On a phone
 
-On a narrow screen the table keeps the category names on the left and the **Total** on the right, and shows three months between them: the month before the current one, the current month and the next one (inside the year). Scroll the table sideways to reach the other months; the page itself never scrolls sideways. The row of months stays at the top while you scroll down a long table. Wider screens show the whole table.
+On a narrow screen the table keeps the category names on the left and the **Total** on the right, and shows three months between them: the month before the current one, the current month and the next one (inside the period). Scroll the table sideways to reach the other months; the page itself never scrolls sideways. The row of months stays at the top while you scroll down a long table. Wider screens show the whole table.
 
 ## Months to come
 
-All twelve months are shown. The current month is highlighted and marked "current"; the months after it are muted and marked "upcoming". Transactions dated in the future count in every figure, so the table also tells what you have planned. "Current" comes from the date of your device.
+All twelve months of the period are shown. The current month is highlighted and marked "current"; the months after it are muted and marked "upcoming". Transactions dated in the future count in every figure, so the table also tells what you have planned. "Current" comes from the date of your device.
 
 ## Rounding
 
@@ -35,8 +63,8 @@ There are no transfers between accounts yet. Moving money from one account to an
 
 ## When there is nothing to show
 
-When no transaction falls in the year, the title stays and the table is replaced by "No operations in this period".
+When no transaction falls in the period, the title and the menus stay and the table is replaced by "No operations in this period".
 
 ## What comes later
 
-Choosing another year or period, choosing the currency, and following a figure to the transactions behind it are not part of this first version.
+A free date range, a filter by account on the Summary and charts are not planned for now.

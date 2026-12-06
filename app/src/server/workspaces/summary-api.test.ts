@@ -108,7 +108,6 @@ test("invalid dates, currency and period are refused with a 400", async () => {
   const { f, summary } = await fresh();
   for (const q of [
     "",
-    "from=2026-01-01&to=2026-12-31",
     "from=2026-01-01&currency=EUR",
     "to=2026-12-31&currency=EUR",
     "from=2026-02-30&to=2026-12-31&currency=EUR",
@@ -128,4 +127,36 @@ test("isolation: B and the administrator get the 404 of a missing workspace, nev
   const { f, account, op } = await fresh();
   await op(f.a, await account(f.a, "Courant"), -1, "2026-01-05");
   await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/summary?from=2026-01-01&to=2026-12-31&currency=EUR`);
+});
+
+test("years lists every year with an operation (any currency), currencies counts operations, the most frequent first", async () => {
+  const { f, account, op, summary } = await fresh();
+  const eur = await account(f.a, "Courant");
+  const usd = await account(f.a, "Dollars", "USD");
+  await op(f.a, usd, -1, "2024-05-05");
+  await op(f.a, usd, -1, "2024-06-05");
+  await op(f.a, usd, -1, "2024-07-05");
+  await op(f.a, eur, 5, "2026-01-05");
+  await op(f.a, eur, 5, "2022-01-05");
+  const res = await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=EUR");
+  expect(res.body.years).toEqual([2022, 2024, 2026]);
+  expect(res.body.currencies).toEqual([
+    { currency: "USD", count: 3 },
+    { currency: "EUR", count: 2 },
+  ]);
+});
+
+test("without a currency, the most frequent one answers; an empty workspace has none", async () => {
+  const { f, account, op, summary } = await fresh();
+  const empty = await summary(f.a, "from=2026-01-01&to=2026-12-31");
+  expect(empty.status).toBe(200);
+  expect(empty.body).toMatchObject({ currency: null, rows: [], years: [], currencies: [] });
+  const eur = await account(f.a, "Courant");
+  const usd = await account(f.a, "Dollars", "USD");
+  await op(f.a, eur, -100, "2026-01-05");
+  await op(f.a, usd, -7, "2026-01-05");
+  await op(f.a, usd, -8, "2026-02-05");
+  const res = await summary(f.a, "from=2026-01-01&to=2026-12-31");
+  expect(res.body.currency).toBe("USD");
+  expect(res.body.rows.map((r: any) => r.total).sort()).toEqual([7, 8]);
 });
