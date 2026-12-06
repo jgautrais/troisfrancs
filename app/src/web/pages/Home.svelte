@@ -35,6 +35,8 @@
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
+  import AddOperationButton from "../components/AddOperationButton.svelte";
+  import { shortcutAllowed } from "../lib/shortcut-guard";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { fetchCategories } from "../lib/categories-api";
@@ -72,7 +74,7 @@
   let announcement = $state("");
   let toast = $state<{ message: string; action?: { label: string; run: () => void }; duration?: number } | null>(null);
   /** The transaction being edited in the dialog (the same dialog as on the account page). */
-  let dialog = $state<{ operation: HomeOperation } | null>(null);
+  let dialog = $state<{ operation?: HomeOperation } | null>(null);
   let categories = $state<CategoryNode[] | null>(null);
   let payees = $state<Payee[] | null>(null);
 
@@ -259,6 +261,19 @@
     dialog = { operation: row };
   }
 
+  /** The new transaction dialog opens on the first account as listed; with no account there is nothing to add to. */
+  function add() {
+    if (!accounts.length || dialog) return;
+    if (held) flushHold();
+    dialog = {};
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== "n" || !shortcutAllowed(event)) return;
+    event.preventDefault();
+    add();
+  }
+
   /** The row of a click anywhere outside its controls opens the dialog like its description button. */
   function openRow(event: MouseEvent, row: HomeOperation) {
     if ((event.target as HTMLElement).closest("input, button, a")) return;
@@ -267,10 +282,10 @@
 
   /** The dialog goes away: the focus goes back to the description button of the row, when it is still listed. */
   async function closeDialog() {
-    const id = dialog?.operation.id;
+    const id = dialog?.operation?.id;
     dialog = null;
     await tick();
-    document.querySelector<HTMLElement>(`[data-op="${id}"] .op-link`)?.focus();
+    if (id) document.querySelector<HTMLElement>(`[data-op="${id}"] .op-link`)?.focus();
   }
 
   const noteOf = (destination: "recent" | "todo" | "out") =>
@@ -282,7 +297,7 @@
   };
 </script>
 
-<svelte:window onfocus={refreshOnFocus} />
+<svelte:window onfocus={refreshOnFocus} {onkeydown} />
 
 {#snippet operationList(section: Section, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
@@ -356,9 +371,12 @@
 {/snippet}
 
 <section class="mx-auto flex max-w-3xl flex-col gap-8" data-workspace={workspace.id}>
-  <div>
-    <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
-    <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="min-w-0">
+      <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
+      <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
+    </div>
+    {#if accounts.length > 0}<AddOperationButton onclick={add} />{/if}
   </div>
 
   <section aria-labelledby="accounts-title">
@@ -417,7 +435,7 @@
 
 {#if dialog && loaded && loaded !== "error"}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} accountId={dialog.operation.accountId} {today}
+    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} accountId={dialog.operation?.accountId ?? accounts[0].id} {today}
       bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} onclose={closeDialog} />
   {/key}
 {/if}

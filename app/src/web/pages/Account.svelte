@@ -46,6 +46,8 @@
   import OperationText from "../components/OperationText.svelte";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
+  import AddOperationButton from "../components/AddOperationButton.svelte";
+  import { shortcutAllowed } from "../lib/shortcut-guard";
   import PointingBox from "../components/PointingBox.svelte";
   import Toast from "../components/Toast.svelte";
   import AccountNotFound from "./AccountNotFound.svelte";
@@ -276,9 +278,8 @@
   }
 
   async function onkeydown(event: KeyboardEvent) {
-    if (dialog || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    if (dialog || !shortcutAllowed(event)) return;
     const target = event.target as HTMLElement;
-    if (target.closest("input:not(.pointing-box), select, textarea, [contenteditable]")) return;
     const row = target.closest<HTMLElement>("[data-op]");
     const operation = row ? rows.find((r) => r.id === row.dataset.op) : undefined;
     const move = (step: number) => {
@@ -361,7 +362,7 @@
         <span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span>
         <h1 class="m-0 min-w-0 text-2xl">{account.name}</h1>
         <span class="font-mono text-xs tracking-[0.1em] text-ink-muted">{account.currency}</span>
-        <button type="button" class="btn btn-primary ml-auto gap-3" onclick={() => (dialog = {})}>{m.operation_add()} <kbd class="kbd" aria-hidden="true">n</kbd></button>
+        <AddOperationButton onclick={() => (dialog = {})} />
       </div>
 
       <dl class="ticker" aria-label={m.account_balances_label()}>

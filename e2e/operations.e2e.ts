@@ -373,6 +373,54 @@ test("a transaction is edited from the home lists, on desktop and on a 390 px sc
   }
 });
 
+test("the home page adds a transaction with the Add button and the n shortcut", async ({ browser }) => {
+  test.setTimeout(60_000 * slow);
+  const { context, page } = await signUp(browser, "Nora Newkey", "nora-newkey@example.com");
+  try {
+    // No account, no button and no shortcut.
+    await expect(page.locator('[data-empty="accounts"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+    await page.keyboard.press("n");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await addAccount(page, "Zeta", "100000");
+    await addAccount(page, "Alpha", "50000");
+    const dialog = page.getByRole("dialog", { name: "New transaction" });
+    const balance = (name: string) => page.locator(`[data-account="${name}"]`);
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+
+    // The shortcut opens the dialog on the first account as listed.
+    await page.keyboard.press("n");
+    await expect(dialog).toBeVisible();
+    // "Alpha" sorts before "Zeta", though "Zeta" was created first.
+    await expect(dialog.getByLabel("Account").locator("option:checked")).toHaveText("Alpha (EUR)");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    // Typing "n" in a field does not open it; with a modifier neither.
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Description").fill("n");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press("Control+n");
+    await expect(dialog).toHaveCount(0);
+
+    // Save into Zeta (the account can be changed in the dialog): its balance moves, Alpha stays.
+    await page.keyboard.press("n");
+    await dialog.getByLabel("Account").selectOption({ label: "Zeta (EUR)" });
+    await dialog.locator("#operation-amount").pressSequentially("1250");
+    await dialog.getByLabel("Description").fill("Coffee beans");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(balance("Zeta")).toContainText("€987.50");
+    await expect(balance("Alpha")).toContainText("€500.00");
+    await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("a user cannot see or reach the transactions of another", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const secrets = ["Secret payout", "Hidden invoice"];
