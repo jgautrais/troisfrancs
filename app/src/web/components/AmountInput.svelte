@@ -19,13 +19,14 @@
    * Cash-register entry of an amount (DESIGN.md, "Amounts"): digits enter from the right, the sign
    * is a big + / − button. `value` is minor units (an integer) or null for an empty field, which is
    * invalid; the caller prefills 0 when it wants zero. The currency can change at any time: the
-   * integer stays, only the decimal mark moves.
+   * integer stays, only the decimal mark moves. Leaving the field empty is never an error by itself:
+   * the form says so on submit by setting `showEmpty`, and the message goes away at the first digit.
    *
    * Every key is cancelled in `beforeinput` and applied to the amount, then the field is redrawn
    * from the amount. The selection is never read or written to decide anything, so a digit can
    * never replace what was typed.
    */
-  let { id, label, value = $bindable(null), currency, negative = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean } = $props();
+  let { id, label, value = $bindable(null), currency, negative = false, showEmpty = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean; showEmpty?: boolean } = $props();
 
   let entry = $state(startEntry());
 
@@ -34,7 +35,8 @@
     const start = entryFromMinor(untrack(() => value));
     return start.magnitude === null ? { ...start, negative: untrack(() => negative) } : start;
   }
-  let error = $state<EntryError | "empty" | null>(null);
+  let error = $state<EntryError | null>(null);
+  const invalid = $derived(error !== null || (showEmpty && entry.magnitude === null));
   let input: HTMLInputElement;
 
   // The caller may change the value from outside (prefill, reset).
@@ -47,9 +49,7 @@
   const errorText = $derived.by(() => {
     switch (error) {
       case null:
-        return "";
-      case "empty":
-        return m.amount_error_empty();
+        return showEmpty && entry.magnitude === null ? m.amount_error_empty() : "";
       case "out-of-range":
         return m.amount_error_out_of_range();
       case "too-many-decimals": {
@@ -91,14 +91,11 @@
     input.focus();
   }
 
-  function onblur() {
-    if (entry.magnitude === null) error = "empty";
-  }
 </script>
 
 <div class="amount-input">
   <label class="label" for={id}>{label}</label>
-  <div class="amount-box" data-tone={tone} data-invalid={error ? "true" : "false"}>
+  <div class="amount-box" data-tone={tone} data-invalid={invalid ? "true" : "false"}>
     <button type="button" class="amount-sign" aria-pressed={entry.negative} aria-label={m.amount_sign_button()} onclick={toggle}>
       {entry.negative ? "−" : "+"}
     </button>
@@ -115,10 +112,9 @@
       value={text}
       placeholder={entryText(entryFromMinor(0), currentLocale.value, currency)}
       aria-describedby="{id}-help {id}-error"
-      aria-invalid={error ? "true" : undefined}
+      aria-invalid={invalid ? "true" : undefined}
       {onbeforeinput}
       {oninput}
-      {onblur}
     />
     <button type="button" class="amount-clear" aria-label={m.amount_clear()} onclick={clear}>C</button>
     <span class="amount-currency" aria-hidden="true">{currency}</span>

@@ -190,8 +190,8 @@
 
     <div class="sheet-body">
       <div class="sheet-wide">
-        <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial} />
-        {#if errorOf("amount")}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
+        <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial} showEmpty={errorOf("amount") !== undefined && amount === null} />
+        {#if errorOf("amount") && amount !== null}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
       </div>
 
       <div class="sheet-wide flex flex-col gap-2">

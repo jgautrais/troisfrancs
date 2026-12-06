@@ -72,7 +72,10 @@
     if (!list || busy) return;
     const fields = { name, color, currency, openingBalance };
     error = validateAccountForm(fields, list.accounts, account?.id);
-    if (error) return;
+    if (error) {
+      if (error === "account_error_balance_empty") document.getElementById("account-balance")?.focus();
+      return;
+    }
     busy = true;
     const body = accountPayload(fields);
     let out: Awaited<ReturnType<typeof createAccount>>;
@@ -146,9 +149,9 @@
         <SwatchPicker name="account-color" legend={m.account_color_label()} value={color} onchoose={(key) => (color = key)} />
         <CurrencyPicker id="account-currency" label={m.account_currency_label()} value={currency} onchoose={(code) => (currency = code)} />
         {#if currencyChanged}<p class="m-0 text-sm text-ink-muted" role="note">{m.account_currency_change_note()}</p>{/if}
-        <AmountInput id="account-balance" label={m.account_opening_balance_label()} bind:value={openingBalance} {currency} />
+        <AmountInput id="account-balance" label={m.account_opening_balance_label()} bind:value={openingBalance} {currency} showEmpty={error === "account_error_balance_empty"} />
       {/if}
-      {#if error}<p role="alert" class="alert alert-danger">{error === "account_error_balance_empty" ? m.amount_error_empty() : text(error)}</p>{/if}
+      {#if error && error !== "account_error_balance_empty"}<p role="alert" class="alert alert-danger">{text(error)}</p>{/if}
       <div class="flex flex-wrap gap-3">
         <button type="submit" class="btn btn-primary" disabled={!list || busy}>{account ? m.account_save_submit() : m.account_create_submit()}</button>
         <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>

@@ -105,9 +105,16 @@ test.describe.serial("transactions of an account", () => {
     const dialog = page.getByRole("dialog", { name: "New transaction" });
     // The sign starts negative: most transactions are expenses.
     await expect(dialog.getByRole("button", { name: "Negative amount" })).toHaveAttribute("aria-pressed", "true");
-    // Zero and an empty description are refused, the sheet stays open.
+    // Leaving the empty amount shows no error; it is reported on submit.
+    await dialog.getByLabel("Description").focus();
+    await expect(dialog.getByText("Enter an amount.")).toHaveCount(0);
+    // An empty amount, then an empty description, are refused, the sheet stays open.
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(dialog.getByRole("alert").filter({ hasText: "cannot be zero" })).toBeVisible();
+    await expect(dialog.getByRole("alert").filter({ hasText: "Enter an amount." })).toBeVisible();
+    await expect(dialog.locator("#operation-amount")).toBeFocused();
+    await dialog.locator("#operation-amount").pressSequentially("1");
+    await expect(dialog.getByText("Enter an amount.")).toHaveCount(0);
+    await dialog.locator("#operation-amount").press("Backspace");
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog.getByRole("alert").filter({ hasText: "Enter a payee or a description" })).toBeVisible();
