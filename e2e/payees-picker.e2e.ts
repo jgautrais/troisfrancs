@@ -82,6 +82,8 @@ test.describe.serial("payees on transactions", () => {
     await expect(page.locator("[data-op]").filter({ hasText: "Café du coin" })).toBeVisible();
     const res = await page.request.get(`/api/workspaces/${workspaceId}/operations?page=1&pageSize=50`);
     expect((await res.json()).operations[0]).toMatchObject({ payeeName: "Café du coin", description: null });
+    // The count of the menu follows the creation, without leaving the page.
+    await expect(page.locator('a[href$="/payees"] span[aria-label]')).toHaveAttribute("aria-label", "1 payees");
   });
 
   test("an existing name is offered instead of \"Create\", accents and case ignored", async () => {
@@ -98,6 +100,20 @@ test.describe.serial("payees on transactions", () => {
     await expect(page.locator("[data-op]").filter({ hasText: "Café du coin" })).toHaveCount(2);
   });
 
+  test("a name the database sees as the same is offered instead of \"Create\" (ø is o)", async () => {
+    const created = await page.request.post(`/api/workspaces/${workspaceId}/payees`, { data: { name: "Bjørn" }, headers: fromApp(page) });
+    expect(created.status()).toBe(201);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    const dialog = await openNew("100");
+    await picker(dialog).click();
+    await page.keyboard.type("bjorn");
+    await expect(dialog.getByRole("option", { name: /Bjørn/ })).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /Create/ })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   test("the payee filter lives in the address and survives a reload", async () => {
     await page.request.post(`/api/workspaces/${workspaceId}/operations`, {
       data: { accountId: (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?page=1&pageSize=1`)).json()).operations[0].accountId, amount: -500, date: day(), description: "Cash", cleared: false },
@@ -111,6 +127,8 @@ test.describe.serial("payees on transactions", () => {
     await page.reload();
     await expect(page.locator("[data-op]")).toHaveCount(2);
     await page.locator("#filter-payee").click();
+    // "No payee" shows its count like the payees do (only the cash operation has none).
+    await expect(page.getByRole("option", { name: /^No payee\s*1$/ })).toBeVisible();
     await page.getByRole("option", { name: /^No payee/ }).click();
     await expect(page).toHaveURL(/payee=none/);
     await expect(page.locator("[data-op]").filter({ hasText: "Cash" })).toBeVisible();
