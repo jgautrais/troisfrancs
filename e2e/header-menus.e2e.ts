@@ -69,6 +69,20 @@ for (const [label, viewport, touch, address] of [
     await user.locator("summary").click();
     await expect(user).toHaveJSProperty("open", true);
     await expect(switcher).toHaveJSProperty("open", false);
+
+    // Two menus opened within one task: the one opened last stays open, whatever the order.
+    for (const [first, second] of [[0, 1], [1, 0]]) {
+      await page.evaluate(() => document.querySelectorAll("header nav details").forEach((el) => ((el as HTMLDetailsElement).open = false)));
+      await expect(user).toHaveJSProperty("open", false);
+      await expect(switcher).toHaveJSProperty("open", false);
+      await page.evaluate(([i, j]) => {
+        const menus = document.querySelectorAll("header nav details");
+        (menus[i].querySelector("summary") as HTMLElement).click();
+        (menus[j].querySelector("summary") as HTMLElement).click();
+      }, [first, second]);
+      await expect(page.locator("header nav details").nth(second)).toHaveJSProperty("open", true);
+      await expect(page.locator("header nav details").nth(first)).toHaveJSProperty("open", false);
+    }
     await context.close();
   });
 }
