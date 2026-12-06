@@ -34,6 +34,8 @@ ENV VERSION=$VERSION NODE_ENV=production PORT=3000 WEB_ROOT=/app/dist/web
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 COPY --from=server-src /app/src ./src
+# The seed (src/server/db/fixtures.ts) imports one module of the web sources: the server-src stage leaves them out.
+COPY --from=build /app/src/web/lib/unaccent.ts ./src/web/lib/unaccent.ts
 COPY drizzle ./drizzle
 COPY --from=build /app/dist/web ./dist/web
 
