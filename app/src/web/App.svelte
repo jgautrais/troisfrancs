@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { m } from "./paraglide/messages";
   import { fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
-  import { categoriesPath, homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
+  import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { fetchCategories } from "./lib/categories-api";
   import { fetchPayees } from "./lib/payees-api";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
@@ -108,9 +108,6 @@
       <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} />
-        {#if inWorkspace && workspace}
-          <a href={categoriesPath(workspace.id)} class="cell max-[760px]:hidden" aria-current={route.page === "categories" ? "page" : undefined}>{m.nav_categories()}</a>
-        {/if}
         <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>

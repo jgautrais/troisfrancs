@@ -48,8 +48,8 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   };
 
   await expectFits("home");
-  // No "Categories" cell in the header on a phone (it would wrap onto an extra line): the workspace menu holds the link.
-  await expect(page.locator("header nav > a", { hasText: "Categories" })).toBeHidden();
+  // No "Categories" cell in the header (on a phone it would wrap onto an extra line): the workspace menu holds the link.
+  await expect(page.locator("header nav > a", { hasText: "Categories" })).toHaveCount(0);
   const headerHeight = (await page.locator("header").boundingBox())!.height;
   await page.locator("header nav details summary").first().click();
   await expect(page.getByRole("link", { name: /^Categories/ })).toBeVisible();
@@ -57,7 +57,6 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   const wide = await page.context().newPage();
   await wide.setViewportSize({ width: 1280, height: 800 });
   await wide.goto(home);
-  await expect(wide.locator("header nav > a", { hasText: "Categories" })).toBeVisible();
   expect((await wide.locator("header").boundingBox())!.height, "desktop header is a single row").toBeLessThan(headerHeight);
   await wide.close();
   // One line on a phone, even with a long workspace name: the label sits above the name, which is cut with an ellipsis.

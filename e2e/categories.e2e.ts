@@ -76,7 +76,9 @@ async function openNew(page: Page, amount: string, description: string) {
 }
 
 async function goToCategories(page: Page) {
-  await page.getByRole("link", { name: "Categories", exact: true }).first().click();
+  // The header has no link to the page: it is in the workspace menu, under its Manage group.
+  await page.locator("header nav details").first().locator("summary").click();
+  await page.locator("header nav details").first().getByRole("link", { name: /^Categories/ }).click();
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
 }
 

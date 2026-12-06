@@ -218,12 +218,10 @@ In the command bar, after the pointing and direction filters. **One facet** inst
 
 ### Workspace menu link
 
-(The workspace menu now groups this row with the payees one under "Gérer": see "Payees".) The link to the management page lives in **two places**, both only while a workspace is current (the second one on desktop only):
+(The workspace menu now groups this row with the payees one under "Gérer": see "Payees".) The link to the management page lives in the workspace menu, only while a workspace is current. The header has no cell for it: on every screen the menu is the way in.
 
 1. **Foot of the workspace menu** (the `WorkspaceSwitcher` panel of the header): the first row of the group **"Gérer"** (see "Payees"), under its header, before "Bénéficiaires" and "Portefeuilles": the text "Catégories" (Categories) on the left, the number of categories in mono (`--text-xs`, `--ink-muted`) and a drawn arrow "→" (decorative) on the right. 44px, `--bg-sunken` and bold on hover, it is a link (`<a>`), part of the arrow-key order of the menu like the other entries. When the menu is opened outside a workspace (profile, management of workspaces), the row is not shown, and the group keeps only "Portefeuilles".
-2. **Header navigation**: a cell "Catégories" right after the workspace selector cell, same rules (no arrow, `aria-current="page"` on the management page). **Desktop only**: at 760px and below the cell is not shown (the header would wrap onto one more line) and the menu row is the way in.
-
-The link inside the category selector ("Gérer les catégories") is the third entry point.
+The link inside the category selector ("Gérer les catégories") is the second entry point.
 
 ### Management page (`/w/<id>/categories`)
 
