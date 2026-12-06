@@ -25,6 +25,11 @@ describe("payee filter rows", () => {
     expect(rows[3].count).toBe(12);
     expect(rows.map((r) => r.checked)).toEqual([true, false, false, false, false]);
   });
+  test("the none row carries the count of operations without payee when it is known", () => {
+    expect(payeeOptions(view({}), payees, texts)[1].count).toBeUndefined();
+    expect(payeeOptions(view({}), payees, texts, 7)[1].count).toBe(7);
+    expect(payeeOptions(view({}), payees, texts, 0)[1].count).toBe(0);
+  });
   test("the chosen row is checked, and is the token", () => {
     expect(payeeOptions(view({ payee: "p2" }), payees, texts).find((r) => r.checked)?.label).toBe("Café du coin");
     expect(payeeOptions(view({ payee: "none" }), payees, texts).find((r) => r.checked)?.key).toBe("none");
@@ -63,6 +68,10 @@ describe("typing in a filter", () => {
 });
 
 describe("category filter rows", () => {
+  test("the none row carries the count of operations without category when it is known", () => {
+    expect(categoryOptions(view({}), tree, texts, false)[1].count).toBeUndefined();
+    expect(categoryOptions(view({}), tree, texts, false, 4)[1].count).toBe(4);
+  });
   test("only the chosen category unfolds", () => {
     const rows = categoryOptions(view({ category: "cA" }), tree, texts, false);
     expect(rows.map((r) => r.label)).toEqual(["Tous", "Sans", "Santé", "Pharmacie", "Ostéo", "Maison"]);

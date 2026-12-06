@@ -22,11 +22,11 @@ export function cleanPayeeName(value: unknown): string | null {
 
 /**
  * Every payee of the workspace (1000 at most, no pagination) in name order regardless of case and accents (the database
- * orders, the interface never re-sorts), each with its operation counts: two queries, whatever the size.
+ * orders, the interface never re-sorts), each with its operation counts, and the operations without payee: three queries, whatever the size.
  */
-export async function listPayees(scope: WorkspaceScope): Promise<{ payees: PayeeNode[] }> {
-  const [payees, counts] = await Promise.all([scope.payees.list(), scope.operations.payeeCounts()]);
-  return { payees: payees.map((p) => ({ ...p, ...(counts.get(p.id) ?? NO_OPERATIONS) })) };
+export async function listPayees(scope: WorkspaceScope): Promise<{ payees: PayeeNode[]; noPayeeCount: number }> {
+  const [payees, counts, noPayeeCount] = await Promise.all([scope.payees.list(), scope.operations.payeeCounts(), scope.operations.countWithoutPayee()]);
+  return { payees: payees.map((p) => ({ ...p, ...(counts.get(p.id) ?? NO_OPERATIONS) })), noPayeeCount };
 }
 
 export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {

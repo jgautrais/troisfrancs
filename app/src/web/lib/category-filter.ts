@@ -57,10 +57,10 @@ export interface CategoryChoice {
  * The rows of the category filter. Without a query they are `facetRows` (only the chosen category unfolds); while
  * typing every subcategory is searchable, as "Category › Subcategory".
  */
-export function categoryOptions(view: View, tree: readonly CategoryNode[], texts: { all: string; none: string }, typing: boolean): FacetOption<CategoryChoice>[] {
+export function categoryOptions(view: View, tree: readonly CategoryNode[], texts: { all: string; none: string }, typing: boolean, uncategorizedCount?: number): FacetOption<CategoryChoice>[] {
   const head: FacetOption<CategoryChoice>[] = [
     { key: "all", kind: "all", label: texts.all, search: texts.all, checked: view.category === "", value: { category: "", subcategory: "" } },
-    { key: "none", kind: "none", label: texts.none, search: texts.none, checked: view.category === NO_CATEGORY, value: { category: NO_CATEGORY, subcategory: "" } },
+    { key: "none", kind: "none", label: texts.none, search: texts.none, count: uncategorizedCount, checked: view.category === NO_CATEGORY, value: { category: NO_CATEGORY, subcategory: "" } },
   ];
   const rows: FacetOption<CategoryChoice>[] = [];
   const chosenOf = (c: CategoryNode, s?: SubcategoryNode) => (s ? view.category === c.id && view.subcategory === s.id : view.category === c.id && view.subcategory === "");

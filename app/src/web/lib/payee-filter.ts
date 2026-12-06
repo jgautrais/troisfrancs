@@ -8,11 +8,11 @@ export function reconcilePayeeFilter(view: View, payees: readonly Payee[]): View
   return payees.some((p) => p.id === view.payee) ? view : { ...view, payee: "" };
 }
 
-/** The rows of the payee filter: "All", "No payee", then the payees in the order the API gave (name, accents ignored). */
-export function payeeOptions(view: View, payees: readonly Payee[], texts: { all: string; none: string }): FacetOption[] {
+/** The rows of the payee filter: "All", "No payee" (with its count when known), then the payees in the order the API gave (name, accents ignored). */
+export function payeeOptions(view: View, payees: readonly Payee[], texts: { all: string; none: string }, noPayeeCount?: number): FacetOption[] {
   return [
     { key: "all", kind: "all", label: texts.all, search: texts.all, checked: view.payee === "", value: "" },
-    { key: "none", kind: "none", label: texts.none, search: texts.none, checked: view.payee === NO_PAYEE, value: NO_PAYEE },
+    { key: "none", kind: "none", label: texts.none, search: texts.none, count: noPayeeCount, checked: view.payee === NO_PAYEE, value: NO_PAYEE },
     ...payees.map((p): FacetOption => ({ key: p.id, kind: "value", label: p.name, search: p.name, count: p.operationCount, checked: view.payee === p.id, value: p.id })),
   ];
 }

@@ -174,6 +174,21 @@ test("the list counts the operations of each payee and those without description
   expect(renamed.body).toMatchObject({ operationCount: 3, unlabelledCount: 2 });
 });
 
+test("the list also counts the operations without payee, in this workspace only", async () => {
+  const { f, mk, api, base, account, op } = await fresh();
+  const a = (await mk(f.a, "A")).body;
+  const acc = await account(f.a);
+  expect((await api(f.a, "GET", base(f.a))).body.noPayeeCount).toBe(0);
+  await op(f.a, acc, a.id, null);
+  await op(f.a, acc, null, "One");
+  await op(f.a, acc, null, "Two");
+  expect((await api(f.a, "GET", base(f.a))).body.noPayeeCount).toBe(2);
+  expect((await api(f.b, "GET", base(f.b))).body.noPayeeCount).toBe(0);
+  // Deleting a payee gives its operations to "no payee".
+  await api(f.a, "DELETE", `${base(f.a)}/${a.id}`);
+  expect((await api(f.a, "GET", base(f.a))).body.noPayeeCount).toBe(3);
+});
+
 test("deleting a payee keeps its operations without payee: unlabelled ones take its name, labelled ones keep theirs", async () => {
   const { f, mk, api, base, account, op, opRow, list } = await fresh();
   const a = (await mk(f.a, "Bakery")).body;

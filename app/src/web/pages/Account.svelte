@@ -29,7 +29,7 @@
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { categoryOptions, categoryToken, reconcileCategoryFilter } from "../lib/category-filter";
-  import { fetchPayees, type Payee } from "../lib/payees-api";
+  import { fetchPayeeList, type Payee } from "../lib/payees-api";
   import { payeeOptions, payeeToken, reconcilePayeeFilter } from "../lib/payee-filter";
   import { recentPayeeIds } from "../lib/payee-picker";
   import { operationText, threadOf } from "../lib/operation-form";
@@ -123,8 +123,14 @@
     if (categories) oncount(categories.length);
   });
 
+  /** Operations without category / without payee, for the "none" rows of the filters (read with the lists). */
+  let uncategorizedCount = $state<number | undefined>(undefined);
+  let noPayeeCount = $state<number | undefined>(undefined);
+
   async function loadCategories() {
-    const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;
+    const loaded = await fetchCategories(workspace.id).catch(() => null);
+    const tree = loaded?.categories ?? null;
+    if (loaded) uncategorizedCount = loaded.uncategorizedCount;
     if (tree) categories = tree;
     else categoriesFailed = true;
   }
@@ -132,16 +138,18 @@
   // The payees: the filter, the selector of the dialog and the reconciliation of the address use them.
   let payees = $state<Payee[] | null>(null);
   let payeesFailed = $state(false);
-  async function loadPayees() {
-    const fresh = await fetchPayees(workspace.id).catch(() => null);
-    if (fresh) payees = fresh;
-    else payeesFailed = true;
-  }
-
   // Like the categories, the count of payees goes to the header menu, also after one is created from the selector.
   $effect(() => {
     if (payees) onpayees(payees.length);
   });
+
+  async function loadPayees() {
+    const fresh = await fetchPayeeList(workspace.id).catch(() => null);
+    if (fresh) {
+      payees = fresh.payees;
+      noPayeeCount = fresh.noPayeeCount;
+    } else payeesFailed = true;
+  }
 
   // An address naming a payee that no longer exists (or of another workspace): the filter goes, silently.
   $effect(() => {
@@ -412,7 +420,7 @@
                 <div class="field-small">
                   <TokenFilter id="filter-category" label={m.catfilter_label()} placeholder={m.catfilter_all()} clearLabel={m.catfilter_clear()} listLabel={m.catfilter_list()}
                     token={categoryToken(view, tree, m.catfilter_none())}
-                    options={(query) => categoryOptions(view, tree, { all: m.catfilter_all(), none: m.catfilter_none() }, query.trim() !== "")}
+                    options={(query) => categoryOptions(view, tree, { all: m.catfilter_all(), none: m.catfilter_none() }, query.trim() !== "", uncategorizedCount)}
                     onchoose={(o) => go(chooseCategory(view, o.value.category, o.value.subcategory))}
                     onclear={() => go(chooseCategory(view, ""))} />
                 </div>
@@ -422,7 +430,7 @@
                 <div class="field-small">
                   <TokenFilter id="filter-payee" label={m.payee_label()} placeholder={m.payeefilter_all()} clearLabel={m.payeefilter_clear()} listLabel={m.payeefilter_list()} mono
                     token={payeeToken(view, known, m.payeefilter_none())}
-                    options={() => payeeOptions(view, known, { all: m.payeefilter_all(), none: m.payeefilter_none() })}
+                    options={() => payeeOptions(view, known, { all: m.payeefilter_all(), none: m.payeefilter_none() }, noPayeeCount)}
                     onchoose={(o) => go(choosePayee(view, o.value))}
                     onclear={() => go(choosePayee(view, ""))} />
                 </div>

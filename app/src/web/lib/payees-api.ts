@@ -10,10 +10,15 @@ const one = (workspaceId: string, id: string) => `${base(workspaceId)}/${encodeU
 /** Each call returns the result, or the error code of the server ("network" when unreachable). */
 export type Outcome<T> = { value: T } | { code: string };
 
+/** The payees of a workspace in name order, and how many operations have none; null when the request fails. */
+export async function fetchPayeeList(workspaceId: string): Promise<{ payees: PayeeNode[]; noPayeeCount: number } | null> {
+  const out = await workspaceCall(base(workspaceId), "GET");
+  return out.ok ? { payees: out.body.payees, noPayeeCount: out.body.noPayeeCount ?? 0 } : null;
+}
+
 /** The payees of a workspace in name order, null when the request fails. */
 export async function fetchPayees(workspaceId: string): Promise<PayeeNode[] | null> {
-  const out = await workspaceCall(base(workspaceId), "GET");
-  return out.ok ? out.body.payees : null;
+  return (await fetchPayeeList(workspaceId))?.payees ?? null;
 }
 
 export async function createPayee(workspaceId: string, name: string): Promise<Outcome<PayeeNode>> {
