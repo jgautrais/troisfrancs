@@ -7,7 +7,7 @@ sidebar:
 
 A transaction is one movement of money on one [account](/accounts/): a payment, a withdrawal, a salary. Transactions are listed on the page of their account and, for the ones that need your attention, on the home page of the [workspace](/workspaces/). The balance of an account is always its opening balance plus its transactions, so adding, changing or deleting one moves the balances at once.
 
-This page is about the money movements you record. The page called [Operations](/operations/) is about running the server (updates, backups).
+This page is about the money movements you record. The documentation page called [Operations](/operations/) is about running the server (updates, backups); the **Operations** page of the app, described [below](#the-operations-page), lists the transactions of every account.
 
 ## What a transaction has
 
@@ -55,7 +55,7 @@ Above the table:
 - **Cleared** shows all, only cleared, or only not cleared transactions.
 - **Direction** shows all, income only, or expenses only.
 - **From** and **To** keep the transactions between two dates, both days included.
-- **Category** shows all transactions, only the ones with no category, or one category, optionally narrowed to a subcategory. See [Categories](/categories/#see-and-filter-by-category).
+- **Category** shows all transactions, only the ones with no category, or one category, optionally narrowed to a subcategory or to the transactions of the category that have no subcategory. See [Categories](/categories/#see-and-filter-by-category).
 - **Payee** shows all transactions, only the ones with no payee, or one payee. Click the field, type to narrow the list and choose a value; the **×** or Backspace clears it. The **Category** filter works the same way.
 - **Sort by** orders the table by date, description or amount, each in both directions. The column headers sort too. Transactions without a description come last, whichever the direction.
 
@@ -66,6 +66,17 @@ A filtered or re-sorted table becomes a flat list: the day headers go and each r
 The page, the sort and the filters are kept in the address of the page. Reload the page, bookmark it or share the link with yourself, and the same view comes back; the browser's back button steps through your changes.
 
 Keyboard shortcuts work when no field has the focus: `j` and `k` (or the arrows) move from row to row, space or `x` clears the focused row, Enter edits it, Delete removes it, `n` adds a transaction and `/` goes to the search field.
+
+## The Operations page
+
+The **Operations** entry of the workspace menu (the one you use to switch workspace) opens the transactions of **every account** of the workspace on one page, at `/w/<id>/operations`. It is the table of an account, with the same search, filters, sort and pagination, and the same keyboard shortcuts, and it differs in four ways:
+
+- An **Account** column shows the account of each transaction (on a narrow screen, under the category).
+- An **Account** filter keeps the transactions of one account. It is shown when the workspace has several accounts.
+- A **Currency** filter keeps the transactions of one currency, because a list in two currencies has no total that means anything. It is shown only when the workspace has accounts in more than one currency. Choosing a currency leaves only the accounts of that currency in the **Account** filter.
+- There is **no running balance**: a balance only makes sense for one account. Open the account page for it.
+
+Without a filter and sorted by date, the list is grouped by day like the table of an account; the total of a day appears only when all its transactions belong to one account. The page, the sort and the filters are kept in the address of the page, so a link to it can be shared with yourself and the back button works. The **Category** filter also offers **No subcategory** under a category that has subcategories.
 
 ## The home page
 
