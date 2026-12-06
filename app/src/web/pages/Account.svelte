@@ -216,6 +216,10 @@
       restoredNoSubcategory: m.operation_restored_no_subcategory(),
       restoredNoPayee: m.operation_restored_no_payee(),
       restoredNoPayeeNamed: m.operation_restored_no_payee_named(),
+      restoredNoPayeeCategory: m.operation_restored_no_payee_category(),
+      restoredNoPayeeSubcategory: m.operation_restored_no_payee_subcategory(),
+      restoredNoPayeeNamedCategory: m.operation_restored_no_payee_named_category(),
+      restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
       restoreError: m.operation_restore_error(),
     }),
   );

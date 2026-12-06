@@ -5,7 +5,9 @@ import type { ToastData } from "./toast";
 
 const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
-  restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoreError: "restore error",
+  restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoredNoPayeeCategory: "no payee nor category",
+  restoredNoPayeeSubcategory: "no payee nor subcategory", restoredNoPayeeNamedCategory: "no payee nor category, named",
+  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error",
 };
 const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
@@ -97,4 +99,21 @@ test("without description, the payee's name becomes the label when the payee is 
   expect(bodies[1]).toMatchObject({ description: "Boulangerie" });
   expect(bodies[1]).not.toHaveProperty("payeeId");
   expect(toasts[0].message).toBe("no payee, named");
+});
+
+test("the undo says so when both the payee and a category level are gone, whatever order the server reports them", async () => {
+  for (const [first, second, description, expected] of [
+    ["payee_gone", "category_gone", "Pain", "no payee nor category"],
+    ["category_gone", "payee_gone", "Pain", "no payee nor category"],
+    ["payee_gone", "category_gone", null, "no payee nor category, named"],
+    ["payee_gone", "subcategory_gone", "Pain", "no payee nor subcategory"],
+    ["payee_gone", "subcategory_gone", null, "no payee nor subcategory, named"],
+  ] as const) {
+    const answers = [{ code: first }, { code: second }];
+    const { flow, toasts } = setup({
+      createOperation: async () => (answers.shift() as { code: string } | undefined) ?? { operation: { ...op, id: "new" } },
+    });
+    await flow.restore({ ...op, description, payeeId: "p1", payeeName: "Boulangerie" });
+    expect(toasts[0].message).toBe(expected);
+  }
 });

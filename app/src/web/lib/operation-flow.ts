@@ -17,6 +17,11 @@ export interface FlowTexts {
   restoredNoPayee: string;
   /** The payee is gone and its name became the description. */
   restoredNoPayeeNamed: string;
+  /** The payee and the category (or only the subcategory) are both gone. */
+  restoredNoPayeeCategory: string;
+  restoredNoPayeeSubcategory: string;
+  restoredNoPayeeNamedCategory: string;
+  restoredNoPayeeNamedSubcategory: string;
   restoreError: string;
 }
 
@@ -37,6 +42,18 @@ export interface FlowHost {
 export interface FlowApi {
   createOperation: typeof createOperation;
   deleteOperation: typeof deleteOperation;
+}
+
+/** The message of an undo that had to leave something out: the payee, a category level, or both. */
+function restoredText(t: FlowTexts, payeeDropped: boolean, dropped: "category" | "subcategory" | null, named: boolean): string {
+  if (payeeDropped && dropped) {
+    if (dropped === "category") return named ? t.restoredNoPayeeNamedCategory : t.restoredNoPayeeCategory;
+    return named ? t.restoredNoPayeeNamedSubcategory : t.restoredNoPayeeSubcategory;
+  }
+  if (payeeDropped) return named ? t.restoredNoPayeeNamed : t.restoredNoPayee;
+  if (dropped === "category") return t.restoredNoCategory;
+  if (dropped === "subcategory") return t.restoredNoSubcategory;
+  return t.restored;
 }
 
 /**
@@ -79,7 +96,7 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
       host.toast(plainToast(t.restoreError));
       return;
     }
-    host.toast(plainToast(payeeDropped ? (operation.description?.trim() ? t.restoredNoPayee : t.restoredNoPayeeNamed) : dropped === "category" ? t.restoredNoCategory : dropped === "subcategory" ? t.restoredNoSubcategory : t.restored));
+    host.toast(plainToast(restoredText(t, payeeDropped, dropped, !operation.description?.trim())));
     if (dropped) host.categoriesChanged?.();
     if (payeeDropped) host.payeesChanged?.();
     host.flash(out.operation.id);
