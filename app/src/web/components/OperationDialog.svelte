@@ -25,6 +25,7 @@
   import PointingBox from "./PointingBox.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
   import PayeePicker from "./PayeePicker.svelte";
+  import AccountPicker from "./AccountPicker.svelte";
 
   /**
    * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
@@ -235,12 +236,8 @@
 
       <div class="flex flex-col gap-2">
         <label class="label" for={fieldIds.account}>{m.operation_field_account()}</label>
-        <select id={fieldIds.account} class="input" bind:value={account}
-          aria-invalid={errorOf("account") ? "true" : undefined}
-          aria-describedby="operation-account-hint{errorOf('account') ? ' operation-account-error' : ''}"
-          data-invalid={errorOf("account") ? "true" : undefined}>
-          {#each offered as a (a.id)}<option value={a.id}>{a.name} ({a.currency})</option>{/each}
-        </select>
+        <AccountPicker id={fieldIds.account} accounts={offered} bind:value={account}
+          invalid={!!errorOf("account")} describedBy="operation-account-hint{errorOf('account') ? ' operation-account-error' : ''}" />
         {#if initial}<p id="operation-account-hint" class="m-0 text-sm text-ink-muted">{m.operation_account_hint()}</p>{:else}<span id="operation-account-hint" hidden></span>{/if}
         {#if errorOf("account")}<p id="operation-account-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("account")!.key)}</p>{/if}
       </div>

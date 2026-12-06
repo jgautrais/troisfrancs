@@ -250,10 +250,16 @@ test.describe.serial("transactions of an account", () => {
     await rowOf(page, "Café du coin").getByRole("button", { name: "Café du coin" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit transaction" });
     await expect(dialog.getByText("Only accounts in the same currency are offered.")).toBeVisible();
-    const options = await dialog.getByLabel("Account").locator("option").allInnerTexts();
+    const accountField = dialog.getByRole("combobox", { name: "Account" });
+    await accountField.click();
+    const options = await dialog.getByRole("option").allInnerTexts();
     expect(options.some((o) => o.includes("Savings"))).toBe(true);
     expect(options.some((o) => o.includes("Travel"))).toBe(false);
-    await dialog.getByLabel("Account").selectOption(ids.Savings);
+    // The accent- and case-insensitive search narrows the list; Enter chooses the highlighted account.
+    await accountField.fill("SAV");
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await accountField.press("Enter");
+    await expect(dialog.locator(".apick-value")).toContainText("Savings");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     await expect(rowOf(page, "Café du coin")).toHaveCount(0);
@@ -393,7 +399,7 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await page.keyboard.press("n");
     await expect(dialog).toBeVisible();
     // "Alpha" sorts before "Zeta", though "Zeta" was created first.
-    await expect(dialog.getByLabel("Account").locator("option:checked")).toHaveText("Alpha (EUR)");
+    await expect(dialog.locator(".apick-value")).toContainText("Alpha");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
@@ -408,7 +414,8 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
 
     // Save into Zeta (the account can be changed in the dialog): its balance moves, Alpha stays.
     await page.keyboard.press("n");
-    await dialog.getByLabel("Account").selectOption({ label: "Zeta (EUR)" });
+    await dialog.getByRole("combobox", { name: "Account" }).click();
+    await dialog.getByRole("option", { name: /Zeta/ }).click();
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByLabel("Description").fill("Coffee beans");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();

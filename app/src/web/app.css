@@ -703,6 +703,13 @@
   .ppick-field .cpick-input { min-width: 0; text-overflow: ellipsis; }
   .cpick-count { font-family: var(--font-mono); }
 
+  /* Account selector: the chosen account (dot, name, currency) in the field, the search input after it. */
+  .apick-field { flex-wrap: nowrap; cursor: text; }
+  .apick-value { display: inline-flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: var(--space-2); font-size: var(--text-base); color: var(--ink); }
+  .apick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apick-currency { flex: none; font-size: var(--text-xs); color: var(--ink-muted); }
+  .apick-field .cpick-input { min-width: 2rem; }
+
   /* Payee in a row (list and home): "Payee · description" on one line, the description gives way first. */
   .thread { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); }
   .thread-p { min-width: 0; max-width: 62%; flex: 0 1 auto; overflow: hidden; font-weight: var(--weight-semibold); color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }

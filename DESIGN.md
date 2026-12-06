@@ -284,6 +284,15 @@ A field of the operation dialog, **2nd in the order**: amount, **payee**, descri
 - **Mobile (up to 760px)**: the panel becomes a **bottom sheet** laid over the dialog, like the category sheet (`--overlay` veil, top corners `--radius-card`, at most 78dvh, above the keyboard through `visualViewport`, bottom safe area kept): title "Bénéficiaire" and a 44px "×" "Fermer", the combobox field (16px so that iPhone does not zoom, focused on opening), the list, the footer. Choosing a row closes the sheet and returns the focus to the field.
 - Long names: the chosen name and the rows truncate with an ellipsis; the full name is in `title`.
 
+### Account selector (operation dialog)
+
+The account field of the operation dialog (5th in the order), same family as the category and payee selectors: same classes (`cpick-*`), same surface, rows, highlight and tick, same keyboard and ARIA contract (combobox, listbox of options, Down / Up wrapping, Enter chooses without saving the dialog, Escape closes the panel, Tab closes it and moves on) and the same bottom sheet up to 760px (title "Compte", "×" "Fermer", search field 16px focused on opening).
+
+- **Always chosen**: no empty value, no "×", no "Sans compte" row; Backspace does nothing. Only the compatible accounts are offered (same currency when editing).
+- **Closed**: the field holds the account as a value: the swatch dot (`.dot`, `--swatch-*` through `swatchColor`), the name (ellipsis, full text in `title`) and the currency code (mono `--text-xs`, `--ink-muted`), then the empty search input. Clicking the field opens the panel.
+- **Open**: one list, no group headers, no footer. A row is the dot, the name, the currency code (mono `--text-xs`) and, on the chosen account, the drawn tick; the highlight starts on the chosen account.
+- **Search**: case- and accent-insensitive substring on the name, "starts with" before "contains", then accounts whose currency code starts with the query ("usd"); the match in the name is drawn with `<mark>`. The first match is highlighted while typing. No match: the note "Aucun compte pour « X »." The live region announces the results, then the choice.
+
 ### Workspace menu: the "Gérer" group
 
 In the workspace menu (`WorkspaceSwitcher`), after the list of workspaces, a group **"Gérer"** (Manage): a header row (mono capital, `--text-xs`, `--bg-sunken`, 1px `--line` rule under it, `role="presentation"`), then three link rows, one per line: **"Catégories"**, **"Bénéficiaires"** (Payees) and **"Portefeuilles"** (Workspaces). Each is 44px with the count in mono (`--text-xs`, `--ink-muted`) and a drawn arrow "→" at its end, `--bg-sunken` and bold on hover, part of the arrow-key order of the menu. The group is shown only while a workspace is current; outside a workspace it shows only "Portefeuilles". The header navigation has no cell for the payees page: only the menu and the "Gérer les bénéficiaires →" links lead to it.
