@@ -118,6 +118,11 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     headers: { origin: new URL(page.url()).origin },
   });
   expect(created.status()).toBe(201);
+  // The page of all the operations, with one row and its account column on a phone.
+  await page.goto(`${new URL(home).pathname}/operations`);
+  await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  await expectFits("operations");
   const french = await browser.newContext({ baseURL: base, locale: "fr", viewport: { width: 390, height: 844 }, storageState: await context.storageState() });
   const fr = await french.newPage();
   await fr.goto(`${new URL(home).pathname}/accounts/${accounts[0].id}`);
