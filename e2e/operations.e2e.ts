@@ -439,10 +439,11 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByLabel("Description").fill("Coffee beans");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    // The confirmation goes away by itself after a few seconds: look for it first, before the slower waits.
+    await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
     await expect(dialog).toBeHidden();
     await expect(balance("Zeta")).toContainText("€987.50");
     await expect(balance("Alpha")).toContainText("€500.00");
-    await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
   } finally {
     await context.close();
   }
