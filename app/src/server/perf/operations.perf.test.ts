@@ -7,7 +7,7 @@ import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
-import { createScope, NO_CATEGORY, NO_PAYEE, type OperationListQuery } from "../workspaces/scoped";
+import { createScope, NO_CATEGORY, NO_PAYEE, NO_SUBCATEGORY, type OperationListQuery } from "../workspaces/scoped";
 import { generateOperations, PERF_TODAY } from "./generate-operations";
 import { formatTable, median, type Measure } from "./measure";
 
@@ -130,6 +130,13 @@ perf(
         ["filter payee, whole workspace", workspaceList({ payeeId: "ws_perf_p11" }), true],
         ["filter no payee", list({ payeeId: NO_PAYEE }), true],
         ["filter no payee, whole workspace", workspaceList({ payeeId: NO_PAYEE }), true],
+        ["filter category + no subcategory", list({ categoryId: "ws_perf_c1", subcategoryId: NO_SUBCATEGORY }), true],
+        ["filter category + no subcategory, whole workspace", workspaceList({ categoryId: "ws_perf_c2", subcategoryId: NO_SUBCATEGORY }), true],
+        ["filter currency (every account), whole workspace", workspaceList({ currency: "EUR" }), true],
+        ["filter currency (every account), whole workspace, sort amount desc", workspaceList({ currency: "EUR", sort: "amount" }), true],
+        ["filter currency (no account), whole workspace", workspaceList({ currency: "USD" }), true],
+        ["filter currency + category + no subcategory + money out, whole workspace", workspaceList({ currency: "EUR", categoryId: "ws_perf_c3", subcategoryId: NO_SUBCATEGORY, direction: "out" }), true],
+        ["filter currency + search q (café), whole workspace", workspaceList({ currency: "EUR", q: "café" }), true],
         ["balances: GET accounts (today and until)", async () => {
           const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, until: day(31) });
           if (!out.ok) throw new Error("balances refused");

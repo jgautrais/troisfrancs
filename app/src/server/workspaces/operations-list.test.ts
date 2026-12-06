@@ -409,6 +409,66 @@ test("category filter: unknown or foreign category or subcategory gives an empty
   expect((await list(`subcategoryId=`)).status).toBe(400);
 });
 
+test("subcategory filter: none keeps the operations of the category that have no subcategory", async () => {
+  const { f, list, health, leisure, acc, scope } = await categorized();
+  // Santé: 4 in Pharmacie, 2 without subcategory. Loisirs: 1 in Cinéma, 2 without.
+  expect((await list(`categoryId=${health.id}&subcategoryId=none`)).body.total).toBe(2);
+  expect(descriptions((await list(`categoryId=${health.id}&subcategoryId=none&sort=description&dir=asc`)).body)).toEqual(["Médecin 0", "Médecin 1"]);
+  expect((await list(`categoryId=${leisure.id}&subcategoryId=none`)).body.total).toBe(2);
+  // Combines with direction, dates, cleared and the account.
+  expect((await list(`categoryId=${leisure.id}&subcategoryId=none&direction=in`)).body.total).toBe(1);
+  expect((await list(`categoryId=${leisure.id}&subcategoryId=none&direction=out`)).body.total).toBe(1);
+  expect((await list(`categoryId=${health.id}&subcategoryId=none&from=2026-03-11`)).body.total).toBe(1);
+  expect((await list(`categoryId=${health.id}&subcategoryId=none&to=2026-03-10`)).body.total).toBe(1);
+  expect((await list(`categoryId=${leisure.id}&subcategoryId=none&accountId=${acc.id}`)).body.total).toBe(1);
+  expect((await list(`categoryId=${leisure.id}&subcategoryId=none&cleared=yes`)).body.total).toBe(0);
+  // Without a category of its own, "no subcategory" means nothing: the filter is ignored, like an inconsistent pair.
+  expect((await list(`subcategoryId=none`)).body.total).toBe(12);
+  expect((await list(`categoryId=none&subcategoryId=none`)).body.total).toBe(3);
+  // category=none keeps working.
+  expect((await list(`categoryId=none`)).body.total).toBe(3);
+  // Another workspace's category: nothing, and the other workspace's rows never show.
+  const theirs = createScope(f.app.database, f.b.workspaceId);
+  const c = (await theirs.categories.insert({ name: "Santé", swatch: "red" })) as { id: string };
+  expect(await list(`categoryId=${c.id}&subcategoryId=none`)).toMatchObject({ status: 200, body: { total: 0, operations: [] } });
+  void scope;
+});
+
+test("currency filter: one currency of the whole workspace, combined with the other filters", async () => {
+  const { f, list, account, add, scope } = await fresh();
+  const eur = await account("Courant");
+  const usd = await scope.accounts.insert({ name: "Dollars", color: "red", currency: "USD", openingBalance: 0 });
+  if (usd === "name_taken") throw new Error("name taken");
+  await add(eur.id, { description: "Loyer", amount: -900, date: "2026-03-01" });
+  await add(eur.id, { description: "Salaire", amount: 2000, date: "2026-03-05" });
+  await add(usd.id, { description: "Hotel", amount: -300, date: "2026-03-02" });
+  await add(usd.id, { description: "Refund", amount: 50, date: "2026-04-02" });
+  expect((await list("")).body.total).toBe(4);
+  expect(descriptions((await list("currency=USD&sort=description&dir=asc")).body)).toEqual(["Hotel", "Refund"]);
+  expect(descriptions((await list("currency=EUR&sort=description&dir=asc")).body)).toEqual(["Loyer", "Salaire"]);
+  expect((await list("currency=USD")).body.operations.every((o: { currency: string }) => o.currency === "USD")).toBe(true);
+  expect((await list("currency=USD&direction=in")).body.total).toBe(1);
+  expect((await list("currency=EUR&direction=in")).body.total).toBe(1);
+  expect((await list("currency=USD&to=2026-03-31")).body.total).toBe(1);
+  expect((await list("currency=USD&q=hotel")).body.total).toBe(1);
+  expect((await list("currency=EUR&q=hotel")).body.total).toBe(0);
+  // With an account of another currency: nothing; with its own: its rows.
+  expect((await list(`currency=EUR&accountId=${usd.id}`)).body.total).toBe(0);
+  expect((await list(`currency=USD&accountId=${usd.id}`)).body.total).toBe(2);
+  // A currency nobody uses: empty. A malformed one: 400.
+  expect((await list("currency=JPY")).body).toMatchObject({ total: 0, operations: [] });
+  expect((await list("currency=usd")).status).toBe(400);
+  expect((await list("currency=")).status).toBe(400);
+  expect((await list("currency=EURO")).status).toBe(400);
+  // Pagination total follows.
+  expect((await list("currency=EUR&pageSize=1")).body).toMatchObject({ total: 2 });
+  // Another workspace never leaks through the filter.
+  await createScope(f.app.database, f.b.workspaceId).accounts.insert({ name: "Autre", color: "blue", currency: "USD", openingBalance: 0 });
+  expect((await list("currency=USD", f.b, f.b.workspaceId)).body.total).toBe(0);
+  expect((await list("currency=USD", f.b, f.a.workspaceId)).status).toBe(404);
+  expect((await list("currency=USD&subcategoryId=none", f.b, f.a.workspaceId)).status).toBe(404);
+});
+
 /** The 12 operations of the milestone: 4 at "Café du coin" without description, 2 there with one, 3 "Café" without payee, 3 plain. */
 async function withPayees() {
   const ctx = await fresh();

@@ -232,6 +232,9 @@ export interface OperationSums {
 /** Reserved `categoryId` of the list filter: operations without category. Never an identifier (12 base62 characters). */
 export const NO_CATEGORY = "none";
 
+/** Reserved `subcategoryId` of the list filter: operations of the given category that have no subcategory. Never an identifier. */
+export const NO_SUBCATEGORY = "none";
+
 /** Reserved `payeeId` of the list filter: operations without payee. Never an identifier (12 base62 characters). */
 export const NO_PAYEE = "none";
 
@@ -250,8 +253,14 @@ export interface OperationListQuery {
    * Unknown or foreign: no row.
    */
   categoryId?: string;
-  /** One subcategory alone. With a `categoryId` it does not belong to (or `NO_CATEGORY`), it is ignored. */
+  /**
+   * One subcategory alone. With a `categoryId` it does not belong to (or `NO_CATEGORY`), it is ignored. `NO_SUBCATEGORY`
+   * keeps the operations of the given category that have none; without a category of the workspace in `categoryId` (absent
+   * or `NO_CATEGORY`) it means nothing and is ignored too.
+   */
   subcategoryId?: string;
+  /** Three capital letters: only the operations of the accounts in that currency (combines with `accountId`). */
+  currency?: string;
   /**
    * A payee of the workspace, or `NO_PAYEE` for the operations without one. An unknown or foreign identifier is
    * ignored (the filter is dropped, as if it was not given).
@@ -679,6 +688,14 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           sql`(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.id} = ${accountId} and ${financialAccount.workspaceId} = ${workspaceId})`,
         );
       const conditions: (SQL | undefined)[] = [q.accountId !== undefined ? ownAccount(q.accountId) : eq(operation.workspaceId, workspaceId)];
+      if (q.currency !== undefined) {
+        // Resolved first (a handful of accounts): the planner then sees literal account ids, or a constant. A currency
+        // shared by every account of the workspace filters nothing and is dropped, so the workspace indexes keep serving.
+        const accounts = await db.select({ id: financialAccount.id, currency: financialAccount.currency }).from(financialAccount).where(eq(financialAccount.workspaceId, workspaceId));
+        const ids = accounts.filter((a) => a.currency === q.currency).map((a) => a.id);
+        if (ids.length === 0) conditions.push(sql`false`);
+        else if (ids.length < accounts.length) conditions.push(inArray(operation.accountId, ids));
+      }
       if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
       if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
       if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
@@ -710,7 +727,10 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       }
       if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId));
       else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
-      if (q.subcategoryId !== undefined) {
+      if (q.subcategoryId === NO_SUBCATEGORY) {
+        // Only meaningful inside a category: the filter is dropped otherwise, like an inconsistent pair.
+        if (q.categoryId !== undefined && q.categoryId !== NO_CATEGORY) conditions.push(isNull(operation.subcategoryId));
+      } else if (q.subcategoryId !== undefined) {
         // The composite key keeps an operation's subcategory inside its category: matching the subcategory is enough
         // once the pair is consistent. An inconsistent pair drops the subcategory filter.
         let consistent = true;

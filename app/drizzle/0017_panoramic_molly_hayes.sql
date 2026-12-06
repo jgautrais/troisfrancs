@@ -1,0 +1,1 @@
+CREATE INDEX "operation_workspace_amount" ON "operation" USING btree ("workspace_id","amount","created_at","id");

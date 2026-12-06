@@ -234,6 +234,8 @@ export const operation = pgTable(
     index("operation_account_order").on(table.accountId, table.date, table.createdAt, table.id, table.amount),
     // Sorts by amount and by description (same tie-breakers, read forwards or backwards).
     index("operation_account_amount").on(table.accountId, table.amount, table.createdAt, table.id),
+    // The same sort over the whole workspace (page Operations, no account filter).
+    index("operation_workspace_amount").on(table.workspaceId, table.amount, table.createdAt, table.id),
     index("operation_account_description").on(table.accountId, table.description, table.createdAt, table.id),
     // The list puts the operations without description last in both directions: the descending list needs its own
     // index (the one above, read backwards, would put them first).

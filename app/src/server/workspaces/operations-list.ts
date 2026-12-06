@@ -38,17 +38,20 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const categoryId = get("categoryId");
   const subcategoryId = get("subcategoryId");
   const payeeId = get("payeeId");
+  const currency = get("currency");
   if (!sort || !dir || !cleared || direction === undefined || !page || !pageSize) return undefined;
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
   if (accountId !== undefined && accountId === "") return undefined;
   if (payeeId === "" || (payeeId?.length ?? 0) > ID_MAX) return undefined;
+  if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) return undefined;
   if (categoryId === "" || subcategoryId === "") return undefined;
   if ((categoryId?.length ?? 0) > ID_MAX || (subcategoryId?.length ?? 0) > ID_MAX) return undefined;
   return {
     accountId,
     categoryId,
     subcategoryId,
+    currency,
     payeeId,
     from,
     to,
@@ -83,7 +86,8 @@ export function operationsListRoutes() {
       query.direction === undefined &&
       query.q === undefined &&
       query.categoryId === undefined &&
-      query.subcategoryId === undefined;
+      query.subcategoryId === undefined &&
+      query.currency === undefined;
     const { rows, total, dayTotals, hasRunningBalance } = await scope.operations.list({ ...query, runningBalance: wantsRunningBalance });
     return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
   });
