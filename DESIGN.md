@@ -288,6 +288,7 @@ A field of the operation dialog, **2nd in the order**: amount, **payee**, descri
 
 The account field of the operation dialog (5th in the order), same family as the category and payee selectors: same classes (`cpick-*`), same surface, rows, highlight and tick, same keyboard and ARIA contract (combobox, listbox of options, Down / Up wrapping, Enter chooses without saving the dialog, Escape closes the panel, Tab closes it and moves on) and the same bottom sheet up to 760px (title "Compte", "×" "Fermer", search field 16px focused on opening).
 
+- **Click and cursor**: the whole field is the target (a click on the dot, the name, the currency or the padding focuses the search and opens the list); `cursor: pointer` on the box and everything in it, a text cursor in the search input while the panel is open, `not-allowed` when disabled. The category and payee fields follow the same rule, their "×" buttons excepted.
 - **Always chosen**: no empty value, no "×", no "Sans compte" row; Backspace does nothing. Only the compatible accounts are offered (same currency when editing).
 - **Closed**: the field holds the account as a value: the swatch dot (`.dot`, `--swatch-*` through `swatchColor`), the name (ellipsis, full text in `title`) and the currency code (mono `--text-xs`, `--ink-muted`), then the empty search input. Clicking the field opens the panel.
 - **Open**: one list, no group headers, no footer. A row is the dot, the name, the currency code (mono `--text-xs`) and, on the chosen account, the drawn tick; the highlight starts on the chosen account.

@@ -633,6 +633,10 @@
   .cpick-field { display: flex; min-height: 2.75rem; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
   .cpick-field:focus-within, .cpick[data-open] .cpick-field { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   .cpick-field[data-invalid="true"] { border-color: var(--alert-danger); }
+  /* The whole field opens the list: pointer on the box and what is inside it, text cursor in the search input once open. */
+  .cpick-field, .cpick-field * { cursor: pointer; }
+  .cpick[data-open] .cpick-input { cursor: text; }
+  .cpick-input:disabled { cursor: not-allowed; }
   .cpick-input { min-width: 8rem; flex: 1; min-height: 2.5rem; padding: 0; font: inherit; font-size: var(--text-base); color: var(--ink); background: transparent; border: 0; outline: 0; }
   .cpick-input::placeholder { color: var(--ink-muted); }
   .cpick-token { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius); padding-left: var(--space-2); }
@@ -704,7 +708,7 @@
   .cpick-count { font-family: var(--font-mono); }
 
   /* Account selector: the chosen account (dot, name, currency) in the field, the search input after it. */
-  .apick-field { flex-wrap: nowrap; cursor: text; }
+  .apick-field { flex-wrap: nowrap; }
   .apick-value { display: inline-flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: var(--space-2); font-size: var(--text-base); color: var(--ink); }
   .apick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .apick-currency { flex: none; font-size: var(--text-xs); color: var(--ink-muted); }
