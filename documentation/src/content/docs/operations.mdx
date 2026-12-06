@@ -20,7 +20,7 @@ Releases are tagged with an exact version, and the image in `compose.yml` pins i
    docker compose up -d
    ```
 
-Database migrations are applied automatically when the new container starts, before it accepts requests. If a migration fails, the container exits and `docker compose logs troisfrancs` says why. To go back, put the previous tag back; restore the backup first if the new version already migrated the database.
+Database migrations are applied automatically when the new container starts, before it accepts requests. If a migration fails, the container exits and `docker compose logs troisfrancs` says why. To go back, put the previous tag back; restore the backup first if the new version already migrated the database. Some migrations rewrite a large table: on a database with hundreds of thousands of transactions, the start can take tens of seconds, during which the service does not answer yet. Wait for it rather than restarting the container.
 
 Check the result with `curl http://127.0.0.1:3000/api/health`: the `version` field shows what is running.
 
