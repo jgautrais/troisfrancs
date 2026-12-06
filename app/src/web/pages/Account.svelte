@@ -428,7 +428,7 @@
               {#if payees && (payees.length > 0 || view.payee)}
                 {@const known = payees}
                 <div class="field-small">
-                  <TokenFilter id="filter-payee" label={m.payee_label()} placeholder={m.payeefilter_all()} clearLabel={m.payeefilter_clear()} listLabel={m.payeefilter_list()} mono
+                  <TokenFilter id="filter-payee" label={m.payee_label()} placeholder={m.payeefilter_all()} clearLabel={m.payeefilter_clear()} listLabel={m.payeefilter_list()}
                     token={payeeToken(view, known, m.payeefilter_none())}
                     options={() => payeeOptions(view, known, { all: m.payeefilter_all(), none: m.payeefilter_none() }, noPayeeCount)}
                     onchoose={(o) => go(choosePayee(view, o.value))}

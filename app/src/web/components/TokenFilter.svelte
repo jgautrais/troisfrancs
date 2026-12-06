@@ -10,7 +10,7 @@
    * list unfolded in the flow on a phone, a panel on a wide screen. One component for the Category and the Payee
    * filters; its value is a list of tokens in the field, one at most for now. `options` gets what is typed.
    */
-  let { id, label, placeholder, clearLabel, listLabel, mono = false, token, options, onchoose, onclear }: {
+  let { id, label, placeholder, clearLabel, listLabel, token, options, onchoose, onclear }: {
     id: string;
     label: string;
     /** The empty state ("All payees"), shown while there is no token. */
@@ -18,8 +18,6 @@
     /** Name of the "×" button ("Clear: Payee"). */
     clearLabel: string;
     listLabel: string;
-    /** The token text in mono (payees) or not (categories). */
-    mono?: boolean;
     token: FacetToken | null;
     options: (query: string) => FacetOption<T>[];
     onchoose: (option: FacetOption<T>) => void;
@@ -132,7 +130,7 @@
   <span class="label" id="{id}-label">{label}</span>
   <div class="tfilter-box">
     {#if token}
-      <span class="tfilter-token" data-mono={mono ? "" : undefined} title={token.label}>
+      <span class="tfilter-token" title={token.label}>
         {#if token.swatch}<span class="dot" style:background-color={swatchColor(token.swatch)} aria-hidden="true"></span>
         {:else if token.none}<span class="dot tfilter-dot-none" aria-hidden="true"></span>{/if}
         <span class="tfilter-token-text">{#if token.parts}{token.parts[0]}<span aria-hidden="true">{" › "}</span><span class="sr-only">, </span>{token.parts[1]}{:else}{token.label}{/if}</span>

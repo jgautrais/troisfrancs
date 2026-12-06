@@ -371,14 +371,18 @@
   /* Balances of the account page (track C "Journal"): a ticker between two strong rules, no frame. */
   .ticker { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--line-strong); }
   .ticker > div { min-width: 0; }
-  .ticker dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
-  .ticker .amount-large { font-size: var(--text-xl); }
-  .ticker select { min-height: 2rem; font-size: var(--text-sm); }
+  /* Every balance has the same row height, so the three amounts share one line; the compact horizon select and its date sit centred on it. */
+  .ticker dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 2rem; margin: 0; }
+  .ticker .amount-large { font-size: var(--text-xl); line-height: 2rem; }
+  .ticker select { min-height: 1.75rem; padding-block: 0; font-size: var(--text-sm); }
   @media (max-width: 760px) { .ticker { gap: var(--space-2) var(--space-5); } .ticker .amount-large { font-size: var(--text-lg); } }
 
   /* Command bar above the table. */
   .field-small { display: flex; flex-direction: column; gap: 2px; }
-  .field-small .input { min-height: 2.5rem; font-size: var(--text-sm); }
+  .field-small .input { min-height: var(--control-h); font-size: var(--text-sm); }
+  /* One control height for the command bar: fields, token fields and buttons line up on it. */
+  .field-small, .filters { --control-h: 2.5rem; }
+  .filters .btn { min-height: var(--control-h); padding-block: 0; }
   .kbd { padding: 0 var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs); border: 1px solid currentColor; border-radius: var(--radius); }
 
   .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
@@ -663,12 +667,11 @@
 
   /* Token filter (Category and Payee): a token and the search field in one box, the list under it (in the flow on a phone). */
   .tfilter { position: relative; display: flex; flex-direction: column; gap: 2px; }
-  .tfilter-box { display: flex; min-width: 12rem; max-width: 20rem; min-height: 2.5rem; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
+  .tfilter-box { display: flex; min-width: 12rem; max-width: 20rem; min-height: var(--control-h, 2.5rem); align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
   .tfilter[data-open] .tfilter-box, .tfilter-box:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   .tfilter-input { min-width: 2rem; flex: 1; min-height: 2.25rem; padding: 0; font: inherit; font-size: var(--text-sm); color: var(--ink); background: transparent; border: 0; outline: 0; text-overflow: ellipsis; }
   .tfilter-input::placeholder { color: var(--ink-muted); }
   .tfilter-token { display: inline-flex; min-width: 0; max-width: 100%; flex: 0 1 auto; align-items: center; gap: var(--space-2); padding-left: var(--space-2); font-size: var(--text-sm); background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius); }
-  .tfilter-token[data-mono] { font-family: var(--font-mono); font-size: var(--text-xs); }
   .tfilter-token-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tfilter-x { width: 2rem; height: 2rem; flex: none; font-size: var(--text-lg); line-height: 1; color: var(--ink-muted); cursor: pointer; background: transparent; border: 0; }
   .tfilter-x:hover { color: var(--ink); }
