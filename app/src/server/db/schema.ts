@@ -252,6 +252,10 @@ export const operation = pgTable(
     // index-only scan of the workspace's dates.
     index("operation_workspace_summary").on(table.workspaceId, table.date, table.accountId, table.categoryId, table.subcategoryId, table.amount),
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
+    // The total of an account list filtered on cleared (yes or no): `count(*) where account_id = ? and cleared = ?` is one
+    // index-only scan of the account's matching entries. Without it the planner reads the whole table (the
+    // workspace index above holds every account).
+    index("operation_account_cleared").on(table.accountId, table.cleared),
     // The page of the unfiltered workspace list (`order by date desc, created_at desc, id desc`, so nulls first):
     // the index gives the first rows of the order, the table is not sorted.
     index("operation_workspace_order").on(

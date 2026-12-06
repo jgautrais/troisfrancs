@@ -200,4 +200,5 @@ test("the migration creates the indexes", async () => {
   const names = rows.map((r) => r.indexname);
   expect(names).toContain("operation_account_order");
   expect(names).toContain("operation_workspace_cleared_date");
+  expect(names).toContain("operation_account_cleared");
 });

@@ -1,0 +1,1 @@
+CREATE INDEX "operation_account_cleared" ON "operation" USING btree ("account_id","cleared");
