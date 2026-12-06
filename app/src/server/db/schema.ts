@@ -229,6 +229,14 @@ export const operation = pgTable(
     // Sorts by amount and by description (same tie-breakers, read forwards or backwards).
     index("operation_account_amount").on(table.accountId, table.amount, table.createdAt, table.id),
     index("operation_account_description").on(table.accountId, table.description, table.createdAt, table.id),
+    // The list puts the operations without description last in both directions: the descending list needs its own
+    // index (the one above, read backwards, would put them first).
+    index("operation_account_description_desc").on(
+      table.accountId,
+      table.description.desc().nullsLast(),
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
     // Search in the description: trigrams of the unaccented text (see `unaccent_immutable` in the migration).
     index("operation_description_trgm").using("gin", sql`unaccent_immutable(${table.description}) gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.

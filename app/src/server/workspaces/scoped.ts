@@ -675,7 +675,9 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       // Column names come from this table, never from the request.
       const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
       const order = q.dir === "asc" ? asc : desc;
-      const ordering = [order(column), order(operation.createdAt), order(operation.id)] as const;
+      // Operations without description (their payee stands in) come last in both directions.
+      const primary = q.sort === "description" ? sql`${operation.description} ${sql.raw(q.dir)} nulls last` : order(column);
+      const ordering = [primary, order(operation.createdAt), order(operation.id)] as const;
       // The page is cut on the ids alone (an index-only scan when the filters allow it, which keeps a deep OFFSET
       // cheap), then the rows and their account are read for those 50 ids only.
       const page = db

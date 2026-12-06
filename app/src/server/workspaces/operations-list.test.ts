@@ -498,5 +498,8 @@ test("description sort: operations without description keep a stable order", asy
   const asc = (await list("sort=description&dir=asc")).body.operations.map((o: any) => o.description);
   const desc = (await list("sort=description&dir=desc")).body.operations.map((o: any) => o.description);
   expect(asc.slice(-4)).toEqual([null, null, null, null]);
-  expect(desc.slice(0, 4)).toEqual([null, null, null, null]);
+  // Missing descriptions come last in both directions: they never crowd the top of a descending list.
+  expect(desc.slice(-4)).toEqual([null, null, null, null]);
+  expect(desc.slice(0, -4).every((d: unknown) => typeof d === "string")).toBe(true);
+  expect(desc[0]).toBe("Menu 1");
 });

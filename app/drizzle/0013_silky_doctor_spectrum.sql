@@ -1,0 +1,1 @@
+CREATE INDEX "operation_account_description_desc" ON "operation" USING btree ("account_id","description" DESC NULLS LAST,"created_at" DESC NULLS FIRST,"id" DESC NULLS FIRST);
