@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { categoriesPath, payeesPath, workspacePath } from "../lib/routes";
+  import { categoriesPath, operationsPath, payeesPath, workspacePath } from "../lib/routes";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
@@ -67,6 +67,10 @@
     <!-- The "Manage" group: header row, then Categories and Payees (inside a workspace only) and Workspaces. -->
     <div class="menu-group" role="presentation">{m.nav_manage()}</div>
     {#if current}
+      <a href={operationsPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <span class="flex-1">{m.nav_operations()}</span>
+        <span aria-hidden="true">→</span>
+      </a>
       <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
         <span class="flex-1">{m.nav_categories()}</span>
         {#if categoryCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.category_menu_count_label({ count: categoryCount })}>{categoryCount}</span>{/if}

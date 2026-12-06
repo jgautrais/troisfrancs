@@ -441,6 +441,9 @@
   .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
   .jr-table[data-balance="false"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) auto; }
+  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 12rem) minmax(0, 9rem) auto; }
+  .jr-head .col-account { text-align: left; }
+  .jr-acc { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); }
   .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); font-size: var(--text-sm); color: var(--ink-muted); }
   .pager-buttons { display: flex; align-items: center; gap: var(--space-3); }
   @media (max-width: 760px) {
@@ -453,6 +456,8 @@
     .jr-desc { grid-area: desc; flex-wrap: wrap; padding: var(--space-2) 0; row-gap: 0; }
     .jr-amt { grid-area: amt; }
     .jr-bal { grid-area: bal; }
+    .jr-table[data-scope="all"] .jr-row { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "chk desc amt" "chk cat amt" "chk acc amt"; }
+    .jr-acc { grid-area: acc; padding-bottom: var(--space-2); }
     .jr-link { max-width: 100%; font-size: var(--text-base); }
     .jr-date { width: auto; }
     .pager-label { display: none; }

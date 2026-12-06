@@ -30,6 +30,10 @@ export interface View {
   subcategory: string;
   /** One payee facet: "" (all), `NO_PAYEE` (operations with no payee) or a payee id. */
   payee: string;
+  /** Page of all the operations only: "" (all) or an account id. */
+  account: string;
+  /** Page of all the operations only: "" (all) or a currency code ("EUR"). */
+  currency: string;
 }
 
 /** The value of the payee facet (and of the API's `payeeId`) for the operations with no payee. */
@@ -38,7 +42,10 @@ export const NO_PAYEE = "none";
 /** The value of the category facet (and of the API's `categoryId`) for the operations with no category. */
 export const NO_CATEGORY = "none";
 
-export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "" };
+/** The value of the subcategory facet (and of the API's `subcategoryId`) for the operations of the category that have no subcategory. */
+export const NO_SUBCATEGORY = "none";
+
+export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", account: "", currency: "" };
 
 const ID_SHAPE = /^[0-9A-Za-z]{1,40}$/;
 
@@ -49,8 +56,13 @@ const DIRECTIONS: DirectionFilter[] = ["all", "in", "out"];
 
 const oneOf = <T extends string>(list: T[], value: string | null, fallback: T): T => list.find((x) => x === value) ?? fallback;
 
-/** The view an address (`location.search`) stands for; any value the API would refuse is replaced by the default. */
-export function parseView(search: string): View {
+const CURRENCY_SHAPE = /^[A-Z]{3}$/;
+
+/**
+ * The view an address (`location.search`) stands for; any value the API would refuse is replaced by the default.
+ * The account and currency facets exist only on the page of all the operations (`portfolio`): the page of one account ignores them.
+ */
+export function parseView(search: string, { portfolio = false }: { portfolio?: boolean } = {}): View {
   const params = new URLSearchParams(search);
   const page = params.get("page") ?? "";
   const from = params.get("from") ?? "";
@@ -59,9 +71,11 @@ export function parseView(search: string): View {
   const category = rawCategory === NO_CATEGORY || ID_SHAPE.test(rawCategory) ? rawCategory : "";
   const rawSubcategory = params.get("subcategory") ?? "";
   // A subcategory means its category: alone, or with "no category", it cannot hold.
-  const subcategory = category !== "" && category !== NO_CATEGORY && ID_SHAPE.test(rawSubcategory) ? rawSubcategory : "";
+  const subcategory = category !== "" && category !== NO_CATEGORY && (rawSubcategory === NO_SUBCATEGORY || ID_SHAPE.test(rawSubcategory)) ? rawSubcategory : "";
   const rawPayee = params.get("payee") ?? "";
   const payee = rawPayee === NO_PAYEE || ID_SHAPE.test(rawPayee) ? rawPayee : "";
+  const rawAccount = params.get("account") ?? "";
+  const rawCurrency = params.get("currency") ?? "";
   return {
     page: /^\d{1,9}$/.test(page) && Number(page) >= 1 && Number(page) <= PAGE_MAX ? Number(page) : 1,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_VIEW.sort),
@@ -74,13 +88,15 @@ export function parseView(search: string): View {
     category,
     subcategory,
     payee,
+    account: portfolio && ID_SHAPE.test(rawAccount) ? rawAccount : "",
+    currency: portfolio && CURRENCY_SHAPE.test(rawCurrency) ? rawCurrency : "",
   };
 }
 
 /** The address query of a view: `""` for the default view, else `?` and only the fields that differ. */
 export function viewSearch(view: View): string {
   const params = new URLSearchParams();
-  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee"] as const) {
+  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee", "account", "currency"] as const) {
     if (view[key] !== DEFAULT_VIEW[key]) params.set(key, String(view[key]));
   }
   const text = params.toString();
@@ -88,7 +104,7 @@ export function viewSearch(view: View): string {
 }
 
 /** A filter changed: the page numbers of the old result mean nothing, so go back to page 1. */
-export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee">>): View {
+export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee" | "account" | "currency">>): View {
   return { ...view, ...change, page: 1 };
 }
 
@@ -112,15 +128,24 @@ export function sortBy(view: View, sort: SortKey): View {
 export const clearFilters = (view: View): View => ({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
 
 export function activeFilterCount(view: View): number {
-  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0);
+  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.account !== "" ? 1 : 0) + (view.currency !== "" ? 1 : 0);
 }
 
 /** The API computes the balance of each row only by date and unfiltered: the column exists only then. */
 export const showsRunningBalance = (view: View): boolean => view.sort === "date" && activeFilterCount(view) === 0;
 
-/** Query string of `GET /api/workspaces/<id>/operations` for one account. */
-export function apiQuery(accountId: string, view: View): string {
-  const params = new URLSearchParams({ accountId, sort: view.sort, dir: view.dir, page: String(view.page), pageSize: String(PAGE_SIZE) });
+/**
+ * Query string of `GET /api/workspaces/<id>/operations`: for one account, or (`accountId` undefined) for all of them,
+ * narrowed by the account and currency facets of the view.
+ */
+export function apiQuery(accountId: string | undefined, view: View): string {
+  const params = new URLSearchParams();
+  const account = accountId ?? view.account;
+  if (account) params.set("accountId", account);
+  // The page of all the operations never shows the running balance of an account: the server need not compute it.
+  if (account && accountId === undefined) params.set("balance", "no");
+  for (const [key, value] of [["sort", view.sort], ["dir", view.dir], ["page", String(view.page)], ["pageSize", String(PAGE_SIZE)]]) params.set(key, value);
+  if (accountId === undefined && view.currency) params.set("currency", view.currency);
   if (view.from) params.set("from", view.from);
   if (view.to) params.set("to", view.to);
   if (view.cleared !== "all") params.set("cleared", view.cleared);

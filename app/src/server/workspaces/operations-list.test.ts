@@ -249,6 +249,11 @@ test("running balance: exact on a deep page, only for one account, date sort, no
   }
   // `cleared=all` is no filter.
   expect((await list(`accountId=${acc.id}&cleared=all`)).body.hasRunningBalance).toBe(true);
+  // A caller that does not show the balance (the page of all the operations) can decline it: nothing is computed.
+  const declined = await list(`accountId=${acc.id}&balance=no`);
+  expect(declined.body.hasRunningBalance).toBe(false);
+  expect(declined.body.operations.every((o: any) => o.runningBalance === null)).toBe(true);
+  expect((await list(`accountId=${acc.id}&balance=maybe`)).status).toBe(400);
 });
 
 test("home sections: to clear (late, today, D+7, not D+8) and recently cleared (D-7..today)", async () => {

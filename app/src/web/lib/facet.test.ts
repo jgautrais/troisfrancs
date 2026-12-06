@@ -88,6 +88,26 @@ describe("category filter rows", () => {
     expect(rows.rows.map((r) => r.label)).toEqual(["Santé", "Santé › Pharmacie", "Santé › Ostéo", "Maison › Santé du jardin"]);
     expect(filterFacet(categoryOptions(view({}), tree, texts, true), "osteo").rows.map((r) => r.label)).toEqual(["Santé › Ostéo"]);
   });
+  test("a chosen category with subcategories ends its subcategories with `no subcategory`, with its own count", () => {
+    const withText = { ...texts, noSubcategory: "Sans sous-cat." };
+    const rows = categoryOptions(view({ category: "cA" }), tree, withText, false);
+    expect(rows.map((r) => r.label)).toEqual(["Tous", "Sans", "Santé", "Pharmacie", "Ostéo", "Sans sous-cat.", "Maison"]);
+    const none = rows.find((r) => r.label === "Sans sous-cat.");
+    expect(none).toMatchObject({ indent: true, checked: false, value: { category: "cA", subcategory: "none" } });
+    expect(rows.find((r) => r.label === "Santé")?.checked).toBe(true);
+    // A category with no subcategory has nothing to be without; nor does a category that is not unfolded.
+    const bare = [{ id: "cZ", name: "Zen", swatch: "teal", operationCount: 2, subcategories: [] }];
+    expect(categoryOptions(view({ category: "cZ" }), bare, withText, false).some((r) => r.label === "Sans sous-cat.")).toBe(false);
+    expect(categoryOptions(view({}), tree, withText, false).some((r) => r.label === "Sans sous-cat.")).toBe(false);
+    // Chosen: it is the checked row, and the category row is not.
+    const chosen = categoryOptions(view({ category: "cA", subcategory: "none" }), tree, withText, false);
+    expect(chosen.filter((r) => r.checked).map((r) => r.label)).toEqual(["Sans sous-cat."]);
+    // Typing: searchable as `Category › no subcategory`.
+    expect(filterFacet(categoryOptions(view({}), tree, withText, true), "sante").rows.map((r) => r.label)).toContain("Santé › Sans sous-cat.");
+  });
+  test("the token of `no subcategory` reads `Category › text`", () => {
+    expect(categoryToken(view({ category: "cA", subcategory: "none" }), tree, "Sans", "Sans sous-cat.")).toEqual({ label: "Santé › Sans sous-cat.", parts: ["Santé", "Sans sous-cat."], swatch: "blue" });
+  });
   test("the token reads `Category › Subcategory`, with its dot; none has the dashed dot", () => {
     expect(categoryToken(view({ category: "cA", subcategory: "sA1" }), tree, "Sans")).toEqual({ label: "Santé › Pharmacie", parts: ["Santé", "Pharmacie"], swatch: "blue" });
     expect(categoryToken(view({ category: "cB" }), tree, "Sans")).toEqual({ label: "Maison", parts: undefined, swatch: "teal" });

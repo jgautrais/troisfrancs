@@ -24,6 +24,12 @@ describe("reconcileCategoryFilter", () => {
     expect(reconcileCategoryFilter(view({ category: "cB", subcategory: "sA1" }), tree)).toEqual(view({ category: "cB" }));
   });
 
+  test("`no subcategory` is kept with a known category, and goes with an unknown one", () => {
+    const none = view({ category: "cA", subcategory: "none" });
+    expect(reconcileCategoryFilter(none, tree)).toBe(none);
+    expect(reconcileCategoryFilter(view({ category: "gone", subcategory: "none" }), tree)).toEqual(DEFAULT_VIEW);
+  });
+
   test("a coherent pair is kept", () => {
     const v = view({ category: "cA", subcategory: "sA2", page: 3 });
     expect(reconcileCategoryFilter(v, tree)).toBe(v);

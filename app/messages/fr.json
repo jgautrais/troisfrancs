@@ -466,5 +466,15 @@
   "payee_error_taken": "Ce bénéficiaire existe déjà.",
   "payee_error_limit": "Limite de 1 000 bénéficiaires atteinte.",
   "payee_error_gone": "Ce bénéficiaire n'existe plus. Rechargez la page.",
-  "payee_error_generic": "L'opération a échoué. Réessayez."
+  "payee_error_generic": "L'opération a échoué. Réessayez.",
+  "nav_operations": "Opérations",
+  "operations_page_title": "Opérations",
+  "operations_all_empty_title": "Aucune opération dans ce portefeuille",
+  "operations_all_empty_help": "Ajoutez la première depuis un compte pour la voir ici.",
+  "col_account": "Compte",
+  "operation_filter_account": "Compte",
+  "filter_account_all": "Tous les comptes",
+  "operation_filter_currency": "Devise",
+  "filter_currency_all": "Toutes les devises",
+  "catfilter_no_subcategory": "Sans sous-catégorie"
 }

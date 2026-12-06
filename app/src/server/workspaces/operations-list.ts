@@ -70,14 +70,17 @@ export function operationsListRoutes() {
   const routes = new Hono<WorkspaceEnv>();
   routes.get("/:id/operations", async (c) => {
     const query = parseOperationsQuery(new URL(c.req.url).searchParams);
-    if (!query) return c.json(invalid, 400);
+    const balance = new URL(c.req.url).searchParams.get("balance");
+    if (!query || (balance !== null && balance !== "no")) return c.json(invalid, 400);
     const scope = c.get("scope");
     if (query.accountId !== undefined && !(await scope.accounts.get(query.accountId))) {
       return c.json({ error: "account_not_found" }, 404);
     }
     // The balance of a row only means something in the whole account, in date order, unfiltered. `payeeId` is left to
     // `list`: an identifier it ignores (unknown, foreign) is no filter.
+    // `balance=no`: the caller never shows it (the page of all the operations), so it is not computed.
     const wantsRunningBalance =
+      balance !== "no" &&
       query.accountId !== undefined &&
       query.sort === "date" &&
       query.from === undefined &&

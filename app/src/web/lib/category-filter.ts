@@ -1,4 +1,4 @@
-import { NO_CATEGORY, type View } from "./account-view";
+import { NO_CATEGORY, NO_SUBCATEGORY, type View } from "./account-view";
 import type { CategoryNode, SubcategoryNode } from "./category-manage";
 import type { FacetOption, FacetToken } from "./facet";
 
@@ -7,7 +7,7 @@ export function reconcileCategoryFilter(view: View, tree: readonly CategoryNode[
   if (view.category === "" || view.category === NO_CATEGORY) return view;
   const category = tree.find((c) => c.id === view.category);
   if (!category) return { ...view, category: "", subcategory: "" };
-  if (view.subcategory !== "" && !category.subcategories.some((s) => s.id === view.subcategory)) return { ...view, subcategory: "" };
+  if (view.subcategory !== "" && view.subcategory !== NO_SUBCATEGORY && !category.subcategories.some((s) => s.id === view.subcategory)) return { ...view, subcategory: "" };
   return view;
 }
 
@@ -57,7 +57,7 @@ export interface CategoryChoice {
  * The rows of the category filter. Without a query they are `facetRows` (only the chosen category unfolds); while
  * typing every subcategory is searchable, as "Category › Subcategory".
  */
-export function categoryOptions(view: View, tree: readonly CategoryNode[], texts: { all: string; none: string }, typing: boolean, uncategorizedCount?: number): FacetOption<CategoryChoice>[] {
+export function categoryOptions(view: View, tree: readonly CategoryNode[], texts: { all: string; none: string; noSubcategory?: string }, typing: boolean, uncategorizedCount?: number): FacetOption<CategoryChoice>[] {
   const head: FacetOption<CategoryChoice>[] = [
     { key: "all", kind: "all", label: texts.all, search: texts.all, checked: view.category === "", value: { category: "", subcategory: "" } },
     { key: "none", kind: "none", label: texts.none, search: texts.none, count: uncategorizedCount, checked: view.category === NO_CATEGORY, value: { category: NO_CATEGORY, subcategory: "" } },
@@ -80,16 +80,34 @@ export function categoryOptions(view: View, tree: readonly CategoryNode[], texts
           value: { category: category.id, subcategory: sub.id },
         });
       }
+      // The operations of the category left without subcategory: one more row at the end of its subcategories.
+      if (texts.noSubcategory && category.subcategories.length > 0) {
+        const left = category.operationCount - category.subcategories.reduce((sum, s) => sum + s.operationCount, 0);
+        rows.push({
+          key: `n:${category.id}`,
+          kind: "value",
+          label: typing ? `${category.name} › ${texts.noSubcategory}` : texts.noSubcategory,
+          search: `${category.name} › ${texts.noSubcategory}`,
+          count: left,
+          swatch: category.swatch,
+          indent: !typing,
+          checked: view.category === category.id && view.subcategory === NO_SUBCATEGORY,
+          value: { category: category.id, subcategory: NO_SUBCATEGORY },
+        });
+      }
     }
   }
   return [...head, ...rows];
 }
 
-/** The token of the field: the category (and its subcategory), "No category"; null for all. */
-export function categoryToken(view: View, tree: readonly CategoryNode[], noneText: string): FacetToken | null {
+/** The token of the field: the category (and its subcategory, or "no subcategory"), "No category"; null for all. */
+export function categoryToken(view: View, tree: readonly CategoryNode[], noneText: string, noSubcategoryText = ""): FacetToken | null {
   const value = facetValue(view, tree);
   if (value.kind === "none") return { label: noneText, none: true };
   if (value.kind === "all") return null;
+  if (view.subcategory === NO_SUBCATEGORY && noSubcategoryText) {
+    return { label: `${value.category.name} › ${noSubcategoryText}`, parts: [value.category.name, noSubcategoryText], swatch: value.category.swatch };
+  }
   const sub = value.subcategory;
   return { label: sub ? `${value.category.name} › ${sub.name}` : value.category.name, parts: sub ? [value.category.name, sub.name] : undefined, swatch: value.category.swatch };
 }

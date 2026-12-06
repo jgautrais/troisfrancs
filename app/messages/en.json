@@ -466,5 +466,15 @@
   "payee_error_taken": "This payee already exists.",
   "payee_error_limit": "Limit of 1,000 payees reached.",
   "payee_error_gone": "This payee no longer exists. Reload the page.",
-  "payee_error_generic": "The operation failed. Try again."
+  "payee_error_generic": "The operation failed. Try again.",
+  "nav_operations": "Operations",
+  "operations_page_title": "Operations",
+  "operations_all_empty_title": "No operations in this workspace",
+  "operations_all_empty_help": "Add the first one from an account to see it here.",
+  "col_account": "Account",
+  "operation_filter_account": "Account",
+  "filter_account_all": "All accounts",
+  "operation_filter_currency": "Currency",
+  "filter_currency_all": "All currencies",
+  "catfilter_no_subcategory": "No subcategory"
 }

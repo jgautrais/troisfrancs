@@ -17,7 +17,7 @@ import {
 describe("the view in the address", () => {
   test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
-    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "" });
+    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", account: "", currency: "" });
   });
 
   test("the default view writes nothing", () => {
@@ -25,7 +25,7 @@ describe("the view in the address", () => {
   });
 
   test("a view survives a round trip", () => {
-    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "" };
+    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "", account: "", currency: "" };
     expect(parseView(viewSearch(view))).toEqual(view);
   });
 
@@ -90,6 +90,11 @@ describe("changes of the view", () => {
 describe("the API query", () => {
   test("names the account and the page size, and leaves out what is not set", () => {
     expect(apiQuery("acc1", DEFAULT_VIEW)).toBe("accountId=acc1&sort=date&dir=desc&page=1&pageSize=50");
+  });
+
+  test("the page of all the operations filtered on an account declines the running balance it never shows", () => {
+    expect(apiQuery(undefined, { ...DEFAULT_VIEW, account: "acc1" })).toBe("accountId=acc1&balance=no&sort=date&dir=desc&page=1&pageSize=50");
+    expect(apiQuery(undefined, DEFAULT_VIEW)).toBe("sort=date&dir=desc&page=1&pageSize=50");
   });
 
   test("carries every filter", () => {
@@ -171,5 +176,54 @@ describe("the payee facet in the address", () => {
     expect(new URLSearchParams(apiQuery("acc", { ...DEFAULT_VIEW, payee: "none" })).get("payeeId")).toBe("none");
     expect(new URLSearchParams(apiQuery("acc", DEFAULT_VIEW)).has("payeeId")).toBe(false);
     expect(clearFilters({ ...DEFAULT_VIEW, payee: "Ab12", sort: "amount" })).toEqual({ ...DEFAULT_VIEW, sort: "amount" });
+  });
+});
+
+describe("the subcategory facet: no subcategory", () => {
+  test("`subcategory=none` goes with a category, in the address and in the API query", () => {
+    const view = { ...DEFAULT_VIEW, category: "Ab12", subcategory: "none" };
+    expect(viewSearch(view)).toBe("?category=Ab12&subcategory=none");
+    expect(parseView("?category=Ab12&subcategory=none")).toEqual(view);
+    expect(Object.fromEntries(new URLSearchParams(apiQuery("acc", view)))).toMatchObject({ categoryId: "Ab12", subcategoryId: "none" });
+  });
+  test("without a category of its own, it is ignored, like any subcategory", () => {
+    expect(parseView("?subcategory=none")).toEqual(DEFAULT_VIEW);
+    expect(parseView("?category=none&subcategory=none")).toEqual({ ...DEFAULT_VIEW, category: "none" });
+  });
+  test("choosing it keeps the category and goes back to page 1", () => {
+    expect(chooseCategory({ ...DEFAULT_VIEW, page: 3, category: "Ab12" }, "Ab12", "none")).toEqual({ ...DEFAULT_VIEW, category: "Ab12", subcategory: "none" });
+  });
+});
+
+describe("the account and currency facets (page of all the operations)", () => {
+  test("they survive a round trip when the page is the portfolio's, written as account and currency", () => {
+    const view = { ...DEFAULT_VIEW, account: "Ac12", currency: "USD" };
+    expect(viewSearch(view)).toBe("?account=Ac12&currency=USD");
+    expect(parseView("?account=Ac12&currency=USD", { portfolio: true })).toEqual(view);
+  });
+  test("the page of one account ignores them", () => {
+    expect(parseView("?account=Ac12&currency=USD")).toEqual(DEFAULT_VIEW);
+  });
+  test("a value that cannot be one is ignored", () => {
+    expect(parseView("?account=a%20b&currency=usd", { portfolio: true })).toEqual(DEFAULT_VIEW);
+    expect(parseView("?currency=EURO&account=%E0", { portfolio: true })).toEqual(DEFAULT_VIEW);
+    expect(parseView("?currency=", { portfolio: true })).toEqual(DEFAULT_VIEW);
+  });
+  test("they count as filters, turn the list flat and clear with the others", () => {
+    expect(activeFilterCount({ ...DEFAULT_VIEW, account: "Ac12" })).toBe(1);
+    expect(activeFilterCount({ ...DEFAULT_VIEW, currency: "EUR" })).toBe(1);
+    expect(showsRunningBalance({ ...DEFAULT_VIEW, currency: "EUR" })).toBe(false);
+    expect(clearFilters({ ...DEFAULT_VIEW, account: "Ac12", currency: "EUR", sort: "amount" })).toEqual({ ...DEFAULT_VIEW, sort: "amount" });
+    expect(changeFilter({ ...DEFAULT_VIEW, page: 3 }, { currency: "EUR" })).toEqual({ ...DEFAULT_VIEW, currency: "EUR", page: 1 });
+  });
+  test("the API query of the whole portfolio has no accountId unless the account facet is set; the account page ignores both", () => {
+    const view = { ...DEFAULT_VIEW, currency: "USD" };
+    const all = new URLSearchParams(apiQuery(undefined, view));
+    expect(all.has("accountId")).toBe(false);
+    expect(all.get("currency")).toBe("USD");
+    expect(new URLSearchParams(apiQuery(undefined, { ...view, account: "Ac12" })).get("accountId")).toBe("Ac12");
+    const one = new URLSearchParams(apiQuery("acc", { ...view, account: "Ac12" }));
+    expect(one.get("accountId")).toBe("acc");
+    expect(one.has("currency")).toBe(false);
   });
 });

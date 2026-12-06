@@ -108,6 +108,17 @@ One table for the account page, grouped by day. The home lists use the same rows
 - No result under a filter: "Aucun résultat." with "Aucune transaction ne correspond aux filtres." and the "Clear filters" button; the command bar stays.
 - Mobile (up to 760px): side padding `--space-3`; the filters fold behind a "Filtres" button (`aria-expanded`, a • when one is active) and the search field stays visible; the row becomes two lines, the description wrapping on its own cell with the account or date under it, the amount above the running balance on the right; the shortcut hint is hidden; the account header cells wrap (see the cards).
 
+### Operations page (all accounts, `/w/<id>/operations`)
+
+The table of the account page, over every account of the workspace. Title "Opérations" (h1, Space Grotesk `--text-2xl`) and the "Ajouter" button; no balances above the table.
+
+- Same command bar, rows, flat list, day headers, pagination and shortcuts as the account page. The day total shows only when every operation of the day belongs to one account.
+- Account column after the category (grid `44px | description | category 13rem | account 9rem | amount`): the account's colour square and name, `--text-xs`, `--ink-muted`, one line with an ellipsis, full name in `title`. On a narrow screen it is a third line under the category, in the same cell column as the description.
+- Two more filters in the command bar, before "Pointage": "Compte" (a select: "Tous les comptes", then the accounts, only those of the chosen currency; shown from two accounts) and "Devise" (a select: "Toutes les devises", then the currencies; **shown only when the workspace has more than one currency**, since a list in two currencies has no total that means anything). Both are in the address (`?account=<id>&currency=EUR`) and count as filters.
+- No running balance column and no note about it: a balance only makes sense for one account.
+- The "Catégorie" filter lists, at the end of the subcategories of the chosen category, "Sans sous-catégorie" (the operations of the category left without one); the address carries `subcategory=none`. The account page offers it too.
+- Empty workspace: "Aucune opération dans ce portefeuille" with the help "Ajoutez la première depuis un compte pour la voir ici." and the "Ajouter" button when there is an account.
+
 ### Keyboard shortcuts
 
 - `j` / `k` or the down / up arrows move the focus from row to row; rows are focusable by script (`tabindex="-1"`), the row's own controls (pointing box, description button) stay in the normal tab order. Space or `x` toggles the pointing of the focused row; Enter opens its edit dialog; Delete or Backspace deletes it (toast with "Annuler"). `n` opens the new-operation dialog; `/` focuses the search field.
@@ -220,7 +231,7 @@ In the command bar, after the pointing and direction filters. **One facet** inst
 
 (The workspace menu now groups this row with the payees one under "Gérer": see "Payees".) The link to the management page lives in the workspace menu, only while a workspace is current. The header has no cell for it: on every screen the menu is the way in.
 
-1. **Foot of the workspace menu** (the `WorkspaceSwitcher` panel of the header): the first row of the group **"Gérer"** (see "Payees"), under its header, before "Bénéficiaires" and "Portefeuilles": the text "Catégories" (Categories) on the left, the number of categories in mono (`--text-xs`, `--ink-muted`) and a drawn arrow "→" (decorative) on the right. 44px, `--bg-sunken` and bold on hover, it is a link (`<a>`), part of the arrow-key order of the menu like the other entries. When the menu is opened outside a workspace (profile, management of workspaces), the row is not shown, and the group keeps only "Portefeuilles".
+1. **Foot of the workspace menu** (the `WorkspaceSwitcher` panel of the header): the second row of the group **"Gérer"** (see "Payees"), under its header and after "Opérations" (the page of all the operations, a plain link: text and arrow "→", no count), before "Bénéficiaires" and "Portefeuilles": the text "Catégories" (Categories) on the left, the number of categories in mono (`--text-xs`, `--ink-muted`) and a drawn arrow "→" (decorative) on the right. 44px, `--bg-sunken` and bold on hover, it is a link (`<a>`), part of the arrow-key order of the menu like the other entries. When the menu is opened outside a workspace (profile, management of workspaces), the row is not shown, and the group keeps only "Portefeuilles".
 The link inside the category selector ("Gérer les catégories") is the second entry point.
 
 ### Management page (`/w/<id>/categories`)

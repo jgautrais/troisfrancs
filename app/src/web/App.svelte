@@ -12,6 +12,7 @@
   import AccountPage from "./pages/Account.svelte";
   import Categories from "./pages/Categories.svelte";
   import Payees from "./pages/Payees.svelte";
+  import Operations from "./pages/Operations.svelte";
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
   import Setup from "./pages/Setup.svelte";
@@ -40,7 +41,7 @@
   /** Number of payees of the current workspace, shown in the workspace menu; null until known. */
   let payeeCount = $state<number | null>(null);
   let ready = $state(publicPage !== null);
-  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees";
+  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "operations";
 
   onMount(async () => {
     try {
@@ -69,13 +70,15 @@
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "workspaces") return;
-    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees") {
+    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "operations") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
       // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
-      if (workspace && route.page === "workspace") fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
-      // The payees and account pages load the payees anyway and report the count (and its changes); the others ask once.
+      // The Operations page does report it, but only once its accounts are loaded: a failure there must not leave the menu without it.
+      if (workspace && (route.page === "workspace" || route.page === "operations")) fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
+      // The payees and account pages load the payees anyway and report the count (and its changes); the others ask once
+      // (the Operations page too, for the same reason as the categories).
       if (workspace && route.page !== "payees" && route.page !== "account") fetchPayees(workspace.id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
       return;
     }
@@ -154,7 +157,9 @@
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "payees" && workspace}
       <Payees {workspace} oncount={(count) => (payeeCount = count)} />
-    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees")}
+    {:else if user && route.page === "operations" && workspace}
+      <Operations {workspace} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
+    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "operations")}
       <WorkspaceNotFound />
     {/if}
   </main>
