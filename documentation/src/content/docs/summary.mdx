@@ -1,0 +1,38 @@
+---
+title: Summary
+description: Read the year of a workspace at a glance, month by month and category by category, on the home page.
+sidebar:
+  order: 9.5
+---
+
+The Summary is a table on the home page of a [workspace](/workspaces/), under the lists "To clear" and "Recently cleared". It shows, for the current calendar year, how much came in and went out each month, category by category. It is read-only.
+
+## How to read it
+
+- One column per month, from January to December, then a **Total** (the sum of the year) and an **Average** (the total divided by 12). The Average is an experiment and may go away.
+- The table is in one currency: the one most used by the [accounts](/accounts/) of the workspace. All the accounts in that currency count, cleared or not, past or future.
+- Transactions are split by their sign. The **Income** section lists the money in, the **Expenses** section the money out. A category that holds both has a row in each section. Amounts are shown positive in both sections.
+- Rows follow the order of the [Categories](/categories/) page, then "No category" at the end of each section. Select the arrow before a category to show its subcategories, then "No subcategory" for the transactions of that category without one. A category with no subcategory in use over the year has no arrow. Everything is folded again when you reload the page.
+- A row without any transaction over the year is hidden.
+- Each section ends with its total. The last row, **Balance**, is income minus expenses, month by month and over the year; it is the only signed row.
+- A cell with nothing in it shows a dash.
+
+## Months to come
+
+All twelve months are shown. The current month is highlighted and marked "current"; the months after it are muted and marked "upcoming". Transactions dated in the future count in every figure, so the table also tells what you have planned. "Current" comes from the date of your device.
+
+## Rounding
+
+Amounts are rounded to the whole unit (no cents). Every figure is computed from the exact amounts, not from the rounded cells above it, so a total can differ by one unit from the sum of the figures you see. Hold the pointer over a figure to read its exact amount.
+
+## Known limit: transfers
+
+There are no transfers between accounts yet. Moving money from one account to another is recorded as two transactions, so it appears once in Income and once in Expenses. The Summary does not try to cancel the two out, and there is no switch to exclude them.
+
+## When there is nothing to show
+
+When no transaction falls in the year, the title stays and the table is replaced by "No operations in this period".
+
+## What comes later
+
+Choosing another year or period, choosing the currency, and following a figure to the transactions behind it are not part of this first version.
