@@ -27,6 +27,8 @@
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
+  import SummaryTable from "../components/SummaryTable.svelte";
+  import { defaultCurrency } from "../lib/summary-table";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationText from "../components/OperationText.svelte";
   import { fetchPayees, type Payee } from "../lib/payees-api";
@@ -77,6 +79,8 @@
   let dialog = $state<{ operation?: HomeOperation } | null>(null);
   let categories = $state<CategoryNode[] | null>(null);
   let payees = $state<Payee[] | null>(null);
+  /** Bumped when an operation was saved or deleted: the Summary is fetched again. */
+  let summaryTick = $state(0);
 
   let shownWorkspace: string | null = null;
   const nextAccounts = latestOnly();
@@ -127,6 +131,7 @@
   });
 
   const accounts = $derived(loaded && loaded !== "error" ? sortAccounts(loaded.accounts) : []);
+  const summaryCurrency = $derived(defaultCurrency(accounts));
   const totals = $derived(loaded && loaded !== "error" ? loaded.totals : []);
   const locale = $derived(currentLocale.value);
 
@@ -216,6 +221,7 @@
 
   /** Reloads both sections and the balances at once: a saved edit never waits for the hold of a pointing. */
   function refresh() {
+    summaryTick += 1;
     loadAccounts(workspace.id, today);
     loadSections(workspace.id, today);
   }
@@ -429,6 +435,10 @@
 
   {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
+
+  {#if summaryCurrency}
+    <SummaryTable workspaceId={workspace.id} currency={summaryCurrency} {today} refreshKey={reload + summaryTick} />
+  {/if}
 
   <p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 </section>

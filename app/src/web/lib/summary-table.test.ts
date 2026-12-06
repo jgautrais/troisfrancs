@@ -1,0 +1,134 @@
+import { expect, test } from "bun:test";
+import { averageMinor, buildSummary, defaultCurrency, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
+import type { CategoryNode } from "./category-manage";
+
+const months = monthsOfYear(2026);
+const cat = (id: string, name: string, subs: string[] = []): CategoryNode => ({
+  id,
+  name,
+  swatch: "blue",
+  operationCount: 0,
+  subcategories: subs.map((s) => ({ id: `${id}-${s}`, categoryId: id, name: s, operationCount: 0 })),
+});
+const tree = [cat("c1", "Santé", ["Dentiste", "Pharmacie"]), cat("c2", "Maison")];
+const row = (month: number, categoryId: string | null, subcategoryId: string | null, direction: "in" | "out", total: number): SummaryApiRow => ({
+  month: `2026-${String(month).padStart(2, "0")}`,
+  categoryId,
+  subcategoryId,
+  direction,
+  total,
+});
+
+test("the months of a year are twelve consecutive 'YYYY-MM'", () => {
+  expect(months).toHaveLength(12);
+  expect([months[0], months[11]]).toEqual(["2026-01", "2026-12"]);
+});
+
+test("monthState marks the current month and the future ones from the browser's day", () => {
+  expect(months.map((m) => monthState(m, "2026-03-15"))).toEqual([
+    "past", "past", "current", "future", "future", "future", "future", "future", "future", "future", "future", "future",
+  ]);
+});
+
+test("an empty response gives an empty table", () => {
+  expect(buildSummary([], tree, months).isEmpty).toBe(true);
+  expect(buildSummary([row(1, "c1", null, "out", 5)], tree, months).isEmpty).toBe(false);
+});
+
+test("sections split by sign, rows follow the tree order, 'no category' closes the section, empty rows are hidden", () => {
+  const t = buildSummary(
+    [row(1, "c2", null, "out", 1000), row(1, "c1", null, "out", 500), row(2, null, null, "out", 200), row(1, "c1", null, "in", 700)],
+    tree,
+    months,
+  );
+  const [income, expenses] = t.sections;
+  expect(income.direction).toBe("in");
+  expect(income.rows.map((r) => r.name)).toEqual(["Santé"]);
+  expect(expenses.rows.map((r) => [r.kind, r.id])).toEqual([["category", "c1"], ["category", "c2"], ["none", null]]);
+  expect(expenses.rows[1].cells[0]).toBe(1000);
+  expect(expenses.rows[1].cells[1]).toBe(0);
+  expect(expenses.rows[1].total).toBe(1000);
+});
+
+test("subcategories: tree order then 'without subcategory'; no chevron without an active subcategory", () => {
+  const t = buildSummary(
+    [row(1, "c1", "c1-Pharmacie", "out", 300), row(1, "c1", "c1-Dentiste", "out", 100), row(2, "c1", null, "out", 50), row(1, "c2", null, "out", 9)],
+    tree,
+    months,
+  );
+  const [, expenses] = t.sections;
+  const health = expenses.rows[0];
+  expect(health.subrows.map((r) => [r.kind, r.id])).toEqual([["subcategory", "c1-Dentiste"], ["subcategory", "c1-Pharmacie"], ["none", null]]);
+  expect(health.total).toBe(450);
+  expect(health.subrows[2].cells[1]).toBe(50);
+  expect(expenses.rows[1].subrows).toEqual([]);
+});
+
+test("section totals and the signed balance come from exact sums, by month and over the period", () => {
+  const t = buildSummary([row(1, "c1", null, "in", 700), row(1, "c2", null, "out", 1000), row(2, "c2", null, "out", 100)], tree, months);
+  const [income, expenses] = t.sections;
+  expect(income.totals.cells.slice(0, 3)).toEqual([700, 0, 0]);
+  expect(expenses.totals.cells.slice(0, 3)).toEqual([1000, 100, 0]);
+  expect(expenses.totals.total).toBe(1100);
+  expect(t.balance.cells.slice(0, 3)).toEqual([-300, -100, 0]);
+  expect(t.balance.total).toBe(-400);
+});
+
+test("rounded cells need not add up to the rounded total: the total is rounded from the exact sum", () => {
+  // Three months of 0.40 EUR: each cell shows 0, the total 1.20 shows 1.
+  const t = buildSummary([row(1, "c2", null, "out", 40), row(2, "c2", null, "out", 40), row(3, "c2", null, "out", 40)], tree, months);
+  const maison = t.sections[1].rows[0];
+  expect(maison.cells.slice(0, 3).map((c) => toUnits(c, 2))).toEqual([0, 0, 0]);
+  expect(toUnits(maison.total, 2)).toBe(1);
+  expect(toUnits(t.balance.total, 2)).toBe(-1);
+});
+
+test("rounding is to the whole unit of the currency, half away from zero, never through a float", () => {
+  expect([toUnits(149, 2), toUnits(150, 2), toUnits(-150, 2), toUnits(-149, 2), toUnits(0, 2)]).toEqual([1, 2, -2, -1, 0]);
+  expect([toUnits(1499, 3), toUnits(1500, 3), toUnits(7, 0)]).toEqual([1, 2, 7]);
+  expect(toUnits(9_007_199_254_740_991, 2)).toBe(90_071_992_547_410);
+});
+
+test("the average is the total over the twelve months, rounded from the exact total", () => {
+  expect(averageMinor(1200, 12)).toBe(100);
+  expect(averageMinor(1250, 12)).toBe(104);
+  expect(averageMinor(-1250, 12)).toBe(-104);
+  const t = buildSummary([row(1, "c2", null, "out", 1250)], tree, months);
+  expect(t.sections[1].rows[0].average).toBe(104);
+  expect(t.balance.average).toBe(-104);
+});
+
+test("the default currency is the one with most accounts, the first listed on a tie, none without account", () => {
+  expect(defaultCurrency([{ currency: "USD" }, { currency: "EUR" }, { currency: "EUR" }])).toBe("EUR");
+  expect(defaultCurrency([{ currency: "USD" }, { currency: "EUR" }])).toBe("USD");
+  expect(defaultCurrency([])).toBeNull();
+});
+
+test("a cell shows whole units with a true minus sign", () => {
+  const plain = (s: string) => s.replace(/[  ]/g, " ");
+  expect(plain(formatUnits(1234, "EUR", "fr"))).toBe("1 234 €");
+  expect(plain(formatUnits(-3, "EUR", "fr"))).toBe("−3 €");
+  expect(plain(formatUnits(1234, "USD", "en"))).toBe("$1,234");
+});
+
+test("a total out of the safe integer range is refused, never shown rounded", () => {
+  const half = Math.ceil(Number.MAX_SAFE_INTEGER / 2);
+  // Two months, each safe, whose row total is not.
+  expect(() => buildSummary([row(1, "c2", null, "out", half), row(2, "c2", null, "out", half)], tree, months)).toThrow(RangeError);
+  // Two rows of one cell.
+  expect(() => buildSummary([row(1, "c1", null, "out", half), row(1, "c1", null, "out", half)], tree, months)).toThrow(RangeError);
+  // Two categories of one section: the section total.
+  expect(() => buildSummary([row(1, "c1", null, "out", half), row(1, "c2", null, "out", half)], tree, months)).toThrow(RangeError);
+  expect(buildSummary([row(1, "c1", null, "out", half - 1), row(2, "c1", null, "out", half)], tree, months).sections[1].totals.total).toBe(Number.MAX_SAFE_INTEGER);
+});
+
+test("an operation whose category or subcategory the loaded tree lacks is left out, not filed under 'none' (its link would not match)", () => {
+  const t = buildSummary(
+    [row(1, "gone", null, "out", 100), row(1, "c1", "gone-sub", "out", 40), row(1, "c2", null, "out", 7), row(1, null, null, "out", 3)],
+    tree,
+    months,
+  );
+  const expenses = t.sections[1];
+  expect(expenses.rows.map((r) => [r.kind, r.id, r.total])).toEqual([["category", "c2", 7], ["none", null, 3]]);
+  expect(expenses.totals.total).toBe(10);
+});
