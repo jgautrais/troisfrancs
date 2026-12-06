@@ -400,6 +400,11 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await expect(dialog).toBeVisible();
     // "Alpha" sorts before "Zeta", though "Zeta" was created first.
     await expect(dialog.locator(".apick-value")).toContainText("Alpha");
+    // A click on the name of the account (not only on the search input) opens the list.
+    await dialog.locator(".apick-name").click();
+    await expect(dialog.getByRole("listbox", { name: "Account" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog.getByRole("listbox", { name: "Account" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 

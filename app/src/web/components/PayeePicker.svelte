@@ -336,7 +336,14 @@
 {/snippet}
 
 <div class="cpick" bind:this={root} data-open={open ? "" : undefined} data-above={above ? "" : undefined}>
-  <div class="cpick-field ppick-field" data-invalid={invalid ? "true" : undefined}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="cpick-field ppick-field" data-invalid={invalid ? "true" : undefined}
+    onclick={(e) => {
+      if (!(e.target as Element).closest("button")) {
+        fieldInput()?.focus();
+        void show();
+      }
+    }}>
     {@render comboInput("field")}
     {#if chosenName}
       <button type="button" class="cpick-x" aria-label={m.payee_remove({ name: chosenName })} onclick={() => clear()}>×</button>

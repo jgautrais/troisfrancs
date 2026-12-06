@@ -384,7 +384,14 @@
 {/snippet}
 
 <div class="cpick" bind:this={root} data-open={open ? "" : undefined} data-above={above ? "" : undefined}>
-  <div class="cpick-field" data-invalid={invalid ? "true" : undefined}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="cpick-field" data-invalid={invalid ? "true" : undefined}
+    onclick={(e) => {
+      if (!(e.target as Element).closest("button")) {
+        fieldInput()?.focus();
+        void show();
+      }
+    }}>
     {#if chosenMark}
       <span class="cpick-token">
         <CategoryMark mark={chosenMark} />

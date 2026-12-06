@@ -206,7 +206,13 @@
 
 <div class="cpick" bind:this={root} data-open={open ? "" : undefined} data-above={above ? "" : undefined}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="cpick-field apick-field" data-invalid={invalid ? "true" : undefined} onclick={(e) => e.target === e.currentTarget && fieldInput()?.focus()}>
+  <div class="cpick-field apick-field" data-invalid={invalid ? "true" : undefined} 
+    onclick={(e) => {
+      if (!(e.target as Element).closest("button")) {
+        fieldInput()?.focus();
+        void show();
+      }
+    }}>
     {#if chosen}
       <span class="apick-value" title={full(chosen)}>
         <span class="dot" style:background-color={swatchColor(chosen.color)} aria-hidden="true"></span>
