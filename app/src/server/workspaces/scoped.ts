@@ -186,6 +186,24 @@ export interface OperationQueries {
   absoluteTotal(): Promise<bigint>;
   /** One page of the filtered, sorted operations of the workspace (name, colour and currency of the account included). */
   list(query: OperationListQuery): Promise<OperationPage>;
+  /**
+   * Exact sums of the operations of one currency dated from `from` to `to` (both included, "YYYY-MM-DD" validated by the
+   * caller), per month, category, subcategory and direction. Every operation counts (cleared or not, past or future).
+   * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
+   */
+  summary(query: { from: string; to: string; currency: string }): Promise<SummaryRow[]>;
+}
+
+/** One cell of the summary: the absolute sum, in minor units, of the operations of one direction. */
+export interface SummaryRow {
+  /** "YYYY-MM". */
+  month: string;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  /** "in" for positive amounts, "out" for negative ones. */
+  direction: "in" | "out";
+  /** Never negative, never 0. */
+  total: number;
 }
 
 export interface PayeeCounts {
@@ -574,6 +592,37 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
         ]),
       );
+    },
+    summary: async ({ from, to, currency }) => {
+      // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.
+      const month = sql`date_trunc('month', ${operation.date})`;
+      const positive = sql`(${operation.amount} > 0)`;
+      const rows = await db
+        .select({
+          month: sql<string>`${month}::date::text`,
+          categoryId: operation.categoryId,
+          subcategoryId: operation.subcategoryId,
+          positive: sql<boolean>`${positive}`,
+          total: sql<string>`sum(${operation.amount})::text`,
+        })
+        .from(operation)
+        .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
+        .where(
+          and(
+            eq(operation.workspaceId, workspaceId),
+            eq(financialAccount.currency, currency),
+            gte(operation.date, from),
+            lte(operation.date, to),
+          ),
+        )
+        .groupBy(month, operation.categoryId, operation.subcategoryId, positive);
+      return rows.map((r) => ({
+        month: r.month.slice(0, 7),
+        categoryId: r.categoryId,
+        subcategoryId: r.subcategoryId,
+        direction: r.positive ? ("in" as const) : ("out" as const),
+        total: Math.abs(sumToInteger(r.total)),
+      }));
     },
     categoryCounts: async (categoryId) => {
       const rows = await db

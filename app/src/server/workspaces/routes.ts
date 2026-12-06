@@ -16,6 +16,7 @@ import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount }
 import { createOperation, deleteOperation, updateOperation } from "./operations";
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
+import { summaryRoutes } from "./summary";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
 
@@ -128,6 +129,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     respond(c, await deleteOperation(c.get("scope"), c.req.param("operationId"))),
   );
   routes.route("/", operationsListRoutes());
+  routes.route("/", summaryRoutes());
 
   return routes;
 }
