@@ -170,6 +170,14 @@ describe("payee or description", () => {
     expect(operationPayload({ ...ok, description: "x", payeeId: null }, stored)).toMatchObject({ payeeId: null });
     expect(operationPayload({ ...ok, description: "x", payeeId: "p2" }, stored)).toMatchObject({ payeeId: "p2" });
   });
+  test("an edit leaves the description out when it did not change (a blank one is not sent as null)", () => {
+    // The payee was deleted meanwhile: the operation took its name as description, the form still shows it blank.
+    const stored = { categoryId: null, subcategoryId: null, payeeId: "p1", description: null };
+    expect(operationPayload({ ...ok, description: "", payeeId: "p1" }, stored)).not.toHaveProperty("description");
+    expect(operationPayload({ ...ok, description: "  Pain ", payeeId: "p1" }, { ...stored, description: "Pain" })).not.toHaveProperty("description");
+    expect(operationPayload({ ...ok, description: "Pain", payeeId: "p1" }, stored)).toMatchObject({ description: "Pain" });
+    expect(operationPayload({ ...ok, description: "", payeeId: "p1" }, { ...stored, description: "Pain" })).toMatchObject({ description: null });
+  });
   test("the undo sends the payee the operation had", () => {
     expect(restorePayload({ id: "o", accountId: "a", amount: -5, date: "2026-12-01", description: null, cleared: false, categoryId: null, subcategoryId: null, payeeId: "p1", payeeName: "Café" })).toMatchObject({ payeeId: "p1", description: null });
   });

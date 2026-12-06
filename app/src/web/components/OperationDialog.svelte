@@ -110,6 +110,18 @@
     if (fresh) payees = fresh;
   }
 
+  /**
+   * The server refuses an operation with neither description nor payee: the payee of the form may be the one that was
+   * deleted meanwhile (the selector still shows it). Reload the list and clear the choice if it is gone.
+   */
+  async function dropPayeeIfGone() {
+    if (!payeeId) return;
+    const fresh = await fetchPayees(workspaceId).catch(() => null);
+    if (!fresh) return;
+    payees = fresh;
+    if (!fresh.some((p) => p.id === payeeId)) payeeId = null;
+  }
+
   async function focusFirstError() {
     await tick();
     const first = errors[0];
@@ -124,10 +136,11 @@
     errors = validateOperationForm(fields);
     if (errors.length) return focusFirstError();
     busy = true;
-    const body = operationPayload(fields, initial ? { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId } : undefined);
     let out: Awaited<ReturnType<typeof createOperation>>;
     try {
-      out = initial ? await updateOperation(workspaceId, initial.id, body) : await createOperation(workspaceId, body);
+      out = initial
+        ? await updateOperation(workspaceId, initial.id, operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description }))
+        : await createOperation(workspaceId, operationPayload(fields));
     } catch {
       out = { code: "network" };
     } finally {
@@ -137,6 +150,7 @@
       const { field, key } = operationErrorKey(out.code);
       if (field === "category") await dropGoneLevel(out.code);
       if (field === "payee") await dropGonePayee();
+      if (out.code === "description_or_payee_required") await dropPayeeIfGone();
       if (field) errors = [{ field, key }];
       else formError = key;
       return focusFirstError();

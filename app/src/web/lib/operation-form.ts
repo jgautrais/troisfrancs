@@ -2,6 +2,7 @@ import { isValidMinor } from "../../shared/money";
 import type { Account } from "./accounts";
 import { isValidDay as isDay } from "../../shared/day";
 import { NOT_FILED, type Filing } from "./category-manage";
+import type { OperationBody } from "./operations-api";
 
 export const DESCRIPTION_MAX = 200;
 
@@ -103,18 +104,20 @@ export function validateOperationForm(fields: OperationFields): FieldError[] {
 }
 
 /** What an edit compares the form with: the stored filing and payee. */
-export type Stored = Filing & { payeeId: string | null };
+export type Stored = Filing & { payeeId: string | null; description?: string | null };
 
 /**
  * The body of the API for a valid form. A new operation sends its category and payee only when it has one; an edit
  * sends each (null to clear) only when it differs from the stored one. A blank description goes as null.
  */
+export function operationPayload(fields: OperationFields): OperationBody;
+export function operationPayload(fields: OperationFields, stored: Stored): Partial<OperationBody>;
 export function operationPayload(fields: OperationFields, stored?: Stored) {
   const body: {
     accountId: string;
     amount: number;
     date: string;
-    description: string | null;
+    description?: string | null;
     cleared: boolean;
     categoryId?: string | null;
     subcategoryId?: string | null;
@@ -130,6 +133,9 @@ export function operationPayload(fields: OperationFields, stored?: Stored) {
     body.categoryId = fields.filing.categoryId;
     body.subcategoryId = fields.filing.subcategoryId;
   }
+  // An edit that leaves the description as stored does not send it: the stored one may have changed under the form
+  // (a payee deleted meanwhile gives its name to an operation without description).
+  if (stored && stored.description !== undefined && body.description === (stored.description?.trim() || null)) delete body.description;
   if (stored ? fields.payeeId !== stored.payeeId : fields.payeeId !== null) body.payeeId = fields.payeeId;
   return body;
 }
