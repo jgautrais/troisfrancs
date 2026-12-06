@@ -78,7 +78,7 @@ test("balances come out as expected: a USD account and a negative one", async ()
 const EXPECTED_BALANCES: [string, number, number][] = [
   ["Caisse", 28_750, 31_250],
   ["Carte de crédit", -34_475, -25_235],
-  ["Compte courant", 425_567, 366_455],
+  ["Compte courant", 430_967, 371_855],
   ["Livret A", 911_275, 891_275],
   ["Travel USD", 90_050, 126_050],
   ["Trésorerie", 518_400, 539_200],
@@ -115,6 +115,13 @@ test("operations come in three states and about a quarter have no category", asy
   expect(counts.sub).toBeGreaterThan(0);
   const share = counts.none / counts.total;
   expect(share >= 0.2 && share <= 0.3).toBe(true);
+});
+
+test("one category is mixed: it has both expenses and income", async () => {
+  const rows = (await database.db.execute(sql`
+    select c.name as category from operation o join category c on c.id = o.category_id
+    group by c.name having min(o.amount) < 0 and max(o.amount) > 0`)) as unknown as { category: string }[];
+  expect(rows.map((r) => r.category)).toEqual(["Santé"]);
 });
 
 test("operations carry a category that fits their description", async () => {

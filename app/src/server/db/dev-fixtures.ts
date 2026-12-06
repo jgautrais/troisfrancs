@@ -36,6 +36,7 @@ const CATEGORY_OF: Record<string, [string, string?]> = {
   Restaurant: ["Restaurants"],
   Café: ["Restaurants"],
   Pharmacie: ["Santé", "Pharmacie"],
+  "Remboursement mutuelle": ["Santé"],
   "Réparation vélo": ["Transports"],
   "Billets de train": ["Transports"],
 };
@@ -57,6 +58,7 @@ const PAYEE_OF: Record<string, string> = {
   "Supermarché bio": "Biocoop",
   Boulangerie: "Boulangerie Martin",
   Pharmacie: "Pharmacie du Centre",
+  "Remboursement mutuelle": "MGEN",
   "Billets de train": "SNCF",
   Restaurant: "Le Bistrot du Coin",
   Cinéma: "UGC",
@@ -97,6 +99,7 @@ export function sampleOperations(): Row[] {
   checking(-60, -20_000, "Virement vers Livret A");
   checking(-30, -20_000, "Virement vers Livret A");
   checking(0, -20_000, "Virement vers Livret A");
+  checking(-40, 5_400, "Remboursement mutuelle");
   checking(-50, -30_000, "Remboursement carte");
   checking(-20, -30_000, "Remboursement carte");
   for (let i = 0; i < 22; i++) {
@@ -163,7 +166,7 @@ export function samplePayees(): Row[] {
   return [...of(PERSONAL, PAYEE_OF), ...of(ASSOCIATION, ASSOCIATION_PAYEE_OF)];
 }
 
-/** Categories of the "Personnel" workspace only: a new workspace has none. One swatch is shared on purpose. */
+/** Categories of the "Personnel" workspace only: a new workspace has none. One swatch is shared on purpose; "Santé" is mixed (expenses and a refund). */
 export function sampleCategories(): Row[] {
   return [
     { name: "Courses", swatch: "olive" },
