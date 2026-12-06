@@ -28,10 +28,10 @@ export interface CategoryNode {
 
 type Input = { name?: unknown; swatch?: unknown; categoryId?: unknown };
 
-/** Trimmed name, or null when it is not a string of 1 to 50 characters. */
+/** Trimmed name with its runs of spaces collapsed to one and composed (NFC), or null when it is not a string of 1 to 50 characters. */
 export function cleanCategoryName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const name = value.trim();
+  const name = value.trim().replace(/\s+/g, " ").normalize("NFC");
   return name.length >= 1 && name.length <= CATEGORY_NAME_MAX ? name : null;
 }
 

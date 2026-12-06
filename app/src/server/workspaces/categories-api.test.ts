@@ -145,6 +145,26 @@ test("a taken category name answers 409 name_taken whatever case and accents; th
   expect(await tree(f.a)).toHaveLength(2);
 });
 
+test("inner runs of spaces are collapsed in category and subcategory names, so they never make a name distinct", async () => {
+  const { f, mkCat, mkSub, tree } = await fresh();
+  const ok = await mkCat(f.a, { name: "  Café   du \t coin " });
+  expect(ok.status).toBe(201);
+  expect(ok.body.name).toBe("Café du coin");
+  expect((await mkCat(f.a, { name: "cafe du    coin" })).body.error).toBe("name_taken");
+  const sub = await mkSub(f.a, ok.body.id, { name: " Petit   noir " });
+  expect(sub.body.name).toBe("Petit noir");
+  expect((await mkSub(f.a, ok.body.id, { name: "petit noir" })).body.error).toBe("name_taken");
+  expect((await tree(f.a)).map((c) => c.name)).toEqual(["Café du coin"]);
+});
+
+test("names the database sees as equal (ø/o, ß/ss, curly apostrophe) answer 409 name_taken", async () => {
+  const { f, mkCat } = await fresh();
+  expect((await mkCat(f.a, { name: "Bjørn" })).status).toBe(201);
+  expect((await mkCat(f.a, { name: "Bjorn" })).body.error).toBe("name_taken");
+  expect((await mkCat(f.a, { name: "L’épicerie" })).status).toBe(201);
+  expect((await mkCat(f.a, { name: "L'epicerie" })).body.error).toBe("name_taken");
+});
+
 test("PATCH renames and recolours a category and answers the node with its counts", async () => {
   const { f, api, base, mkCat, mkSub } = await fresh();
   const cat = (await mkCat(f.a, { name: "Food" })).body;

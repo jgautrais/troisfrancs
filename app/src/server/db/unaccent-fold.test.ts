@@ -10,7 +10,7 @@ afterAll(async () => {
   await Promise.all(cleanups.map((c) => c()));
 }, 60_000);
 
-test("the client name fold equals lower(unaccent_immutable()) of the database on every character below U+2200", async () => {
+test("the client name fold (payees and categories) equals lower(unaccent_immutable()) of the database on every character below U+2200", async () => {
   const testDb = await createTestDatabase();
   const database = createDb(testDb.url);
   await runMigrations(database);

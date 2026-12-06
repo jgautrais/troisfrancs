@@ -7,28 +7,33 @@ import {
   CATEGORY_NAME_MAX as NAME_MAX,
   NOT_FILED,
   SUBCATEGORIES_MAX,
+  cleanCategoryName,
   nextSwatch,
   type CategoryNode,
   type Filing,
   type SubcategoryNode,
 } from "./category-manage";
+import { foldName } from "./unaccent";
 
 export { CATEGORIES_MAX };
 export const RECENT_MAX = 3;
 
-/** Lower case, accents removed: the form two names are compared in. */
+/** The form two names are compared in: the database's (`lower(unaccent_immutable(name))`, see `unaccent.ts`). */
 export const fold = (text: string): string => foldWithMap(text).folded;
 
-/** The folded text, and for each of its UTF-16 units the span of the original it comes from (to highlight a match). */
+/**
+ * The folded text, and for each of its UTF-16 units the span of the original it comes from (to highlight a match).
+ * A letter and the marks after it fold together (the database folds the composed form), so a name that is not
+ * composed (NFD) is mapped as well as a composed one.
+ */
 function foldWithMap(text: string): { folded: string; spans: [number, number][] } {
   let folded = "";
   const spans: [number, number][] = [];
-  let at = 0;
-  for (const char of text) {
-    const piece = char.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    for (let i = 0; i < piece.length; i++) spans.push([at, at + char.length]);
+  for (const match of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const at = match.index;
+    const piece = foldName(match[0].normalize("NFC"));
+    for (let i = 0; i < piece.length; i++) spans.push([at, at + match[0].length]);
     folded += piece;
-    at += char.length;
   }
   return { folded, spans };
 }
@@ -40,7 +45,7 @@ export interface Segment {
 
 /** The name cut in pieces around the first occurrence of `query` (case and accents ignored); one piece when none. */
 export function highlight(name: string, query: string): Segment[] {
-  const needle = fold(query.trim());
+  const needle = fold(cleanCategoryName(query));
   if (!needle) return [{ text: name, match: false }];
   const { folded, spans } = foldWithMap(name);
   const at = folded.indexOf(needle);
@@ -59,8 +64,8 @@ const SEPARATOR = "›";
 /** `{ parent, term }`: "santé › o" searches "o" among the subcategories of the category named "santé". */
 export function parseQuery(query: string): { parent: string | null; term: string } {
   const at = query.indexOf(SEPARATOR);
-  if (at === -1) return { parent: null, term: query.trim() };
-  return { parent: query.slice(0, at).trim(), term: query.slice(at + 1).trim() };
+  if (at === -1) return { parent: null, term: cleanCategoryName(query) };
+  return { parent: cleanCategoryName(query.slice(0, at)), term: cleanCategoryName(query.slice(at + 1)) };
 }
 
 export type PanelRow =

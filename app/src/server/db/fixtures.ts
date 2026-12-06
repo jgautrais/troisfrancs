@@ -9,6 +9,7 @@ import { generateId } from "../ids";
 import { isSwatch } from "../swatches";
 import { cleanName } from "../workspaces/service";
 import { defaultWorkspaceName } from "../workspaces";
+import { foldName } from "../../web/lib/unaccent";
 import { appSettings, category, financialAccount, operation, payee, subcategory, user, workspace, workspaceMember } from "./schema";
 
 /**
@@ -196,8 +197,8 @@ export interface PayeeRef {
 const isPayeeRef = (value: unknown): value is PayeeRef =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "$payee" in value;
 
-/** Same rule as the unique indexes of `category` and `subcategory`: case and accents ignored. */
-const nameKey = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Same rule as the unique indexes of `category`, `subcategory` and `payee`: the database fold, on the name as the API stores it. */
+const nameKey = (name: string) => foldName(name.trim().replace(/\s+/g, " ").normalize("NFC"));
 
 /** Checks the `category` and `subcategory` rows of a set: 1 to 50 characters, palette key, names unique like the indexes. */
 export function validateCategories(categories: Record<string, unknown>[], subcategories: Record<string, unknown>[]) {
@@ -244,17 +245,17 @@ export function validatePayees(rows: Record<string, unknown>[]) {
 }
 
 function cleanPayeeName(value: unknown): string | undefined {
-  const name = typeof value === "string" ? value.trim() : "";
+  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ").normalize("NFC") : "";
   return name.length >= 1 && name.length <= 100 ? name : undefined;
 }
 
 function cleanCategoryName(value: unknown): string | undefined {
-  const name = typeof value === "string" ? value.trim() : "";
+  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ").normalize("NFC") : "";
   return name.length >= 1 && name.length <= 50 ? name : undefined;
 }
 
 /** Subcategories: the category by `{ $category: name }` among the categories of the row's workspace. */
-function resolveSubcategories(rows: Row[], categories: Row[], stored: { id: string; name: string; workspaceId: string }[]) {
+export function resolveSubcategories(rows: Row[], categories: Row[], stored: { id: string; name: string; workspaceId: string }[]) {
   const known = [...stored, ...categories.map((c) => ({ id: String(c.id), name: String(c.name), workspaceId: String(c.workspaceId) }))];
   return rows.map((row) => {
     const wanted = nameKey((row.categoryId as CategoryRef).$category);

@@ -1,5 +1,6 @@
 import { compareCategories, compareSubcategories } from "../../shared/category-order";
 import { SWATCH_KEYS, type SwatchKey } from "./workspace-form";
+import { foldName } from "./unaccent";
 
 export const CATEGORIES_MAX = 200;
 export const SUBCATEGORIES_MAX = 100;
@@ -38,14 +39,16 @@ export interface CategoryTree {
 
 export type NameErrorKey = "category_error_empty" | "category_error_too_long" | "category_error_taken";
 
-const collator = new Intl.Collator("en", { sensitivity: "base" });
+/** A name as the server stores it: trimmed, runs of spaces collapsed to one, composed (NFC). */
+export const cleanCategoryName = (name: string) => name.trim().replace(/\s+/g, " ").normalize("NFC");
 
 /** Why a name cannot be used among its siblings, or null. `ownId` may keep its own name (case and accents included). */
 export function validateCategoryName(name: string, siblings: { id: string; name: string }[], ownId?: string): NameErrorKey | null {
-  const clean = name.trim();
+  const clean = cleanCategoryName(name);
   if (clean.length === 0) return "category_error_empty";
   if (clean.length > CATEGORY_NAME_MAX) return "category_error_too_long";
-  if (siblings.some((s) => s.id !== ownId && collator.compare(s.name, clean) === 0)) return "category_error_taken";
+  const wanted = foldName(clean);
+  if (siblings.some((s) => s.id !== ownId && foldName(cleanCategoryName(s.name)) === wanted)) return "category_error_taken";
   return null;
 }
 

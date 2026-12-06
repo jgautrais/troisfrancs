@@ -44,6 +44,19 @@ describe("name validation", () => {
     expect(validateCategoryName("sante", siblings, "1")).toBeNull();
     expect(validateCategoryName("Loisirs", siblings)).toBeNull();
   });
+  test("names are compared as the database does: ø is o, ß is ss, inner spaces collapse", () => {
+    const others = [{ id: "1", name: "Bjørn" }, { id: "2", name: "Straße" }, { id: "3", name: "Café du coin" }];
+    expect(validateCategoryName("Bjorn", others)).toBe("category_error_taken");
+    expect(validateCategoryName("STRASSE", others)).toBe("category_error_taken");
+    expect(validateCategoryName("cafe   du  coin", others)).toBe("category_error_taken");
+    expect(validateCategoryName("Björk", others)).toBeNull();
+  });
+  test("a sibling stored with extra spaces or decomposed accents is compared cleaned", () => {
+    expect(validateCategoryName("Café du coin", [{ id: "1", name: "Cafe\u0301   du coin" }])).toBe("category_error_taken");
+  });
+  test("the length is that of the cleaned name", () => {
+    expect(validateCategoryName(`a${" ".repeat(60)}b`, [])).toBeNull();
+  });
 });
 
 describe("next free swatch", () => {

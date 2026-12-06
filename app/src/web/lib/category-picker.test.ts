@@ -35,6 +35,22 @@ describe("folding", () => {
     expect(fold("Çà et là")).toBe("ca et la");
   });
 
+  test("the fold is the database's: ø is o, ß is ss, œ is oe, a curly apostrophe is straight", () => {
+    expect(fold("Bjørn")).toBe("bjorn");
+    expect(fold("Straße")).toBe("strasse");
+    expect(fold("Œuvre")).toBe("oeuvre");
+    expect(fold("L’épicerie")).toBe("l'epicerie");
+  });
+
+  test("a match is cut on the original text even when it is not composed (NFD)", () => {
+    expect(highlight("Cafe\u0301 Ole\u0301", "ole")).toEqual([{ text: "Cafe\u0301 ", match: false }, { text: "Ole\u0301", match: true }]);
+  });
+
+  test("a match on a character that folds to several is highlighted whole", () => {
+    expect(highlight("Straße", "strass")).toEqual([{ text: "Straß", match: true }, { text: "e", match: false }]);
+    expect(highlight("Bjørn", "bjor")).toEqual([{ text: "Bjør", match: true }, { text: "n", match: false }]);
+  });
+
   test("a match is highlighted on the original text, accents kept", () => {
     expect(highlight("Ostéopathe", "oste")).toEqual([{ text: "Osté", match: true }, { text: "opathe", match: false }]);
     expect(highlight("École", "COL")).toEqual([{ text: "É", match: false }, { text: "col", match: true }, { text: "e", match: false }]);
@@ -258,5 +274,26 @@ describe("the choice", () => {
     for (const group of buildPanel(tree, "", { categoryId: "cSante", subcategoryId: "sPharma" }, []).groups) {
       expect(new Set(group.rows.map(rowKey)).size).toBe(group.rows.length);
     }
+  });
+});
+
+describe("names are cleaned like the server does (spaces collapsed)", () => {
+  const tree: CategoryNode[] = [
+    { id: "c1", name: "Café du coin", swatch: "blue", operationCount: 0, subcategories: [{ id: "s1", categoryId: "c1", name: "Petit noir", operationCount: 0 }] },
+  ];
+  test("parseQuery collapses inner runs of spaces on both sides", () => {
+    expect(parseQuery("  café   du  coin  ›  petit   noir ")).toEqual({ parent: "café du coin", term: "petit noir" });
+  });
+  test("an existing name typed with extra spaces is not offered for creation", () => {
+    expect(createRows(tree, "cafe   du coin", none)).toEqual([]);
+    expect(createRows(tree, "cafe du coin › petit    noir", none)).toEqual([]);
+  });
+  test("searching ignores extra spaces too", () => {
+    expect(searchRows(tree, "cafe   du").map((r) => r.kind)).toEqual(["category", "subcategory"]);
+  });
+  test("the length is that of the cleaned name", () => {
+    const spaced = `a${" ".repeat(60)}b`;
+    expect(createRows([], spaced, none)).toEqual([{ kind: "create-category", name: "a b", swatch: "blue" }]);
+    expect(createRows([], "x".repeat(51), none)).toEqual([{ kind: "error", code: "name_too_long" }]);
   });
 });

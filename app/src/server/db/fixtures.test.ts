@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { createAuth } from "../auth";
 import { createTestDatabase } from "../test-db";
 import { devFixtures, SEED_USER } from "./dev-fixtures";
-import { loadFixtures, resolveDates, resolveRelativeDate, validateFinancialAccounts } from "./fixtures";
+import { loadFixtures, resolveDates, resolveRelativeDate, resolveSubcategories, validateCategories, validateFinancialAccounts } from "./fixtures";
 import { runSeed } from "./seed";
 import { createDb, type Database } from "./index";
 import { runMigrations } from "./migrate";
@@ -390,4 +390,19 @@ test("bad payee rows are refused before anything is inserted", async () => {
     await expect(loadFixtures(database, { tables: { app_settings: [{ key: "half5", value: "v" }], ...tables } }, { today })).rejects.toThrow();
     expect(await countRows("app_settings")).toBe(settings);
   }
+});
+
+test("category names are keyed like the unique index: ø is o, ß is ss, a curly apostrophe is straight, inner spaces collapse", () => {
+  const row = (name: string) => ({ name, swatch: "blue", workspaceId: "w" });
+  for (const [a, b] of [["Bjørn", "Bjorn"], ["Straße", "STRASSE"], ["L’épicerie", "L'epicerie"], ["Café du coin", "cafe   du coin"]]) {
+    expect(() => validateCategories([row(a), row(b)], [])).toThrow(/already used/);
+  }
+  const sub = (name: string) => ({ name, workspaceId: "w", categoryId: { $category: "Bjørn" } });
+  expect(() => validateCategories([row("Bjørn")], [sub("Straße"), sub("strasse")])).toThrow(/already used/);
+});
+
+test("a $category reference resolves whatever the spaces, accents and case it is typed with", () => {
+  const sub = { name: "Petit noir", workspaceId: "w", categoryId: { $category: "cafe   DU coin" } };
+  const resolved = resolveSubcategories([sub], [{ id: "c1", name: "Café du coin", workspaceId: "w" }], []);
+  expect(resolved[0].categoryId).toBe("c1");
 });
