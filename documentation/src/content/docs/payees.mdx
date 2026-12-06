@@ -26,11 +26,11 @@ A transaction needs a payee or a description: with neither, the sheet refuses to
 - **Rename.** Select a payee to open its sheet, change the name in **Rename** and select **Save**.
 - **Delete.** In the sheet, select **Delete**. The confirmation says how many transactions lose their payee. Transactions without a description keep the name of the payee as their description, and the confirmation says so when it applies. Transactions are never deleted, and a deletion cannot be undone.
 
-A name has 1 to 100 characters; extra spaces are removed. Two payees cannot share a name, and case and accents do not count (`Cafe` and `Café` are the same name). A workspace holds up to 1,000 payees: at the limit, delete one to create another.
+A name has 1 to 100 characters; extra spaces are removed, also inside the name. Two payees cannot share a name, and case and accents do not count (`Cafe` and `Café` are the same name, and so are `Bjorn` and `Bjørn`, or `Strasse` and `Straße`). A workspace holds up to 1,000 payees: at the limit, delete one to create another.
 
 ## Find transactions by payee
 
-In the table of an account, the **Search** field looks in the description and in the name of the payee. The **Payee** filter next to **Category** shows one payee or, with **No payee**, the transactions that have none; the choice is kept in the address of the page, so a reload or a bookmark brings the same view back. See [Transactions](/transactions/#the-table-of-an-account). On the home page, each row of the lists shows its payee before its description.
+In the table of an account, the **Search** field looks in the description and in the name of the payee. The **Payee** filter next to **Category** shows one payee or, with **No payee** (its row shows how many there are), the transactions that have none; the choice is kept in the address of the page, so a reload or a bookmark brings the same view back. See [Transactions](/transactions/#the-table-of-an-account). On the home page, each row of the lists shows its payee before its description.
 
 If you delete a transaction and its payee is deleted before you select **Undo**, the transaction comes back without a payee, and the message says so. When it had no description, the name of the payee becomes its description.
 
