@@ -213,6 +213,12 @@ export const operation = pgTable(
     date: date("date", { mode: "string" }).notNull(),
     /** Optional when the operation has a payee (`operation_description_or_payee`). */
     description: text("description"),
+    /**
+     * The description folded (lower case, no accents) for the search, kept by the database. The trigram index sits on
+     * it, and the search compares with a plain LIKE: re-running `unaccent` on every row the index returns cost more than
+     * reading them (12,000 rows of a 300,000-operation workspace).
+     */
+    descriptionSearch: text("description_search").generatedAlwaysAs(sql`lower(unaccent_immutable(description))`),
     cleared: boolean("cleared").notNull().default(false),
     categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
     subcategoryId: text("subcategory_id"),
@@ -237,8 +243,8 @@ export const operation = pgTable(
       table.createdAt.desc().nullsFirst(),
       table.id.desc().nullsFirst(),
     ),
-    // Search in the description: trigrams of the unaccented text (see `unaccent_immutable` in the migration).
-    index("operation_description_trgm").using("gin", sql`unaccent_immutable(${table.description}) gin_trgm_ops`),
+    // Search in the description: trigrams of the folded text (see `description_search` above).
+    index("operation_description_trgm").using("gin", sql`${table.descriptionSearch} gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
     // A subcategory belongs to the category of the operation. MATCH SIMPLE skips a null column, so the check below

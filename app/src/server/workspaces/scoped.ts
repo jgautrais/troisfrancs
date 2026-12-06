@@ -637,9 +637,9 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       if (q.direction === "out") conditions.push(lt(operation.amount, 0));
       if (q.q) {
         // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
-        // `unaccent_immutable` is the function of the trigram index (migration 0007).
+        // `description_search` (folded by the database) carries the trigram index: the pattern is folded the same way.
         const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
-        const byDescription = sql`unaccent_immutable(${operation.description}) ilike unaccent_immutable(${pattern}::text)`;
+        const byDescription = sql`${operation.descriptionSearch} like lower(unaccent_immutable(${pattern}::text))`;
         // The payees whose name matches come first, so the description test keeps its trigram index.
         const matching = await db
           .select({ id: payee.id })
