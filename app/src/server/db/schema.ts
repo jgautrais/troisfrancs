@@ -247,6 +247,14 @@ export const operation = pgTable(
     index("operation_description_trgm").using("gin", sql`${table.descriptionSearch} gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
+    // The page of the unfiltered workspace list (`order by date desc, created_at desc, id desc`, so nulls first):
+    // the index gives the first rows of the order, the table is not sorted.
+    index("operation_workspace_order").on(
+      table.workspaceId,
+      table.date.desc().nullsFirst(),
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
     // A subcategory belongs to the category of the operation. MATCH SIMPLE skips a null column, so the check below
     // forbids a subcategory without category. Deleting a subcategory only clears `subcategory_id`: the migration
     // writes `ON DELETE SET NULL ("subcategory_id")` (PostgreSQL 15+), which drizzle-kit cannot express. Deleting a

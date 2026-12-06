@@ -85,8 +85,8 @@ perf(
         if (!out.ok) throw new Error("delete refused");
         return out;
       };
-      // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the unfiltered total of the whole workspace
-      // (it counts 300,000 rows) and the deletion of 20,000 operations. The searches of the whole workspace are budgeted:
+      // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the deletion of 20,000 operations. The unfiltered list of the
+      // whole workspace (page 1 and the total of its 300,000 rows) and its searches are budgeted:
       // "café" matches 20,000 rows (descriptions and payee names), the heaviest case there is.
       const queries: [string, () => Promise<unknown>, boolean, (() => Promise<void>)?][] = [
         ["table date desc, running balance, page 1", list({ runningBalance: true }), true],
@@ -137,7 +137,7 @@ perf(
         }, true],
         ["section To clear (not cleared, to today + 7, 20 rows)", workspaceList({ cleared: false, to: day(7), dir: "asc", pageSize: 20 }), true],
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
-        ["total of the whole workspace list (page 1)", workspaceList({}), false],
+        ["total of the whole workspace list (page 1)", workspaceList({}), true],
         ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
         // The cost of the deletion itself, whatever the size of the workspace: the count must not read it all.
         ["delete category (100 operations)", removeSpare, true, prepareDelete(100)],
