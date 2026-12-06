@@ -7,6 +7,11 @@
 # the preview (`docker compose -p troisfrancs -f compose.dev.yml up -d --build`) reached through the VM
 # Traefik on 127.0.0.1:80. Environment: SHOOT_URL (the address the app believes it has, default
 # https://troisfrancs.test.jeremygautrais.fr), SHOOT_EMAIL, SHOOT_PASSWORD (the sample account by default).
+# Options (environment):
+#   SHOOT_CLICK   CSS selectors separated by `|||`, clicked in order before every capture (open a filter, a menu...);
+#                 one that is not visible at that screen size is skipped with a message.
+#   SHOOT_FULLPAGE=0   capture the window only. The default full-page capture resizes the viewport, which can move
+#                 the horizontal scroll of a container (a table on a phone): use 0 to see the page as a visitor does.
 # The browser is the one of the end-to-end image (e2e/Dockerfile). No path of the checkout is mounted.
 set -eu
 [ "$#" -ge 2 ] || { echo "usage: shoot.sh <path> <output-folder> [name]" >&2; exit 2; }
@@ -25,7 +30,7 @@ trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
 # preview. The session cookie is `__Secure-`, which a browser refuses to keep over HTTP: the script sends
 # every request itself, with the cookie and X-Forwarded-Proto https, as a browser on the public address would.
 docker run --rm -i --name "$container" --network host \
-  -e SHOOT_URL="$url" -e SHOOT_PATH="$path" -e SHOOT_NAME="$name" \
+  -e SHOOT_CLICK="${SHOOT_CLICK:-}" -e SHOOT_FULLPAGE="${SHOOT_FULLPAGE:-1}" -e SHOOT_URL="$url" -e SHOOT_PATH="$path" -e SHOOT_NAME="$name" \
   -e SHOOT_EMAIL="${SHOOT_EMAIL:-sample@example.com}" -e SHOOT_PASSWORD="${SHOOT_PASSWORD:-sample-password}" \
   --entrypoint sh "$(docker image inspect -f '{{.Id}}' tf-shoot)" -c 'mkdir -p /shots && cd /e2e && node --input-type=module - && tar -C /shots -cf - .' > "$out/.shots.tar" <<'JS' || { rm -f "$out/.shots.tar"; exit 1; }
 import http from "node:http";
@@ -84,7 +89,13 @@ for (const scheme of ["light", "dark"]) {
     });
     const page = await context.newPage();
     await page.goto(`http://${host}${target}`, { waitUntil: "networkidle" });
-    await page.screenshot({ path: `/shots/${process.env.SHOOT_NAME}-${scheme}-${size}.png`, fullPage: true });
+    for (const selector of (process.env.SHOOT_CLICK ?? "").split(/\n|\|\|\|/).map((x) => x.trim()).filter(Boolean)) {
+      const target = page.locator(selector).first();
+      if (!(await target.isVisible())) { console.error(`SHOOT_CLICK: "${selector}" not visible at ${size} size, skipped`); continue; }
+      await target.click();
+      await page.waitForLoadState("networkidle");
+    }
+    await page.screenshot({ path: `/shots/${process.env.SHOOT_NAME}-${scheme}-${size}.png`, fullPage: process.env.SHOOT_FULLPAGE !== "0" });
     await context.close();
   }
 }
