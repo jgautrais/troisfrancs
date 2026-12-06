@@ -85,9 +85,9 @@ perf(
         if (!out.ok) throw new Error("delete refused");
         return out;
       };
-      // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the lists of the whole workspace (a page of all operations
-      // is out of the milestone; the dashboard only reads filtered lists of 20 rows). Searching "café" there matches
-      // 15,000 rows, the heaviest case there is.
+      // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the unfiltered total of the whole workspace
+      // (it counts 300,000 rows) and the deletion of 20,000 operations. The searches of the whole workspace are budgeted:
+      // "café" matches 20,000 rows (descriptions and payee names), the heaviest case there is.
       const queries: [string, () => Promise<unknown>, boolean, (() => Promise<void>)?][] = [
         ["table date desc, running balance, page 1", list({ runningBalance: true }), true],
         [`table date desc, running balance, page ${DEEP_PAGE}`, list({ runningBalance: true, page: DEEP_PAGE }), true],
@@ -107,7 +107,7 @@ perf(
         ["search q unaccented query, rare term (mollat)", list({ q: "mollat" }), true],
         ["search q, no match (zorglub)", list({ q: "zorglub" }), true],
         ["search q + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
-        ["search q, whole workspace (café)", workspaceList({ q: "café" }), false],
+        ["search q, whole workspace (café)", workspaceList({ q: "café" }), true],
         ["filter category (one of 8), page 1, total", list({ categoryId: "ws_perf_c1" }), true],
         [`filter category, sort amount desc`, list({ categoryId: "ws_perf_c2", sort: "amount" }), true],
         [`filter category, date asc, page 100`, list({ categoryId: "ws_perf_c3", dir: "asc", page: 100 }), true],
@@ -122,7 +122,7 @@ perf(
         ["search q (payee name or description), rare term (mollat)", list({ q: "mollat" }), true],
         ["search q (payee name or description), no match (zorglub)", list({ q: "zorglub" }), true],
         ["search q (payee name or description) + sort amount (épicerie)", list({ q: "épicerie", sort: "amount" }), true],
-        ["search q (payee name or description), whole workspace (mollat)", workspaceList({ q: "mollat" }), false],
+        ["search q (payee name or description), whole workspace (mollat)", workspaceList({ q: "mollat" }), true],
         ["filter payee, page 1, total", list({ payeeId: "ws_perf_p7" }), true],
         ["filter payee, sort amount desc", list({ payeeId: "ws_perf_p8", sort: "amount" }), true],
         ["filter payee, date asc, page 5", list({ payeeId: "ws_perf_p9", dir: "asc", page: 5 }), true],
