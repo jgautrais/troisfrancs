@@ -75,8 +75,8 @@
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
       // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
       if (workspace && route.page === "workspace") fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
-      // The payees page reports its own count; the other pages ask once.
-      if (workspace) fetchPayees(workspace.id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
+      // The payees and account pages load the payees anyway and report the count (and its changes); the others ask once.
+      if (workspace && route.page !== "payees" && route.page !== "account") fetchPayees(workspace.id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
       return;
     }
     const home = homeWorkspace(list);
@@ -145,14 +145,14 @@
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} reload={accountsVersion} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
+      <Home {user} {workspace} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
       {#if accountDialog}
         {#key accountDialog}
           <AccountDialog workspaceId={workspace.id} account={accountDialog.account} onsaved={() => accountsVersion++} onclose={() => (accountDialog = null)} />
         {/key}
       {/if}
     {:else if user && route.page === "account" && workspace}
-      <AccountPage {workspace} accountId={route.accountId} oncount={(count) => (categoryCount = count)} />
+      <AccountPage {workspace} accountId={route.accountId} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
     {:else if user && route.page === "categories" && workspace}
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "payees" && workspace}

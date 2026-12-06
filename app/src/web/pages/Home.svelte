@@ -45,13 +45,15 @@
    * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
    * given by the page that hosts the dialog, and do nothing until it exists.
    */
-  let { user, workspace, reload = 0, oncreate = () => {}, onedit = () => {} }: {
+  let { user, workspace, reload = 0, oncreate = () => {}, onedit = () => {}, onpayees = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
     /** Changes whenever the accounts were modified elsewhere: the lists are fetched again, without the loading state. */
     reload?: number;
     oncreate?: () => void;
     onedit?: (account: Account) => void;
+    /** How many payees there are (also after one is created from the selector): the header menu shows it. */
+    onpayees?: (count: number) => void;
   } = $props();
 
   /** How long a pointed row stays in its section, with its annotation, before it moves. */
@@ -240,6 +242,10 @@
     const tree = (await fetchCategories(workspace.id).catch(() => null))?.categories ?? null;
     if (tree) categories = tree;
   }
+
+  $effect(() => {
+    if (payees) onpayees(payees.length);
+  });
 
   async function loadPayees() {
     const fresh = await fetchPayees(workspace.id).catch(() => null);

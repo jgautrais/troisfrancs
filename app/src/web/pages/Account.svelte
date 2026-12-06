@@ -51,7 +51,7 @@
   import AccountNotFound from "./AccountNotFound.svelte";
 
   /** `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again. */
-  let { workspace, accountId, oncount }: { workspace: WorkspaceSummary; accountId: string; oncount: (count: number) => void } = $props();
+  let { workspace, accountId, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; accountId: string; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
 
   const today = localToday();
   const text = (key: string, params?: Record<string, string | number>) =>
@@ -137,6 +137,11 @@
     if (fresh) payees = fresh;
     else payeesFailed = true;
   }
+
+  // Like the categories, the count of payees goes to the header menu, also after one is created from the selector.
+  $effect(() => {
+    if (payees) onpayees(payees.length);
+  });
 
   // An address naming a payee that no longer exists (or of another workspace): the filter goes, silently.
   $effect(() => {
