@@ -86,7 +86,7 @@ Everything below applies to the operations of an account: the table on the accou
 
 ### Dates
 
-- Entry: the browser's native date field (`type="date"`), so the picker and the order of day, month and year follow the browser. Its value is an ISO day (`2026-12-01`), read and written as a calendar day, never shifted by a time zone.
+- Entry: the browser's native date field (`type="date"`), so the picker and the order of day, month and year follow the browser. A click anywhere in the field opens the calendar (`datePicker` action, `showPicker()`), with a pointer cursor; typing the segments still works. Its value is an ISO day (`2026-12-01`), read and written as a calendar day, never shifted by a time zone.
 - Display: always in the language of the app, not of the browser, through `Intl.DateTimeFormat`. Day headers are long (`mardi 1 décembre`, `Tuesday, 1 December`); a date inside a row is numeric with two-digit day and month (`01/12/2026`), in mono, `--text-xs`, `--ink-muted`.
 - Relative words replace the date only in a day header, as a tag after it: "aujourd'hui", "hier", "demain" (today, yesterday, tomorrow); a day after today with no relative word carries the tag "à venir" (upcoming).
 

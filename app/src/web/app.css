@@ -714,6 +714,10 @@
   .apick-currency { flex: none; font-size: var(--text-xs); color: var(--ink-muted); }
   .apick-field .cpick-input { min-width: 2rem; }
 
+  /* Date fields carrying the `datePicker` action open their calendar on a click anywhere: pointer all over, the text and the icon too. */
+  input[data-date-picker], input[data-date-picker]::-webkit-datetime-edit, input[data-date-picker]::-webkit-calendar-picker-indicator { cursor: pointer; }
+  input[data-date-picker]:disabled { cursor: not-allowed; }
+
   /* Payee in a row (list and home): "Payee · description" on one line, the description gives way first. */
   .thread { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); }
   .thread-p { min-width: 0; max-width: 62%; flex: 0 1 auto; overflow: hidden; font-weight: var(--weight-semibold); color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
