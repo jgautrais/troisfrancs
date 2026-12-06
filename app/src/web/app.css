@@ -397,7 +397,7 @@
   .jr-table { border-top: 1px solid var(--line-strong); }
   .jr-head, .jr-row {
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) auto 10rem;
+    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) 8rem 10rem;
     align-items: center;
     column-gap: var(--space-3);
     padding-right: var(--space-3);
@@ -435,13 +435,13 @@
   .jr-link { min-width: 0; padding: 0; overflow: hidden; font-size: var(--text-sm); color: var(--ink); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; background: transparent; border: 0; }
   .jr-date { flex: none; width: 5rem; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-date[data-late="true"] { color: var(--alert-danger); }
-  .jr-tag { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); color: var(--ink-muted); }
+  .jr-tag { flex: none; margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); color: var(--ink-muted); }
   .jr-tag[data-late="true"] { color: var(--alert-danger); }
   .jr-amt .amount { font-size: var(--text-sm); }
   .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
-  .jr-table[data-balance="false"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) auto; }
-  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 12rem) minmax(0, 9rem) auto; }
+  .jr-table[data-balance="false"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) 8rem; }
+  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 12rem) minmax(0, 9rem) 8rem; }
   .jr-head .col-account { text-align: left; }
   .jr-acc { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); }
   .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); font-size: var(--text-sm); color: var(--ink-muted); }
@@ -460,6 +460,7 @@
     .jr-acc { grid-area: acc; padding-bottom: var(--space-2); }
     .jr-link { max-width: 100%; font-size: var(--text-base); }
     .jr-date { width: auto; }
+    .jr-tag { margin-left: 0; }
     .pager-label { display: none; }
     .pager-count { flex-basis: 100%; }
   }

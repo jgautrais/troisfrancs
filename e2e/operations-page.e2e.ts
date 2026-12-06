@@ -175,3 +175,54 @@ test("the workspace menu counts categories and payees on the Operations page eve
   await expect(page.getByLabel("1 payees")).toBeVisible();
   await context.close();
 });
+
+test("on the Operations page and the Account page every cell sits under its column header, whatever the row holds", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Onyx", "onyx-ops@example.com");
+  const api = `/api/workspaces/${workspaceId}`;
+  const courant = await post(page, `${api}/accounts`, { name: "Courant", currency: "EUR", openingBalance: 0 });
+  const sante = await post(page, `${api}/categories`, { name: "Santé" });
+  const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const op = (description: string, amount: number, date: string, filing: object = {}) =>
+    post(page, `${api}/operations`, { accountId: courant.id, description, amount, date, cleared: false, ...filing });
+  // A late row, future rows with and without category, a plain row; amounts of very different widths.
+  await op("Retard", -14300, iso(-3), { categoryId: sante.id });
+  await op("À venir", 45000, iso(5));
+  await op("À venir catégorisé", -2200000, iso(6), { categoryId: sante.id });
+  await op("Passé", -500, iso(-40), { categoryId: sante.id });
+
+  // Left edge of each cell against its header (the amount: right edge), then the same on every row.
+  async function expectAligned(columns: [string, string][], where: string) {
+    for (const [head, body] of columns) {
+      const h = (await page.locator(`.jr-head ${head}`).boundingBox())!;
+      const cells = await page.locator(`[data-op] ${body}`).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: Math.round(b.x), right: Math.round(b.right) })));
+      expect(cells.length, `${where} ${body}`).toBe(4);
+      const edge = body === ".jr-amt" ? "right" : "x";
+      const want = Math.round(edge === "right" ? h.x + h.width : h.x);
+      for (const c of cells) expect(Math.abs(c[edge] - want), `${where}: ${body} ${edge} ${c[edge]} against header ${want}`).toBeLessThanOrEqual(12);
+      for (const c of cells) expect(c[edge], `${where}: ${body} moves between rows`).toBe(cells[0][edge]);
+    }
+  }
+  async function expectTags(where: string) {
+    // The pointing tag stays inside the description cell and ends at the same place on every row.
+    const tags = await page.locator("[data-op] .jr-desc .jr-tag").evaluateAll((els) => els.map((e) => ({ tag: Math.round(e.getBoundingClientRect().right), desc: Math.round(e.closest(".jr-desc")!.getBoundingClientRect().right) })));
+    expect(tags.length, `${where} tags`).toBeGreaterThan(1);
+    for (const t of tags) expect(t.tag, `${where}: tag inside description`).toBeLessThanOrEqual(t.desc);
+    for (const t of tags) expect(t.tag, `${where}: tag moves between rows`).toBe(tags[0].tag);
+  }
+
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(4);
+  await expectAligned([[".col-category", ".jr-cat"], [".col-account", ".jr-acc"], [".col-amount", ".jr-amt"]], "operations, by day");
+  await page.getByLabel("Sort by").selectOption("amount:desc"); // a flat list: dates and tags in the rows
+  await expect(page.locator("[data-op] .jr-date")).toHaveCount(4);
+  await expectAligned([[".col-category", ".jr-cat"], [".col-account", ".jr-acc"], [".col-amount", ".jr-amt"]], "operations, flat");
+  await expectTags("operations, flat");
+
+  await page.goto(`/w/${workspaceId}/accounts/${courant.id}?sort=amount&dir=desc`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(4);
+  await expectAligned([[".col-category", ".jr-cat"], [".col-amount", ".jr-amt"]], "account");
+  await context.close();
+});
