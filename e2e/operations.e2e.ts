@@ -405,6 +405,14 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await expect(dialog.getByRole("listbox", { name: "Account" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog.getByRole("listbox", { name: "Account" })).toHaveCount(0);
+    // The date field carries the action that opens its calendar on a click; the click raises no error.
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await dialog.getByLabel("Date").click();
+    await expect(dialog.getByLabel("Date")).toHaveAttribute("data-date-picker", "");
+    expect(errors).toEqual([]);
+    // Back to the sheet (the calendar, when the browser shows one, takes the first Escape).
+    await dialog.getByLabel("Description").click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 

@@ -21,6 +21,7 @@
     type OperationValues,
   } from "../lib/operation-form";
   import { categoriesPath, payeesPath } from "../lib/routes";
+  import { datePicker } from "../actions/date-picker";
   import AmountInput from "./AmountInput.svelte";
   import PointingBox from "./PointingBox.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
@@ -227,7 +228,7 @@
 
       <div class="flex flex-col gap-2">
         <label class="label" for={fieldIds.date}>{m.operation_field_date()}</label>
-        <input id={fieldIds.date} type="date" class="input" bind:value={date}
+        <input id={fieldIds.date} type="date" class="input" use:datePicker bind:value={date}
           aria-invalid={errorOf("date") ? "true" : undefined}
           aria-describedby={errorOf("date") ? "operation-date-error" : undefined}
           data-invalid={errorOf("date") ? "true" : undefined} />

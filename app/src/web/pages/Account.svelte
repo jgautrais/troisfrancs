@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { datePicker } from "../actions/date-picker";
   import { onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchAccountList, type AccountList, type WorkspaceSummary } from "../lib/api";
@@ -438,11 +439,11 @@
               {/if}
               <div class="field-small">
                 <label class="label" for="filter-from">{m.operation_filter_from()}</label>
-                <input id="filter-from" class="input" type="date" value={view.from} max={view.to || undefined} onchange={(e) => go(changeFilter(view, { from: e.currentTarget.value }))} />
+                <input id="filter-from" class="input" type="date" use:datePicker value={view.from} max={view.to || undefined} onchange={(e) => go(changeFilter(view, { from: e.currentTarget.value }))} />
               </div>
               <div class="field-small">
                 <label class="label" for="filter-to">{m.operation_filter_to()}</label>
-                <input id="filter-to" class="input" type="date" value={view.to} min={view.from || undefined} onchange={(e) => go(changeFilter(view, { to: e.currentTarget.value }))} />
+                <input id="filter-to" class="input" type="date" use:datePicker value={view.to} min={view.from || undefined} onchange={(e) => go(changeFilter(view, { to: e.currentTarget.value }))} />
               </div>
               <div class="field-small">
                 <label class="label" for="filter-sort">{m.operation_sort_label()}</label>
