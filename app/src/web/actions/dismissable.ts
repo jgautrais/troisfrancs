@@ -5,8 +5,18 @@
  */
 const menus = new Set<HTMLDetailsElement>();
 
+// One observer for every menu, so that its records come in the order the menus were opened (a `toggle` event comes
+// later, one task per menu: when two menus open within one task, the first one's event would close the second,
+// which is the one that was opened last). The menu opened last stays open.
+const observer = new MutationObserver((records) => {
+  const last = records.findLast((record) => (record.target as HTMLDetailsElement).open);
+  if (!last) return;
+  for (const menu of menus) if (menu !== last.target) menu.open = false;
+});
+
 export function dismissable(node: HTMLDetailsElement) {
   menus.add(node);
+  observer.observe(node, { attributes: true, attributeFilter: ["open"] });
 
   const close = () => {
     node.open = false;
@@ -22,22 +32,17 @@ export function dismissable(node: HTMLDetailsElement) {
     close();
     node.querySelector<HTMLElement>("summary")?.focus();
   };
-  const onToggle = () => {
-    if (!node.open) return;
-    for (const other of menus) if (other !== node) other.open = false;
-  };
 
   window.addEventListener("pointerdown", onPointerDown);
   node.addEventListener("focusout", onFocusOut);
   node.addEventListener("keydown", onKeydown);
-  node.addEventListener("toggle", onToggle);
   return {
     destroy() {
       menus.delete(node);
+      if (menus.size === 0) observer.disconnect();
       window.removeEventListener("pointerdown", onPointerDown);
       node.removeEventListener("focusout", onFocusOut);
       node.removeEventListener("keydown", onKeydown);
-      node.removeEventListener("toggle", onToggle);
     },
   };
 }
