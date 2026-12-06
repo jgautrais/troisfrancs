@@ -477,6 +477,8 @@
   "col_account": "Compte",
   "operation_filter_account": "Compte",
   "filter_account_all": "Tous les comptes",
+  "accfilter_clear": "Effacer : Compte",
+  "accfilter_list": "Filtrer par compte",
   "operation_filter_currency": "Devise",
   "filter_currency_all": "Toutes les devises",
   "catfilter_no_subcategory": "Sans sous-catégorie"

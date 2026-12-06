@@ -23,7 +23,8 @@
     type SortKey,
     type View,
   } from "../lib/account-view";
-  import { accountChoices, chooseAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
+  import { accountFilterOptions, accountFilterToken } from "../lib/account-filter";
+  import { chooseAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
@@ -212,7 +213,6 @@
   const filtered = $derived(activeFilterCount(view) > 0);
   const grouped = $derived(view.sort === "date" && !filtered);
   const hasBalance = $derived(!portfolio && list && list !== "error" ? list.hasRunningBalance && showsRunningBalance(view) : false);
-  const accountOptions = $derived(accountChoices(view, accounts));
   /** The account of a new operation: the one of the page, else the one filtered on, else the first of the chosen currency. */
   const newOperationAccountId = $derived(accountId ?? defaultNewAccountId(view, accounts));
   const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
@@ -382,11 +382,11 @@
       <div class="filters" class:open={filtersOpen}>
         {#if portfolio && accounts.length > 1}
           <div class="field-small">
-            <label class="label" for="filter-account">{m.operation_filter_account()}</label>
-            <select id="filter-account" class="input" value={view.account} onchange={(e) => go(chooseAccount(view, e.currentTarget.value))}>
-              <option value="">{m.filter_account_all()}</option>
-              {#each accountOptions as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-            </select>
+            <TokenFilter id="filter-account" label={m.operation_filter_account()} placeholder={m.filter_account_all()} clearLabel={m.accfilter_clear()} listLabel={m.accfilter_list()}
+              token={accountFilterToken(view, accounts)}
+              options={() => accountFilterOptions(view, accounts, m.filter_account_all())}
+              onchoose={(o) => go(chooseAccount(view, o.value))}
+              onclear={() => go(chooseAccount(view, ""))} />
           </div>
         {/if}
         {#if portfolio && currencies.length > 1}

@@ -85,7 +85,15 @@ test("the Operations page opens from the workspace menu and lists every account,
   await expect(page.locator(".jr-bal")).toHaveCount(0);
 
   // Account filter, in the address.
-  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Livret" });
+  // A searchable picker, not a native select: type a part of the name, the list narrows, Enter chooses.
+  const account = page.getByRole("combobox", { name: "Account", exact: true });
+  await account.click();
+  const accountList = page.getByRole("listbox", { name: "Filter by account" });
+  await expect(accountList.getByRole("option")).toHaveText([/All accounts/, /Courant/, /Livret/, /Voyage/]);
+  await expect(accountList.locator(".dot")).toHaveCount(3); // one colour dot per account
+  await account.fill("livr");
+  await expect(accountList.getByRole("option")).toHaveText([/Livret/]);
+  await account.press("Enter");
   await expect(page).toHaveURL(/\?account=[0-9A-Za-z]{12}$/);
   await expect(page.locator("[data-op]")).toHaveCount(1);
   expect(await descriptions(page)).toEqual(["Intérêts"]);
@@ -95,7 +103,9 @@ test("the Operations page opens from the workspace menu and lists every account,
   await expect(page).toHaveURL(/\?currency=USD$/);
   await expect(page.locator("[data-op]")).toHaveCount(2);
   expect((await descriptions(page)).sort()).toEqual(["Hotel", "Remboursement"]);
-  await expect(page.getByLabel("Account", { exact: true }).locator("option")).toHaveText(["All accounts", "Voyage"]);
+  await account.click();
+  await expect(accountList.getByRole("option")).toHaveText([/All accounts/, /Voyage/]);
+  await account.press("Escape");
 
   // Back button, and a reload, return to the previous view.
   await page.goBack();
