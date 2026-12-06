@@ -686,8 +686,11 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       const ordering = [primary, order(operation.createdAt), order(operation.id)] as const;
       // The page is cut on the ids alone (an index-only scan when the filters allow it, which keeps a deep OFFSET
       // cheap), then the rows and their account are read for those 50 ids only.
+      // A search matches thousands of rows that the count would read a second time (the heap, not an index, answers
+      // it): the page carries the total as a window count instead, one pass over the matches.
+      const countInPage = Boolean(q.q);
       const page = db
-        .select({ id: operation.id })
+        .select({ id: operation.id, matches: countInPage ? sql<number>`(count(*) over ())::int`.as("matches") : sql<number>`0`.as("matches") })
         .from(operation)
         .where(where)
         .orderBy(...ordering)
@@ -703,6 +706,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           accountColor: financialAccount.color,
           currency: financialAccount.currency,
           openingBalance: financialAccount.openingBalance,
+          matches: page.matches,
         })
         .from(page)
         .innerJoin(operation, eq(operation.id, page.id))
@@ -712,7 +716,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .leftJoin(payee, eq(payee.id, operation.payeeId))
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
-      const [{ n }] = await db.select({ n: count() }).from(operation).where(where);
+      // Past the last page there is no row to carry the window count: count then.
+      const n = countInPage && rows.length > 0 ? rows[0].matches : (await db.select({ n: count() }).from(operation).where(where))[0].n;
       const dayTotals: Record<string, number | null> = {};
       if (q.sort === "date" && rows.length > 0) {
         const days = await db
@@ -750,7 +755,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         total: n,
         dayTotals,
         hasRunningBalance,
-        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
+        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
       };
     },
   };

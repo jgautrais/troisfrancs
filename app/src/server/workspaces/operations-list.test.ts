@@ -189,6 +189,23 @@ test("search: contains, without regard to case or accents, % and _ taken literal
   expect(withQ.body.total).toBe(2);
 });
 
+test("search: the total counts every match, on the last page and past it", async () => {
+  const { account, add, list } = await fresh();
+  const acc = await account();
+  for (let i = 0; i < 7; i++) await add(acc.id, { description: `Café ${i}` });
+  await add(acc.id, { description: "Taxi" });
+  const first = (await list("q=cafe&pageSize=3")).body;
+  expect(first.total).toBe(7);
+  expect(first.operations).toHaveLength(3);
+  const last = (await list("q=cafe&pageSize=3&page=3")).body;
+  expect(last.total).toBe(7);
+  expect(last.operations).toHaveLength(1);
+  const past = (await list("q=cafe&pageSize=3&page=4")).body;
+  expect(past.total).toBe(7);
+  expect(past.operations).toHaveLength(0);
+  expect((await list("q=zorglub")).body.total).toBe(0);
+});
+
 test("running balance: exact on a deep page, only for one account, date sort, no filter", async () => {
   const { account, add, list } = await fresh();
   const acc = await account("Courant", 1000);
