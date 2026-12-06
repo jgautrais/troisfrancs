@@ -48,7 +48,7 @@ test("the Summary shows the sums of the year, and the empty message without oper
   await expect(health).toContainText("Health");
   await expect(health.locator("td").nth(0)).toHaveText("€0");
   await expect(health.locator("td").nth(12)).toHaveText("€1");
-  await expect(health.locator("td").nth(0).locator("span[title]")).toHaveAttribute("title", "€0.40");
+  await expect(health.locator("td").nth(0).locator("[title]")).toHaveAttribute("title", "€0.40");
   await expect(table.locator('[data-total="in"]')).toContainText("€2,500");
   await expect(table.locator('[data-total="balance"]')).toContainText("€2,499");
   // Months to come carry a text marker, the current one too.
@@ -56,5 +56,60 @@ test("the Summary shows the sums of the year, and the empty message without oper
   // A phone width does not widen the page.
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});
+
+test("a figure opens the filtered Operations page; the period and currency are in the address", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Nora Navigate", "nora-nav@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (path: string, data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json()).id as string;
+  const eur = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 });
+  const usd = await make("accounts", { name: "Dollars", currency: "USD", openingBalance: 0 });
+  const health = await make("categories", { name: "Health", swatch: "blue" });
+  const post = (accountId: string, data: object) => page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId, cleared: false, description: "x", ...data }, headers: from });
+  // Two Health expenses in January, one in March; an uncategorised income; an operation of last year and a dollar one.
+  for (const date of [`${year}-01-05`, `${year}-01-20`, `${year}-03-02`]) expect((await post(eur, { amount: -1000, date, categoryId: health })).status()).toBe(201);
+  expect((await post(eur, { amount: 5000, date: `${year}-01-10` })).status()).toBe(201);
+  expect((await post(eur, { amount: -700, date: `${year - 1}-06-10` })).status()).toBe(201);
+  expect((await post(usd, { amount: -300, date: `${year}-02-10` })).status()).toBe(201);
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const table = summary.locator("[data-summary-table]");
+  await expect(table).toBeVisible();
+  // The two currencies: the selector shows, the default is the one with most operations (EUR).
+  await expect(summary.getByLabel("Currency")).toHaveValue("EUR");
+
+  // A cell: January, Health, expenses, EUR = the two operations that add up to the figure.
+  await table.locator(`[data-row="out:${health}"] td`).nth(0).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/operations\\?.*category=${health}`));
+  await expect(page.locator("[data-op]")).toHaveCount(2);
+  await page.goBack();
+  await expect(table).toBeVisible();
+  // Empty cells and the Balance row are not links.
+  await expect(table.locator(`[data-row="out:${health}"] td`).nth(1).getByRole("link")).toHaveCount(0);
+  await expect(table.locator('[data-total="balance"]').getByRole("link")).toHaveCount(0);
+  // A row name opens the whole period, both directions: the three Health expenses.
+  await table.locator(`[data-row="out:${health}"] th`).getByRole("link", { name: "Health" }).click();
+  await expect(page.locator("[data-op]")).toHaveCount(3);
+  await page.goBack();
+
+  // Period: last year only has one operation; the address keeps it through a reload and the back button.
+  await summary.getByLabel("Period").selectOption(String(year - 1));
+  await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}$`));
+  await expect(table.locator('[data-total="out"]')).toContainText("€7");
+  await page.reload();
+  await expect(summary.getByLabel("Period")).toHaveValue(String(year - 1));
+  await summary.getByLabel("Currency").selectOption("USD");
+  await expect(page).toHaveURL(new RegExp(`period=${year - 1}&currency=USD`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}$`));
+  await expect(summary.getByLabel("Currency")).toHaveValue("EUR");
+  // An unknown period and currency fall back to the default view.
+  await page.goto(`/w/${workspaceId}?period=1999&currency=JPY`);
+  await expect(summary.getByLabel("Period")).toHaveValue(String(year));
+  await expect(table).toBeVisible();
   await context.close();
 });

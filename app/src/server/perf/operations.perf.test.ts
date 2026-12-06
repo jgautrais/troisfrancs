@@ -146,6 +146,7 @@ perf(
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
         ["total of the whole workspace list (page 1)", workspaceList({}), true],
         ["summary: one year, one currency (aggregation)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR" }), true],
+        ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],
         ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
         // The cost of the deletion itself, whatever the size of the workspace: the count must not read it all.
         ["delete category (100 operations)", removeSpare, true, prepareDelete(100)],
