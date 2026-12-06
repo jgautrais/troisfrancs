@@ -1,5 +1,6 @@
 #!/bin/sh
 # Runs the end-to-end test in Docker (app image, Postgres, browser) and cleans up afterwards.
+# Cleanup removes the containers, volumes and the images built for this run (`--rmi local`); upstream images (postgres, dex base) stay.
 #   sh e2e/run.sh                          every file
 #   sh e2e/run.sh responsive.e2e.ts        only these files (names or regular expressions); auth.e2e.ts, which creates
 #                                          the administrator, runs first without being named
@@ -14,6 +15,6 @@ case " $* " in
   *) [ $# -eq 0 ] || set -- auth.e2e.ts "$@" ;;
 esac
 project="e2e-${GITHUB_RUN_ID:-$$}"
-trap 'docker compose -p "$project" -f compose.yml down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+trap 'docker compose -p "$project" -f compose.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true' EXIT
 docker compose -p "$project" -f compose.yml build
 docker compose -p "$project" -f compose.yml run --rm -e E2E_SLOW="${E2E_SLOW-}" browser npx playwright test "$@"
