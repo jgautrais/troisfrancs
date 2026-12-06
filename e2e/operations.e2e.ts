@@ -412,18 +412,27 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await expect(dialog.getByRole("listbox", { name: "Account" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog.getByRole("listbox", { name: "Account" })).toHaveCount(0);
-    // The date field carries the action that opens its calendar on a click; the click raises no error.
+    // The date field carries the action that opens its calendar on a click; the click raises no error. The browser's
+    // own calendar is replaced by a counter: a native popup takes the keys and the clicks that follow, and its timing
+    // depends on the machine.
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    await page.evaluate(() => {
+      const w = window as unknown as { __calendars: number };
+      w.__calendars = 0;
+      HTMLInputElement.prototype.showPicker = () => void w.__calendars++;
+    });
     await dialog.getByLabel("Date").click();
     await expect(dialog.getByLabel("Date")).toHaveAttribute("data-date-picker", "");
+    expect(await page.evaluate(() => (window as unknown as { __calendars: number }).__calendars)).toBe(1);
     expect(errors).toEqual([]);
-    // Back to the sheet (the calendar, when the browser shows one, takes the first Escape).
+    // Back to the sheet.
     await dialog.getByLabel("Description").click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
     // Typing "n" in a field does not open it; with a modifier neither.
+    await expect(page.locator("dialog.sheet")).toHaveCount(0);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Description").fill("n");
@@ -432,8 +441,11 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await page.keyboard.press("Control+n");
     await expect(dialog).toHaveCount(0);
 
-    // Save into Zeta (the account can be changed in the dialog): its balance moves, Alpha stays.
+    // Save into Zeta (the account can be changed in the dialog): its balance moves, Alpha stays. The shortcut is
+    // ignored while the page still holds the dialog that just closed: wait for its element to go, then for the new one.
+    await expect(page.locator("dialog.sheet")).toHaveCount(0);
     await page.keyboard.press("n");
+    await expect(dialog).toBeVisible();
     await dialog.getByRole("combobox", { name: "Account" }).click();
     await dialog.getByRole("option", { name: /Zeta/ }).click();
     await dialog.locator("#operation-amount").pressSequentially("1250");
