@@ -11,5 +11,11 @@ export default defineConfig({
   timeout: 30_000 * slow,
   expect: { timeout: 5_000 * slow },
   reporter: "list",
-  use: { navigationTimeout: 30_000 * slow, baseURL: process.env.APP_URL ?? "http://web:3000", locale: "en" },
+  // An action (click, fill, press) waits for its element: a bound shows the step that blocks, not the end of the test.
+  use: {
+    actionTimeout: 15_000 * slow,
+    navigationTimeout: 30_000 * slow,
+    baseURL: process.env.APP_URL ?? "http://web:3000",
+    locale: "en",
+  },
 });
