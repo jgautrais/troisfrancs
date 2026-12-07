@@ -77,7 +77,7 @@ perf(
         spare += 1;
         await database.db.execute(sql`insert into category (id, workspace_id, name, swatch) values (${`ws_perf_spare${spare}`}, 'ws_perf', ${`Spare ${spare}`}, 'blue')`);
         await database.db.execute(
-          sql`update operation set category_id = ${`ws_perf_spare${spare}`} where id in (select id from operation where workspace_id = 'ws_perf' and category_id is null limit ${operations})`,
+          sql`update operation set category_id = ${`ws_perf_spare${spare}`} where id in (select id from operation where workspace_id = 'ws_perf' and category_id is null and transfer_id is null limit ${operations})`,
         );
       };
       const removeSpare = async () => {

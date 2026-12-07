@@ -114,7 +114,7 @@ export function createOperation(scope: WorkspaceScope, input: Input): Promise<Ou
   });
 }
 
-/** Changes the given fields. Moving to another account is allowed within one currency only (409 `currency_mismatch`). */
+/** Changes the given fields (409 `transfer_side` for one side of a transfer). Moving to another account is allowed within one currency only (409 `currency_mismatch`). */
 export function updateOperation(scope: WorkspaceScope, id: string, input: Input): Promise<Outcome<OperationView>> {
   const parsed = parse(input);
   if (!parsed.ok) return Promise.resolve(parsed);
@@ -123,6 +123,7 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Input)
   return scope.locked(async (accounts, operations, categories, subcategories, payees): Promise<Outcome<OperationView>> => {
     const current = await operations.get(id);
     if (!current) return fail("operation_not_found", 404);
+    if (current.transfer) return fail("transfer_side", 409);
     const gone = await checkPayee(payees, changes.payeeId);
     if (gone) return { ok: false, ...gone };
     // The state after the change decides, not only the fields received.
@@ -145,9 +146,13 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Input)
   });
 }
 
-/** Deletes an operation for good. */
+/** Deletes an operation for good (409 `transfer_side` for one side of a transfer). */
 export function deleteOperation(scope: WorkspaceScope, id: string): Promise<Outcome<null>> {
-  return scope.locked(async (_accounts, operations): Promise<Outcome<null>> =>
-    (await operations.remove(id)) ? { ok: true, value: null } : fail("operation_not_found", 404),
-  );
+  return scope.locked(async (_accounts, operations): Promise<Outcome<null>> => {
+    const current = await operations.get(id);
+    if (!current) return fail("operation_not_found", 404);
+    // One side of a transfer only goes with the other: the transfer endpoints are the way.
+    if (current.transfer) return fail("transfer_side", 409);
+    return (await operations.remove(id)) ? { ok: true, value: null } : fail("operation_not_found", 404);
+  });
 }

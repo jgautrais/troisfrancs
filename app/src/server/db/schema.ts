@@ -197,6 +197,18 @@ export const payee = pgTable(
  * A bank operation on a financial account. The currency is the account's.
  * Reads and writes go through `workspaces/scoped.ts` only.
  */
+/**
+ * A transfer between two accounts of one currency: two operations of the workspace (source negative, target positive)
+ * that point here through `operation.transfer_id`. The row holds nothing else: the common fields live on the two
+ * operations and are written together by `workspaces/transfers.ts`, the only code allowed to do so.
+ */
+export const transfer = pgTable("transfer", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id")
+    .notNull()
+    .references(() => workspace.id, { onDelete: "cascade" }),
+});
+
 export const operation = pgTable(
   "operation",
   {
@@ -220,6 +232,8 @@ export const operation = pgTable(
      */
     descriptionSearch: text("description_search").generatedAlwaysAs(sql`lower(unaccent_immutable(description))`),
     cleared: boolean("cleared").notNull().default(false),
+    /** Set on the two sides of a transfer, null for an ordinary operation. Never depends on the order of a cascade: SET NULL. */
+    transferId: text("transfer_id").references(() => transfer.id, { onDelete: "set null" }),
     categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
     subcategoryId: text("subcategory_id"),
     payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
@@ -280,7 +294,11 @@ export const operation = pgTable(
     index("operation_account_category_order").on(table.accountId, table.categoryId, table.date, table.createdAt, table.id),
     // The same across the whole workspace (no account chosen): the page is an ordered index-only scan, the count too.
     index("operation_workspace_category_order").on(table.workspaceId, table.categoryId, table.date, table.createdAt, table.id),
-    check("operation_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null`),
+    // A transfer may have neither (its description is optional); it never has a category or a payee.
+    check("operation_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null or ${table.transferId} is not null`),
+    check("operation_transfer_plain", sql`${table.transferId} is null or (${table.categoryId} is null and ${table.payeeId} is null)`),
+    // The two sides of a transfer, and the transfers of an account (index-only count for the deletion dialog).
+    index("operation_transfer").on(table.transferId, table.accountId).where(sql`${table.transferId} is not null`),
     // Counts per payee and the `SET NULL` of a payee deletion.
     index("operation_payee").on(table.payeeId),
     // Filter of the list by payee inside an account / across the workspace, in the stable order.

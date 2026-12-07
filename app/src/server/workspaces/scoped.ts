@@ -1,7 +1,7 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { category, financialAccount, operation, payee, subcategory, workspace } from "../db/schema";
+import { category, financialAccount, operation, payee, subcategory, transfer, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
@@ -61,6 +61,8 @@ export interface OperationView {
   categoryName: string | null;
   categorySwatch: string | null;
   subcategoryName: string | null;
+  /** Set on each side of a transfer (its id and the account of the other side), null for an ordinary operation. */
+  transfer: { id: string; counterpartAccountId: string } | null;
 }
 
 export interface OperationInput {
@@ -75,6 +77,51 @@ export interface OperationInput {
   categoryId?: string | null;
   /** Needs `categoryId` (or the operation's current category on update), and must belong to it. */
   subcategoryId?: string | null;
+}
+
+/** A transfer as the API shows it: the common fields once, and the ids of its two sides. `amount` is absolute. */
+export interface TransferView {
+  id: string;
+  sourceAccountId: string;
+  targetAccountId: string;
+  amount: number;
+  date: string;
+  description: string | null;
+  cleared: boolean;
+  sourceOperationId: string;
+  targetOperationId: string;
+}
+
+export interface TransferInput {
+  sourceAccountId: string;
+  targetAccountId: string;
+  /** Absolute value, above 0. */
+  amount: number;
+  date: string;
+  description: string | null;
+  cleared: boolean;
+}
+
+/**
+ * Queries on the transfers of one workspace: the only code that writes the operations of a transfer, both sides
+ * together in one transaction. An account of another workspace is as unknown as a missing one (`undefined`).
+ * Call them under `scope.locked` (the checks of the service rely on the workspace lock).
+ */
+export interface TransferQueries {
+  get(id: string): Promise<TransferView | undefined>;
+  insert(input: TransferInput): Promise<TransferView | undefined>;
+  /** Rewrites both sides (accounts included) from `input`. */
+  update(id: string, input: TransferInput): Promise<TransferView | undefined>;
+  /** Deletes both sides and the transfer row. */
+  remove(id: string): Promise<boolean>;
+  /** Number of transfers of each account (accounts without any are absent from the map). */
+  countByAccount(): Promise<Map<string, number>>;
+  /**
+   * Before the deletion of an account: the other side of each of its transfers becomes an ordinary operation described
+   * "Virement vers <name>" (it was the source) or "Virement depuis <name>" (it was the target), and the transfers go.
+   * Returns how many transfers were concerned.
+   */
+  detachAccount(accountId: string, accountName: string): Promise<number>;
 }
 
 export interface CategoryView {
@@ -314,6 +361,8 @@ export interface WorkspaceScope {
   readonly subcategories: SubcategoryQueries;
   /** Payee queries of the workspace. */
   readonly payees: PayeeQueries;
+  /** Transfer queries of the workspace. */
+  readonly transfers: TransferQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
    * a limit or a uniqueness check. The queries given to `fn` belong to that transaction.
@@ -325,6 +374,7 @@ export interface WorkspaceScope {
       categories: CategoryQueries,
       subcategories: SubcategoryQueries,
       payees: PayeeQueries,
+      transfers: TransferQueries,
     ) => Promise<T>,
   ): Promise<T>;
   /** Condition restricting a business table to this workspace: `and(scope.inWorkspace(t.workspaceId), ...)`. */
@@ -504,13 +554,24 @@ const operationColumns = {
   subcategoryId: operation.subcategoryId,
 };
 /** `operationColumns` plus the names to draw the badge; needs the two left joins of the category and subcategory. */
+const counterpart = alias(operation, "counterpart");
+/** The join that finds the other side of a transfer (no match for an ordinary operation). */
+const counterpartOn = and(eq(counterpart.transferId, operation.transferId), ne(counterpart.id, operation.id));
 const viewColumns = {
   ...operationColumns,
+  transferId: operation.transferId,
+  counterpartAccountId: counterpart.accountId,
   categoryName: category.name,
   categorySwatch: category.swatch,
   subcategoryName: subcategory.name,
   payeeName: payee.name,
 };
+
+/** Row of `viewColumns` as an `OperationView`: the two transfer columns become the `transfer` field. */
+function toView<R extends { transferId: string | null; counterpartAccountId: string | null }>(row: R) {
+  const { transferId, counterpartAccountId, ...rest } = row;
+  return { ...rest, transfer: transferId !== null && counterpartAccountId !== null ? { id: transferId, counterpartAccountId } : null };
+}
 
 function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
   // A category or subcategory of another workspace is as unknown as a missing one.
@@ -539,16 +600,17 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .from(financialAccount)
         .where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, accountId)))
     ).length > 0;
-  const get = async (id: string) =>
-    (
-      await db
-        .select(viewColumns)
-        .from(operation)
-        .leftJoin(category, eq(category.id, operation.categoryId))
-        .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
-        .leftJoin(payee, eq(payee.id, operation.payeeId))
-        .where(mine(id))
-    )[0];
+  const get = async (id: string) => {
+    const [row] = await db
+      .select(viewColumns)
+      .from(operation)
+      .leftJoin(counterpart, counterpartOn)
+      .leftJoin(category, eq(category.id, operation.categoryId))
+      .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
+      .leftJoin(payee, eq(payee.id, operation.payeeId))
+      .where(mine(id));
+    return row && toView(row);
+  };
   return {
     insert: async (input) => {
       if (!(await ownsAccount(input.accountId))) return undefined;
@@ -814,6 +876,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         .from(page)
         .innerJoin(operation, eq(operation.id, page.id))
         .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
+        .leftJoin(counterpart, counterpartOn)
         .leftJoin(category, eq(category.id, operation.categoryId))
         .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
         .leftJoin(payee, eq(payee.id, operation.payeeId))
@@ -858,9 +921,99 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         total: n,
         dayTotals,
         hasRunningBalance,
-        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => ({ ...r, runningBalance: balances[i] })),
+        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => ({ ...toView(r), runningBalance: balances[i] })),
       };
     },
+  };
+}
+
+function transferQueries(db: Handle, workspaceId: string): TransferQueries {
+  const mine = (id: string) => and(eq(transfer.workspaceId, workspaceId), eq(transfer.id, id));
+  const sides = { id: operation.id, accountId: operation.accountId, amount: operation.amount, date: operation.date, description: operation.description, cleared: operation.cleared };
+  const get = async (id: string): Promise<TransferView | undefined> => {
+    const rows = await db
+      .select(sides)
+      .from(operation)
+      .where(and(eq(operation.workspaceId, workspaceId), eq(operation.transferId, id)));
+    const source = rows.find((r) => r.amount < 0);
+    const target = rows.find((r) => r.amount > 0);
+    if (!source || !target) return undefined;
+    return {
+      id,
+      sourceAccountId: source.accountId,
+      targetAccountId: target.accountId,
+      amount: target.amount,
+      date: target.date,
+      description: target.description,
+      cleared: target.cleared,
+      sourceOperationId: source.id,
+      targetOperationId: target.id,
+    };
+  };
+  const ownsAccounts = async (ids: string[]) =>
+    (await db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), inArray(financialAccount.id, ids)))).length === new Set(ids).size;
+  const common = (input: TransferInput) => ({ date: input.date, description: input.description, cleared: input.cleared });
+  return {
+    get,
+    insert: async (input) => {
+      if (!(await ownsAccounts([input.sourceAccountId, input.targetAccountId]))) return undefined;
+      const id = generateId();
+      return db.transaction(async (tx) => {
+        await tx.insert(transfer).values({ id, workspaceId });
+        // clock_timestamp(): microseconds, so the two sides never share a creation time.
+        const side = (accountId: string, amount: number) =>
+          tx.insert(operation).values({ id: generateId(), workspaceId, accountId, amount, transferId: id, ...common(input), createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` });
+        await side(input.sourceAccountId, -input.amount);
+        await side(input.targetAccountId, input.amount);
+        return get(id);
+      });
+    },
+    update: async (id, input) => {
+      if (!(await ownsAccounts([input.sourceAccountId, input.targetAccountId]))) return undefined;
+      return db.transaction(async (tx) => {
+        const current = await transferQueries(tx, workspaceId).get(id);
+        if (!current) return undefined;
+        const write = (operationId: string, accountId: string, amount: number) =>
+          tx.update(operation).set({ accountId, amount, ...common(input), updatedAt: new Date() }).where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId)));
+        await write(current.sourceOperationId, input.sourceAccountId, -input.amount);
+        await write(current.targetOperationId, input.targetAccountId, input.amount);
+        return transferQueries(tx, workspaceId).get(id);
+      });
+    },
+    remove: async (id) =>
+      db.transaction(async (tx) => {
+        await tx.delete(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.transferId, id)));
+        return (await tx.delete(transfer).where(mine(id)).returning({ id: transfer.id })).length > 0;
+      }),
+    countByAccount: async () => {
+      const rows = await db
+        .select({ accountId: operation.accountId, n: count() })
+        .from(operation)
+        .where(and(eq(operation.workspaceId, workspaceId), isNotNull(operation.transferId)))
+        .groupBy(operation.accountId);
+      return new Map(rows.map((r) => [r.accountId, r.n]));
+    },
+    detachAccount: async (accountId, accountName) =>
+      db.transaction(async (tx) => {
+        const own = await tx
+          .select({ id: operation.transferId })
+          .from(operation)
+          .where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId), isNotNull(operation.transferId)));
+        const ids = own.flatMap((r) => (r.id === null ? [] : [r.id]));
+        if (ids.length === 0) return 0;
+        // The side of the deleted account is the source when the other one is the target: "Virement vers" it.
+        await tx
+          .update(operation)
+          .set({
+            description: sql`case when ${operation.amount} < 0 then ${`Virement vers ${accountName}`} else ${`Virement depuis ${accountName}`} end`,
+            transferId: null,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(operation.workspaceId, workspaceId), inArray(operation.transferId, ids), ne(operation.accountId, accountId)));
+        // Every remaining side (the deleted account's one) loses its link through ON DELETE SET NULL, then goes with the account.
+        await tx.delete(transfer).where(and(eq(transfer.workspaceId, workspaceId), inArray(transfer.id, ids)));
+        return ids.length;
+      }),
   };
 }
 
@@ -882,10 +1035,11 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     categories: categoryQueries(database.db, workspaceId),
     subcategories: subcategoryQueries(database.db, workspaceId),
     payees: payeeQueries(database.db, workspaceId),
+    transfers: transferQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
-        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId), payeeQueries(tx, workspaceId));
+        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId), payeeQueries(tx, workspaceId), transferQueries(tx, workspaceId));
       }),
   };
 }

@@ -23,6 +23,8 @@ export async function listAccounts(scope: WorkspaceScope): Promise<AccountView[]
 }
 
 export interface AccountWithBalances extends AccountView {
+  /** Transfers with this account as source or target: they become plain operations when it is deleted. */
+  transferCount: number;
   /** Opening balance plus the operations dated up to and including `today`. */
   balance: number;
   /** Opening balance plus the cleared operations, whatever their date. */
@@ -55,11 +57,12 @@ export async function listAccountsWithBalances(
   const today = query.today;
   if (query.until !== undefined && (!isDateText(query.until) || query.until < today)) return fail("invalid_until", 400);
   const until = query.until as string | undefined;
-  const [accounts, sums] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until })]);
+  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until }), scope.transfers.countByAccount()]);
   const withBalances = accounts.map((a): AccountWithBalances => {
     const s = sums.get(a.id);
     return {
       ...a,
+      transferCount: transfers.get(a.id) ?? 0,
       balance: safe(a.openingBalance + (s?.upToToday ?? 0)),
       clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
       projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
@@ -138,12 +141,16 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
   });
 }
 
-/** Deletes an account for good, once the typed name matches. The last account of a workspace can go too. */
+/**
+ * Deletes an account for good, once the typed name matches. The last account of a workspace can go too. The other side
+ * of each of its transfers becomes a plain operation ("Virement vers/depuis <name>"), in the same transaction.
+ */
 export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown): Promise<Outcome<null>> {
-  return scope.locked(async (accounts): Promise<Outcome<null>> => {
+  return scope.locked(async (accounts, _operations, _categories, _subcategories, _payees, transfers): Promise<Outcome<null>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
     if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);
+    await transfers.detachAccount(id, current.name);
     await accounts.remove(id);
     return { ok: true, value: null };
   });

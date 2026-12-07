@@ -17,6 +17,7 @@ import { createOperation, deleteOperation, updateOperation } from "./operations"
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { summaryRoutes } from "./summary";
+import { createTransfer, deleteTransfer, updateTransfer } from "./transfers";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
 
@@ -128,6 +129,11 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.delete("/:id/operations/:operationId", async (c) =>
     respond(c, await deleteOperation(c.get("scope"), c.req.param("operationId"))),
   );
+  routes.post("/:id/transfers", async (c) => respond(c, await createTransfer(c.get("scope"), await body(c)), 201));
+  routes.patch("/:id/transfers/:transferId", async (c) =>
+    respond(c, await updateTransfer(c.get("scope"), c.req.param("transferId"), await body(c))),
+  );
+  routes.delete("/:id/transfers/:transferId", async (c) => respond(c, await deleteTransfer(c.get("scope"), c.req.param("transferId"))));
   routes.route("/", operationsListRoutes());
   routes.route("/", summaryRoutes());
 
