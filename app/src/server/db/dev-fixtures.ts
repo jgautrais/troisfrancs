@@ -96,21 +96,13 @@ export function sampleOperations(): Row[] {
   checking(-9, -6_420, "Électricité");
   checking(-5, -18_450, "Assurance habitation");
   checking(3, -4_500, "Forfait mobile");
-  checking(-60, -20_000, "Virement vers Livret A");
-  checking(-30, -20_000, "Virement vers Livret A");
-  checking(0, -20_000, "Virement vers Livret A");
   checking(-40, 5_400, "Remboursement mutuelle");
-  checking(-50, -30_000, "Remboursement carte");
-  checking(-20, -30_000, "Remboursement carte");
   for (let i = 0; i < 22; i++) {
     const days = -88 + 4 * i;
     checking(days, -(2_400 + ((i * 1_731) % 6_200)), `${SHOPS[i % SHOPS.length]}`, days <= -4);
   }
   const savings = (days: number, amount: number, description: string, cleared?: boolean) =>
     rows.push(op(PERSONAL, "Livret A", days, amount, description, cleared));
-  savings(-60, 20_000, "Virement depuis le compte courant");
-  savings(-30, 20_000, "Virement depuis le compte courant");
-  savings(0, 20_000, "Virement depuis le compte courant");
   savings(-45, 1_275, "Intérêts");
   const card = (days: number, amount: number, description: string, cleared?: boolean) =>
     rows.push(op(PERSONAL, "Carte de crédit", days, amount, description, cleared));
@@ -119,8 +111,6 @@ export function sampleOperations(): Row[] {
     [-39, -3_680, "Restaurant"], [-28, -7_250, "Librairie"], [-17, -4_120, "Restaurant"], [-11, -12_600, "Réparation vélo"],
     [-4, -2_890, "Café"], [-2, -5_340, "Restaurant"], [2, -3_900, "Billets de train"],
   ] as [number, number, string][]) card(days, amount, description);
-  card(-50, 30_000, "Remboursement depuis le compte courant");
-  card(-20, 30_000, "Remboursement depuis le compte courant");
   const usd = (days: number, amount: number, description: string, cleared?: boolean) =>
     rows.push(op(PERSONAL, "Travel USD", days, amount, description, cleared));
   usd(-62, -48_000, "Flights");
@@ -158,6 +148,31 @@ export function sampleOperations(): Row[] {
     const [name, sub] = picked;
     return { ...withPayee, categoryId: { $category: name }, ...(sub ? { subcategoryId: { $subcategory: sub } } : {}) };
   });
+}
+
+/**
+ * Transfers of "Personnel", created by the transfer service (both sides at once, one date and one cleared flag):
+ * monthly savings (two cleared, one of today to clear), card refunds, and a future one without description.
+ * All between accounts of one currency (EUR). The operations "Virement..." of the list used to be written by hand, in pairs.
+ */
+export function sampleTransfers(): Row[] {
+  const transfer = (source: string, target: string, days: number, amount: number, description?: string, cleared = days <= -3): Row => ({
+    workspaceId: PERSONAL,
+    sourceAccountId: { $account: source },
+    targetAccountId: { $account: target },
+    date: { $days: days, $as: "date" },
+    amount,
+    ...(description === undefined ? {} : { description }),
+    cleared,
+  });
+  return [
+    transfer("Compte courant", "Livret A", -60, 20_000, "Épargne mensuelle"),
+    transfer("Compte courant", "Livret A", -30, 20_000, "Épargne mensuelle"),
+    transfer("Compte courant", "Livret A", 0, 20_000, "Épargne mensuelle"),
+    transfer("Compte courant", "Carte de crédit", -50, 30_000, "Remboursement carte"),
+    transfer("Compte courant", "Carte de crédit", -20, 30_000, "Remboursement carte"),
+    transfer("Compte courant", "Livret A", 15, 10_000),
+  ];
 }
 
 /** Payees of the two sample workspaces: a new workspace has none. One of "Personnel" has a name of 97 characters. */
@@ -212,4 +227,5 @@ export const devFixtures: FixtureSet = {
     payee: samplePayees(),
     operation: sampleOperations(),
   },
+  transfers: sampleTransfers(),
 };

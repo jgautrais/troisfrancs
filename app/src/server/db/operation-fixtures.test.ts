@@ -78,8 +78,8 @@ test("balances come out as expected: a USD account and a negative one", async ()
 const EXPECTED_BALANCES: [string, number, number][] = [
   ["Caisse", 28_750, 31_250],
   ["Carte de crédit", -34_475, -25_235],
-  ["Compte courant", 430_967, 371_855],
-  ["Livret A", 911_275, 891_275],
+  ["Compte courant", 420_967, 371_855],
+  ["Livret A", 921_275, 891_275],
   ["Travel USD", 90_050, 126_050],
   ["Trésorerie", 518_400, 539_200],
 ];
@@ -114,7 +114,7 @@ test("operations come in three states and about a quarter have no category", asy
   expect(counts.category_only).toBeGreaterThan(0);
   expect(counts.sub).toBeGreaterThan(0);
   const share = counts.none / counts.total;
-  expect(share >= 0.2 && share <= 0.3).toBe(true);
+  expect(share >= 0.2 && share <= 0.32).toBe(true); // the sides of transfers never have a category
 });
 
 test("one category is mixed: it has both expenses and income", async () => {
@@ -163,7 +163,7 @@ test("operations come in three states: description only, payee only and both; a 
            count(*) filter (where payee_id is null and description is not null)::int as description_only,
            count(*) filter (where payee_id is not null and description is null)::int as payee_only,
            count(*) filter (where payee_id is not null and description is not null)::int as both,
-           count(*) filter (where payee_id is null and description is null)::int as neither
+           count(*) filter (where payee_id is null and description is null and transfer_id is null)::int as neither
     from operation`)) as unknown as { total: number; description_only: number; payee_only: number; both: number; neither: number }[];
   expect(c.description_only).toBeGreaterThan(0);
   expect(c.payee_only).toBeGreaterThan(0);
@@ -185,3 +185,31 @@ test("a workspace created after the fixtures has no payee", async () => {
   const [row] = (await database.db.execute(sql`select count(*)::int as n from payee where workspace_id = 'Fresh0000001'`)) as unknown as { n: number }[];
   expect(row.n).toBe(0);
 });
+
+test("the development seed holds real transfers: two sides, consistent, EUR only, past, today, future, cleared, with and without description", async () => {
+  const sides = (await database.db.execute(sql`
+    select t.id, o.amount::int as amount, o.date::text as date, o.cleared, o.description, a.name as account, a.currency,
+           o.category_id is null and o.payee_id is null as plain
+    from transfer t join operation o on o.transfer_id = t.id join financial_account a on a.id = o.account_id
+    order by t.id, o.amount`)) as unknown as { id: string; amount: number; date: string; cleared: boolean; description: string | null; account: string; currency: string; plain: boolean }[];
+  const byTransfer = Map.groupBy(sides, (r) => r.id);
+  expect(byTransfer.size).toBeGreaterThanOrEqual(4);
+  for (const [source, target, ...rest] of byTransfer.values()) {
+    expect(rest).toHaveLength(0);
+    expect([source.amount < 0, target.amount > 0, -source.amount === target.amount]).toEqual([true, true, true]);
+    expect([source.date, source.cleared, source.description]).toEqual([target.date, target.cleared, target.description]);
+    expect(source.account).not.toBe(target.account);
+    expect([source.currency, source.plain, target.plain]).toEqual([target.currency, true, true]);
+    expect(source.currency).toBe("EUR");
+  }
+  const firsts = [...byTransfer.values()].map(([s]) => s);
+  expect(firsts.some((s) => s.date > day(0))).toBe(true); // future
+  expect(firsts.some((s) => s.date === day(0))).toBe(true); // today
+  expect(firsts.some((s) => s.cleared)).toBe(true);
+  expect(firsts.some((s) => s.description !== null)).toBe(true);
+  expect(firsts.some((s) => s.description === null)).toBe(true);
+  // No operation is a transfer written by hand any more.
+  expect(all_descriptions(await rows()).filter((d) => d?.startsWith("Virement vers") || d?.startsWith("Virement depuis"))).toEqual([]);
+});
+
+const all_descriptions = (r: Row[]) => r.map((x) => x.description);

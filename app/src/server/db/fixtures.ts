@@ -10,6 +10,8 @@ import { isSwatch } from "../swatches";
 import { cleanName } from "../workspaces/service";
 import { defaultWorkspaceName } from "../workspaces";
 import { foldName } from "../../web/lib/unaccent";
+import { createScope } from "../workspaces/scoped";
+import { createTransfer } from "../workspaces/transfers";
 import { appSettings, category, financialAccount, operation, payee, subcategory, user, workspace, workspaceMember } from "./schema";
 
 /**
@@ -43,6 +45,13 @@ export interface UserRef {
 export interface FixtureSet {
   accounts?: FixtureAccount[];
   tables?: Record<string, Record<string, unknown>[]>;
+  /**
+   * Transfers between two accounts of a workspace, created by the transfer service after the tables (never by two
+   * independent operations): `workspaceId` (name or id), `sourceAccountId` and `targetAccountId` as `{ $account: name }`,
+   * `amount` (absolute, minor units), `date` (a relative date with `$as: "date"`), `description` and `cleared` (optional).
+   * A refused transfer fails the whole load.
+   */
+  transfers?: Record<string, unknown>[];
 }
 
 /**
@@ -446,9 +455,34 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
     else if (name === "operation") ready.push([name, await resolveOperations(database, rows, setUserIds, accountRows, categoryRows, subcategoryRows, payeeRows)]);
     else ready.push([name, rows]);
   }
+  const resolveWorkspace = await workspaceResolver(database, setUserIds);
+  const transferRows = resolveDates(resolveUsers(set.transfers ?? [], ids), today) as Row[];
   await database.db.transaction(async (tx) => {
     for (const [name, rows] of ready) {
       if (rows.length > 0) await tx.insert(FIXTURE_TABLES[name]).values(rows);
+    }
+    if (transferRows.length === 0) return;
+    // The accounts exist now (the set's and the stored ones); the service runs in this transaction (a savepoint), so a refusal leaves nothing.
+    const accounts = await tx.select({ id: financialAccount.id, name: financialAccount.name, workspaceId: financialAccount.workspaceId }).from(financialAccount);
+    for (const [i, row] of transferRows.entries()) {
+      const label = `transfer #${i + 1}`;
+      const workspaceId = resolveWorkspace(row.workspaceId) as string;
+      const account = (ref: unknown) => {
+        if (!isAccountRef(ref)) throw new Error(`Fixtures: ${label}: accounts must be { $account: name }`);
+        const wanted = ref.$account.trim().toLowerCase();
+        const found = accounts.filter((a) => a.workspaceId === workspaceId && a.name.toLowerCase() === wanted);
+        if (found.length !== 1) throw new Error(`Fixtures: ${label}: account "${ref.$account}" matches ${found.length} accounts of its workspace, expected exactly one`);
+        return found[0].id;
+      };
+      const out = await createTransfer(createScope({ ...database, db: tx } as unknown as Database, workspaceId), {
+        sourceAccountId: account(row.sourceAccountId),
+        targetAccountId: account(row.targetAccountId),
+        amount: row.amount,
+        date: row.date,
+        description: row.description,
+        cleared: row.cleared,
+      });
+      if (!out.ok) throw new Error(`Fixtures: ${label}: refused by the transfer service (${out.error})`);
     }
   });
 }
