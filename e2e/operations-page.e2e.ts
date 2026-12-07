@@ -94,6 +94,8 @@ test("the Operations page opens from the workspace menu and lists every account,
   await account.fill("livr");
   await expect(accountList.getByRole("option")).toHaveText([/Livret/]);
   await account.press("Enter");
+  // The filter takes several accounts: the list stays open for the next one, Escape closes it.
+  await account.press("Escape");
   await expect(page).toHaveURL(/\?account=[0-9A-Za-z]{12}$/);
   await expect(page.locator("[data-op]")).toHaveCount(1);
   expect(await descriptions(page)).toEqual(["Intérêts"]);
@@ -119,6 +121,36 @@ test("the Operations page opens from the workspace menu and lists every account,
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator("[data-op]")).toHaveCount(6);
   await expect(page).toHaveURL(/operations$/);
+  await context.close();
+});
+
+test("the Account filter takes several accounts, kept in the address, removable one by one", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Mira", "mira-multi@example.com");
+  const { courant, livret } = await seedPortfolio(page, workspaceId);
+  await page.goto(`/w/${workspaceId}/operations?account=${courant.id}&account=${livret.id}&account=zzzzzzzzzzzz`);
+  await page.waitForLoadState("networkidle");
+  // The two known accounts count (an unknown one in the address is dropped); the dollar account does not.
+  await expect(page.locator("[data-op]")).toHaveCount(4);
+  await expect(page).toHaveURL(new RegExp(`\\?account=${courant.id}&account=${livret.id}$`));
+  const account = page.getByRole("combobox", { name: "Account", exact: true });
+  await expect(page.getByRole("button", { name: "Remove: Courant" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove: Courant" }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?account=${livret.id}$`));
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  // Add one through the list, with the keyboard; the list stays open, the second choice is checked.
+  await account.click();
+  const list = page.getByRole("listbox", { name: "Filter by account" });
+  await expect(list).toHaveAttribute("aria-multiselectable", "true");
+  await list.getByRole("option", { name: /Voyage/ }).click();
+  await expect(list.getByRole("option", { name: /Voyage/ })).toHaveAttribute("aria-selected", "true");
+  await expect(list.getByRole("option", { name: /Livret/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(new RegExp(`\\?account=${livret.id}&account=[0-9A-Za-z]{12}$`));
+  await expect(page.locator("[data-op]")).toHaveCount(3);
+  // "All accounts" empties the selection.
+  await list.getByRole("option", { name: /All accounts/ }).click();
+  await expect(page).toHaveURL(/operations$/);
+  await expect(page.locator("[data-op]")).toHaveCount(6);
   await context.close();
 });
 

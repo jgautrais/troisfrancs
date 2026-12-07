@@ -236,9 +236,10 @@ export interface OperationQueries {
   /**
    * Exact sums of the operations of one currency dated from `from` to `to` (both included, "YYYY-MM-DD" validated by the
    * caller), per month, category, subcategory and direction. Every operation counts (cleared or not, past or future).
+   * With `accountIds` (accounts of the workspace, checked by the caller), only the operations of those accounts count.
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
-  summary(query: { from: string; to: string; currency: string }): Promise<SummaryRow[]>;
+  summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[] }): Promise<SummaryRow[]>;
   /** The years with at least one operation (any currency, ascending) and the operation count of each currency (most frequent first). */
   summaryFacets(): Promise<{ years: number[]; currencies: { currency: string; count: number }[] }>;
 }
@@ -289,7 +290,8 @@ export const NO_PAYEE = "none";
 
 /** A page of the operations of a workspace; every field was validated by `operations-list.ts`. */
 export interface OperationListQuery {
-  accountId?: string;
+  /** Accounts of the workspace (checked by the caller): only their operations. A foreign identifier has no operation here. */
+  accountIds?: readonly string[];
   /** "YYYY-MM-DD", both bounds included. */
   from?: string;
   to?: string;
@@ -308,7 +310,7 @@ export interface OperationListQuery {
    * or `NO_CATEGORY`) it means nothing and is ignored too.
    */
   subcategoryId?: string;
-  /** Three capital letters: only the operations of the accounts in that currency (combines with `accountId`). */
+  /** Three capital letters: only the operations of the accounts in that currency (combines with `accountIds`). */
   currency?: string;
   /**
    * A payee of the workspace, or `NO_PAYEE` for the operations without one. An unknown or foreign identifier is
@@ -666,7 +668,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         ]),
       );
     },
-    summary: async ({ from, to, currency }) => {
+    summary: async ({ from, to, currency, accountIds }) => {
       // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.
       const month = sql`date_trunc('month', ${operation.date})`;
       const positive = sql`(${operation.amount} > 0)`;
@@ -684,6 +686,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           and(
             eq(operation.workspaceId, workspaceId),
             eq(financialAccount.currency, currency),
+            accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
             gte(operation.date, from),
             lte(operation.date, to),
           ),
@@ -783,7 +786,24 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           operation.accountId,
           sql`(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.id} = ${accountId} and ${financialAccount.workspaceId} = ${workspaceId})`,
         );
-      const conditions: (SQL | undefined)[] = [q.accountId !== undefined ? ownAccount(q.accountId) : eq(operation.workspaceId, workspaceId)];
+      // One account: the scalar subquery (the planner reads the account index only). Several: the ones that belong to the
+      // workspace are resolved first (a handful of rows) and the workspace is kept in the condition: the planner then chooses between the
+      // account indexes (a sort of the selection) and the workspace order indexes (the first rows of the order, filtered by account).
+      const wanted = q.accountIds?.length ? q.accountIds : undefined;
+      const single = wanted?.length === 1 ? wanted[0] : undefined;
+      const ownedIds =
+        wanted === undefined || single !== undefined
+          ? []
+          : (await db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), inArray(financialAccount.id, [...wanted])))).map((a) => a.id);
+      const conditions: (SQL | undefined)[] = [
+        wanted === undefined
+          ? eq(operation.workspaceId, workspaceId)
+          : single !== undefined
+            ? ownAccount(single)
+            : ownedIds.length === 0
+              ? sql`false`
+              : and(eq(operation.workspaceId, workspaceId), inArray(operation.accountId, ownedIds)),
+      ];
       if (q.currency !== undefined) {
         // Resolved first (a handful of accounts): the planner then sees literal account ids, or a constant. A currency
         // shared by every account of the workspace filters nothing and is dropped, so the workspace indexes keep serving.
@@ -894,8 +914,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         for (const d of days) dayTotals[d.date] = d.accounts === 1 ? sumToInteger(d.total) : null;
       }
       let balances: (number | null)[] = rows.map(() => null);
-      const hasRunningBalance = q.runningBalance && q.accountId !== undefined && !payeeApplied;
-      if (hasRunningBalance && q.accountId !== undefined && rows.length > 0) {
+      const hasRunningBalance = q.runningBalance && single !== undefined && !payeeApplied;
+      if (hasRunningBalance && single !== undefined && rows.length > 0) {
         // Balance after a row = opening balance + every operation up to it in the stable order. One range sum up to
         // the newest row of the page, then the amounts of the page rows that come after each row are taken off.
         const ascending = q.dir === "asc" ? rows : [...rows].reverse();
@@ -905,7 +925,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           .from(operation)
           .where(
             and(
-              ownAccount(q.accountId),
+              ownAccount(single),
               sql`(${operation.date}, ${operation.createdAt}, ${operation.id}) <= (${newest.date}::date, ${newest.createdAt}::timestamp, ${newest.id})`,
             ),
           );

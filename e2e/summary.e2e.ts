@@ -113,3 +113,64 @@ test("a figure opens the filtered Operations page; the period and currency are i
   await expect(table).toBeVisible();
   await context.close();
 });
+
+test("the Summary counts the selected accounts only; the selection is in the address and a figure carries it to the Operations page", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Alma Accounts", "alma-accounts@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (path: string, data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json()).id as string;
+  const main = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 });
+  const savings = await make("accounts", { name: "Savings", currency: "EUR", openingBalance: 0 });
+  const cash = await make("accounts", { name: "Cash", currency: "EUR", openingBalance: 0 });
+  const usd = await make("accounts", { name: "Dollars", currency: "USD", openingBalance: 0 });
+  const post = (accountId: string, data: object) => page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId, cleared: false, description: "x", ...data }, headers: from });
+  for (const [accountId, amount] of [[main, -1000], [savings, -2000], [cash, -4000], [usd, -500]] as const) expect((await post(accountId, { amount, date: `${year}-01-10` })).status()).toBe(201);
+  // Last year only has an operation of Main, so the selection of Cash alone has nothing there.
+  expect((await post(main, { amount: -100, date: `${year - 1}-05-10` })).status()).toBe(201);
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const table = summary.locator("[data-summary-table]");
+  await expect(table.locator('[data-total="out"]')).toContainText("€70");
+
+  // Two accounts: the sums follow, so does the address.
+  const picker = summary.getByRole("combobox", { name: "Accounts", exact: true });
+  await picker.click();
+  const list = summary.getByRole("listbox", { name: "Filter by account" });
+  await expect(list.getByRole("option")).toHaveText([/All accounts/, /Cash/, /Main/, /Savings/]); // the dollar account is of another currency
+  await list.getByRole("option", { name: /Main/ }).click();
+  await list.getByRole("option", { name: /Savings/ }).click();
+  await picker.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`\\?account=${main}&account=${savings}$`));
+  await expect(table.locator('[data-total="out"]')).toContainText("€30");
+  // Back button: one account, then none.
+  await page.goBack();
+  await expect(table.locator('[data-total="out"]')).toContainText("€10");
+  await page.goForward();
+  await page.reload();
+  await expect(table.locator('[data-total="out"]')).toContainText("€30");
+  // The Total of the expenses leads to the Operations page with the same two accounts, and the list adds up to it.
+  await table.locator('[data-total="out"]').getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/operations\\?.*account=${main}&account=${savings}`));
+  await expect(page.locator("[data-op]")).toHaveCount(2);
+  await page.goBack();
+
+  // Every account chosen is no selection; an unknown account in the address is dropped; a selection without operation keeps the page.
+  await summary.getByRole("combobox", { name: "Accounts", exact: true }).click();
+  await list.getByRole("option", { name: /Cash/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}$`));
+  await page.goto(`/w/${workspaceId}?account=nope&account=${cash}&period=${year - 1}`);
+  await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}&account=${cash}$`));
+  await expect(summary.getByText("No operations in this period")).toBeVisible();
+  await expect(summary.getByRole("combobox", { name: "Accounts", exact: true })).toBeVisible();
+  // Changing the currency starts the selection over.
+  await summary.getByLabel("Currency").selectOption("USD");
+  await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}&currency=USD$`));
+  // A phone width does not widen the page.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`/w/${workspaceId}?account=${main}&account=${savings}`);
+  await expect(table).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});

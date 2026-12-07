@@ -27,7 +27,7 @@ const DEEP_PAGE = 900;
 const day = (offset: number) => new Date(Date.parse(`${PERF_TODAY}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
 
 const base = (accountId: string | undefined): OperationListQuery => ({
-  accountId,
+  accountIds: accountId === undefined ? undefined : [accountId],
   sort: "date",
   dir: "desc",
   page: 1,
@@ -49,6 +49,7 @@ perf(
       const generated = performance.now() - started;
       await generation.close();
       const big = accounts[0].id;
+      const selection = accounts.slice(0, 3).map((a) => a.id);
 
       const explain = Boolean(process.env.PERF_EXPLAIN);
       if (explain) {
@@ -146,6 +147,10 @@ perf(
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
         ["total of the whole workspace list (page 1)", workspaceList({}), true],
         ["summary: one year, one currency (aggregation)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR" }), true],
+        ["summary: one year, one currency, one account", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: [big] }), true],
+        ["summary: one year, one currency, three accounts", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: selection }), true],
+        ["table date desc, page 1, total, three accounts", workspaceList({ accountIds: selection }), true],
+        ["table sort amount desc, three accounts", workspaceList({ accountIds: selection, sort: "amount" }), true],
         ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],
         ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
         // The cost of the deletion itself, whatever the size of the workspace: the count must not read it all.

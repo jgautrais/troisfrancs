@@ -96,6 +96,60 @@ test("sums exactly per month, category, subcategory and direction, for the asked
   expect((await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=JPY")).body.rows).toEqual([]);
 });
 
+test("accountId restricts the sums to the selected accounts (one, several, all), with from and to, and echoes the selection", async () => {
+  const { f, account, op, summary } = await fresh();
+  const one = await account(f.a, "Courant");
+  const two = await account(f.a, "Livret");
+  const three = await account(f.a, "Espèces");
+  const usd = await account(f.a, "Dollars", "USD");
+  await op(f.a, one, -1000, "2026-01-05");
+  await op(f.a, two, -250, "2026-01-06");
+  await op(f.a, two, 999_999_999_999, "2026-01-07");
+  await op(f.a, three, -7, "2026-01-08");
+  await op(f.a, one, -40, "2026-02-01");
+  await op(f.a, usd, -5, "2026-01-05");
+  const out = (body: any) => body.rows.filter((r: any) => r.month === "2026-01" && r.direction === "out").reduce((n: number, r: any) => n + r.total, 0);
+  const jan = "from=2026-01-01&to=2026-01-31&currency=EUR";
+  const none = await summary(f.a, jan);
+  expect(out(none.body)).toBe(1257);
+  expect(none.body.accountIds).toBeNull();
+  const only = await summary(f.a, `${jan}&accountId=${two}`);
+  expect(out(only.body)).toBe(250);
+  expect(only.body.rows.find((r: any) => r.direction === "in").total).toBe(999_999_999_999);
+  expect(only.body.accountIds).toEqual([two]);
+  const several = await summary(f.a, `${jan}&accountId=${one}&accountId=${three}&accountId=${one}`);
+  expect(out(several.body)).toBe(1007);
+  expect(several.body.accountIds).toEqual([one, three]);
+  const all = await summary(f.a, `${jan}&accountId=${one}&accountId=${two}&accountId=${three}`);
+  expect(all.body.rows).toEqual(none.body.rows);
+  // Narrowed by the period too.
+  expect((await summary(f.a, `from=2026-02-01&to=2026-02-28&currency=EUR&accountId=${one}`)).body.rows).toHaveLength(1);
+  expect((await summary(f.a, `from=2026-02-01&to=2026-02-28&currency=EUR&accountId=${two}`)).body.rows).toEqual([]);
+  // An account of another currency is ignored: no rows from it.
+  expect((await summary(f.a, `${jan}&accountId=${usd}`)).body.rows).toEqual([]);
+  const mixed = await summary(f.a, `${jan}&accountId=${usd}&accountId=${three}`);
+  expect(out(mixed.body)).toBe(7);
+  // The years and currencies are those of the whole workspace, whatever the selection.
+  expect(only.body.currencies).toEqual(none.body.currencies);
+  expect(only.body.years).toEqual(none.body.years);
+});
+
+test("an account that is unknown or of another workspace is a 404, never a 403; an empty or oversized selection is a 400", async () => {
+  const { f, account, op, summary } = await fresh();
+  const mine = await account(f.a, "Courant");
+  await op(f.a, mine, -1, "2026-01-05");
+  const theirs = await account(f.b, "B");
+  const q = "from=2026-01-01&to=2026-12-31&currency=EUR";
+  expect((await summary(f.a, `${q}&accountId=${theirs}`)).status).toBe(404);
+  expect((await summary(f.a, `${q}&accountId=${mine}&accountId=${theirs}`)).status).toBe(404);
+  expect((await summary(f.a, `${q}&accountId=nope`)).status).toBe(404);
+  expect((await summary(f.b, `${q}&accountId=${mine}`)).status).toBe(404);
+  expect((await summary(f.a, `${q}&accountId=`)).status).toBe(400);
+  const many = Array.from({ length: 101 }, (_, i) => `accountId=a${i}`).join("&");
+  expect((await summary(f.a, `${q}&${many}`)).status).toBe(400);
+  expect((await summary(f.a, `${q}&accountId=${"x".repeat(65)}`)).status).toBe(400);
+});
+
 test("a sum stays exact above what a float keeps", async () => {
   const { f, account, op, summary } = await fresh();
   const acc = await account(f.a, "Courant");

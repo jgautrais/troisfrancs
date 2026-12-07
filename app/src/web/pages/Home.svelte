@@ -81,7 +81,7 @@
   let payees = $state<Payee[] | null>(null);
   /** Bumped when an operation was saved or deleted: the Summary is fetched again. */
   let summaryTick = $state(0);
-  /** The period and currency of the Summary live in the address (`?period=…&currency=…`): shareable, and the back button restores them. */
+  /** The period, currency and accounts of the Summary live in the address (`?period=…&currency=…&account=…`): shareable, and the back button restores them. */
   let summaryNav = $state<SummaryNav>(parseSummaryNav(location.search));
 
   function goSummary(next: SummaryNav, replace = false) {
@@ -443,7 +443,7 @@
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
 
   {#if accounts.length > 0}
-    <SummaryTable workspaceId={workspace.id} nav={summaryNav} onnav={goSummary} {today} refreshKey={reload + summaryTick} />
+    <SummaryTable workspaceId={workspace.id} nav={summaryNav} accounts={loaded && loaded !== "error" ? loaded.accounts : null} onnav={goSummary} {today} refreshKey={reload + summaryTick} />
   {/if}
 
   <p class="sr-only" role="status" aria-live="polite">{announcement}</p>

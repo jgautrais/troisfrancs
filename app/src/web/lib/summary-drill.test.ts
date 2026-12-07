@@ -41,3 +41,12 @@ test("every address is read back by the Operations page as the same filters", ()
   const view = parseView(drillHref(ws, { currency: "EUR", month: "2026-03", categoryId: "c1", subcategoryId: null, direction: "out" }).split("?")[1].replace(/^/, "?"), { portfolio: true });
   expect(view).toMatchObject({ from: "2026-03-01", to: "2026-03-31", category: "c1", subcategory: "none", direction: "out", currency: "EUR" });
 });
+
+test("the accounts of the Summary go to the Operations page, and come back as the same view", () => {
+  const href = drillHref(ws, { currency: "EUR", month: "2026-02", categoryId: "c1", direction: "out", accounts: ["a1", "b2"] });
+  expect(new URL(href, "http://x").searchParams.getAll("account")).toEqual(["a1", "b2"]);
+  const view = parseView(new URL(href, "http://x").search, { portfolio: true });
+  expect(view).toMatchObject({ accounts: ["a1", "b2"], currency: "EUR", category: "c1", direction: "out", from: "2026-02-01", to: "2026-02-28" });
+  // No selection: no parameter.
+  expect(new URL(drillHref(ws, { currency: "EUR", month: "2026-02", accounts: [] }), "http://x").searchParams.has("account")).toBe(false);
+});

@@ -6,8 +6,11 @@ import {
   parseSummaryNav,
   periodBounds,
   periodMonths,
+  reconcileAccounts,
   reconcileNav,
+  toggleSummaryAccount,
   summaryNavSearch,
+  type SummaryNav,
 } from "./summary-nav";
 
 test("the offered years: the current one, past years with operations, the next one only when it has operations", () => {
@@ -34,12 +37,12 @@ test("the bounds run from the 1st of the first month to the last day of the last
 
 test("the address holds the period and the currency, only when they differ from the default", () => {
   expect(parseSummaryNav("")).toEqual(DEFAULT_NAV);
-  expect(parseSummaryNav("?period=12m&currency=USD")).toEqual({ period: "rolling", currency: "USD" });
-  expect(parseSummaryNav("?period=2025")).toEqual({ period: 2025, currency: "" });
+  expect(parseSummaryNav("?period=12m&currency=USD")).toEqual({ period: "rolling", currency: "USD", accounts: [] });
+  expect(parseSummaryNav("?period=2025")).toEqual({ period: 2025, currency: "", accounts: [] });
   expect(summaryNavSearch(DEFAULT_NAV)).toBe("");
-  expect(summaryNavSearch({ period: "rolling", currency: "" })).toBe("?period=12m");
-  expect(summaryNavSearch({ period: 2025, currency: "USD" })).toBe("?period=2025&currency=USD");
-  const nav = { period: 2024, currency: "CHF" } as const;
+  expect(summaryNavSearch({ period: "rolling", currency: "", accounts: [] })).toBe("?period=12m");
+  expect(summaryNavSearch({ period: 2025, currency: "USD", accounts: [] })).toBe("?period=2025&currency=USD");
+  const nav: SummaryNav = { period: 2024, currency: "CHF", accounts: [] };
   expect(parseSummaryNav(summaryNavSearch(nav))).toEqual(nav);
 });
 
@@ -47,23 +50,68 @@ test("an invalid period or currency in the address falls back to the default", (
   for (const search of ["?period=abc", "?period=20", "?period=99999", "?period=", "?period=12M", "?currency=eur", "?currency=EURO", "?currency="]) {
     expect(parseSummaryNav(search)).toEqual(DEFAULT_NAV);
   }
-  expect(parseSummaryNav("?period=zz&currency=USD")).toEqual({ period: null, currency: "USD" });
+  expect(parseSummaryNav("?period=zz&currency=USD")).toEqual({ period: null, currency: "USD", accounts: [] });
 });
 
 test("reconcile: an unoffered year or an unknown currency falls back to the default", () => {
   const facts = { years: [2024, 2026], currencies: [{ currency: "EUR", count: 9 }, { currency: "USD", count: 2 }] };
-  expect(reconcileNav({ period: 2024, currency: "USD" }, facts, 2026)).toEqual({ period: 2024, currency: "USD" });
-  expect(reconcileNav({ period: 2019, currency: "JPY" }, facts, 2026)).toEqual({ period: null, currency: "" });
-  expect(reconcileNav({ period: "rolling", currency: "" }, facts, 2026)).toEqual({ period: "rolling", currency: "" });
+  expect(reconcileNav({ period: 2024, currency: "USD", accounts: [] }, facts, 2026)).toEqual({ period: 2024, currency: "USD", accounts: [] });
+  expect(reconcileNav({ period: 2019, currency: "JPY", accounts: [] }, facts, 2026)).toEqual({ period: null, currency: "", accounts: [] });
+  expect(reconcileNav({ period: "rolling", currency: "", accounts: [] }, facts, 2026)).toEqual({ period: "rolling", currency: "", accounts: [] });
   // Next year offered only with operations in it.
-  expect(reconcileNav({ period: 2027, currency: "" }, facts, 2026).period).toBe(null);
-  expect(reconcileNav({ period: 2027, currency: "" }, { ...facts, years: [2027] }, 2026).period).toBe(2027);
+  expect(reconcileNav({ period: 2027, currency: "", accounts: [] }, facts, 2026).period).toBe(null);
+  expect(reconcileNav({ period: 2027, currency: "", accounts: [] }, { ...facts, years: [2027] }, 2026).period).toBe(2027);
   // The default currency has no address of its own: a single currency needs none.
-  expect(reconcileNav({ period: null, currency: "USD" }, { years: [], currencies: [{ currency: "USD", count: 1 }] }, 2026).currency).toBe("");
+  expect(reconcileNav({ period: null, currency: "USD", accounts: [] }, { years: [], currencies: [{ currency: "USD", count: 1 }] }, 2026).currency).toBe("");
 });
 
 test("choosing the default currency drops it from the address", () => {
   const currencies = [{ currency: "EUR", count: 9 }, { currency: "USD", count: 2 }];
-  expect(chooseCurrency({ period: 2025, currency: "" }, "USD", currencies)).toEqual({ period: 2025, currency: "USD" });
-  expect(chooseCurrency({ period: 2025, currency: "USD" }, "EUR", currencies)).toEqual({ period: 2025, currency: "" });
+  expect(chooseCurrency({ period: 2025, currency: "", accounts: [] }, "USD", currencies)).toEqual({ period: 2025, currency: "USD", accounts: [] });
+  expect(chooseCurrency({ period: 2025, currency: "USD", accounts: [] }, "EUR", currencies)).toEqual({ period: 2025, currency: "", accounts: [] });
+});
+
+const accounts = [
+  { id: "a1", currency: "EUR" },
+  { id: "a2", currency: "EUR" },
+  { id: "a3", currency: "EUR" },
+  { id: "u1", currency: "USD" },
+];
+
+test("the address holds the accounts as repeated parameters, after the currency; malformed or repeated ids go", () => {
+  const nav = { period: 2025, currency: "USD", accounts: ["u1", "u2"] } as const;
+  expect(summaryNavSearch({ ...nav, accounts: [...nav.accounts] })).toBe("?period=2025&currency=USD&account=u1&account=u2");
+  expect(parseSummaryNav("?period=2025&currency=USD&account=u1&account=u2")).toEqual({ ...nav, accounts: [...nav.accounts] });
+  expect(parseSummaryNav("?account=a%20b&account=a1&account=a1&account=").accounts).toEqual(["a1"]);
+  expect(summaryNavSearch(DEFAULT_NAV)).toBe("");
+});
+
+test("reconcile accounts: unknown accounts go; before the currency is known any account stays; every account is no selection", () => {
+  const nav = { ...DEFAULT_NAV, accounts: ["a1", "gone", "u1"] };
+  expect(reconcileAccounts(nav, accounts, null).accounts).toEqual(["a1", "u1"]);
+  // Another currency than the one shown goes.
+  expect(reconcileAccounts(nav, accounts, "EUR").accounts).toEqual(["a1"]);
+  expect(reconcileAccounts({ ...DEFAULT_NAV, accounts: ["a1", "a2", "a3"] }, accounts, "EUR").accounts).toEqual([]);
+  expect(reconcileAccounts({ ...DEFAULT_NAV, accounts: ["u1"] }, accounts, "USD").accounts).toEqual([]);
+  // Nothing to change: the same object comes back.
+  const same = { ...DEFAULT_NAV, accounts: ["a1", "a2"] };
+  expect(reconcileAccounts(same, accounts, "EUR")).toBe(same);
+  expect(reconcileAccounts(DEFAULT_NAV, accounts, "EUR")).toBe(DEFAULT_NAV);
+});
+
+test("toggling an account adds or removes it; choosing them all leaves no selection", () => {
+  const eur = accounts.slice(0, 3);
+  const one = toggleSummaryAccount(DEFAULT_NAV, "a2", eur);
+  expect(one.accounts).toEqual(["a2"]);
+  const two = toggleSummaryAccount(one, "a1", eur);
+  expect(two.accounts).toEqual(["a2", "a1"]);
+  expect(toggleSummaryAccount(two, "a2", eur).accounts).toEqual(["a1"]);
+  expect(toggleSummaryAccount(two, "a3", eur).accounts).toEqual([]);
+  expect(toggleSummaryAccount(one, "a2", eur).accounts).toEqual([]);
+});
+
+test("changing the currency starts the selection over", () => {
+  const currencies = [{ currency: "EUR", count: 9 }, { currency: "USD", count: 2 }];
+  expect(chooseCurrency({ period: 2025, currency: "", accounts: ["a1"] }, "USD", currencies)).toEqual({ period: 2025, currency: "USD", accounts: [] });
+  expect(chooseCurrency({ period: 2025, currency: "USD", accounts: ["u1"] }, "EUR", currencies).accounts).toEqual([]);
 });

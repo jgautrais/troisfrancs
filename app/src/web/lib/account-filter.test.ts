@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW, type View } from "./account-view";
-import { accountFilterOptions, accountFilterToken } from "./account-filter";
+import { accountFilterOptions, accountFilterTokens } from "./account-filter";
 import { filterFacet } from "./facet";
 
 const accounts = [
@@ -27,7 +27,7 @@ describe("accountFilterOptions", () => {
   });
 
   test("the chosen account is checked; `All` is checked without one", () => {
-    expect(accountFilterOptions(view({ account: "a2" }), accounts, "Tous").filter((r) => r.checked).map((r) => r.value)).toEqual(["a2"]);
+    expect(accountFilterOptions(view({ accounts: ["a2"] }), accounts, "Tous").filter((r) => r.checked).map((r) => r.value)).toEqual(["a2"]);
     expect(accountFilterOptions(view({}), accounts, "Tous").filter((r) => r.checked).map((r) => r.kind)).toEqual(["all"]);
   });
 
@@ -37,12 +37,17 @@ describe("accountFilterOptions", () => {
   });
 });
 
-describe("accountFilterToken", () => {
-  test("null for all accounts or an unknown one", () => {
-    expect(accountFilterToken(view({}), accounts)).toBeNull();
-    expect(accountFilterToken(view({ account: "zz" }), accounts)).toBeNull();
+describe("accountFilterTokens", () => {
+  test("none for all accounts; an unknown one gives no token", () => {
+    expect(accountFilterTokens(view({}), accounts)).toEqual([]);
+    expect(accountFilterTokens(view({ accounts: ["zz"] }), accounts)).toEqual([]);
   });
-  test("the account and its colour", () => {
-    expect(accountFilterToken(view({ account: "a2" }), accounts)).toEqual({ label: "Livret", swatch: "teal" });
+  test("each chosen account with its colour, in the order chosen", () => {
+    expect(accountFilterTokens(view({ accounts: ["a2"] }), accounts)).toEqual([{ id: "a2", label: "Livret", swatch: "teal" }]);
+    expect(accountFilterTokens(view({ accounts: ["a2", "a1"] }), accounts).map((t) => t.id)).toEqual(["a2", "a1"]);
+  });
+  test("several chosen accounts are all checked, `All` is not", () => {
+    const rows = accountFilterOptions(view({ accounts: ["a1", "a2"] }), accounts, "Tous");
+    expect(rows.filter((r) => r.checked).map((r) => r.value)).toEqual(["a1", "a2"]);
   });
 });

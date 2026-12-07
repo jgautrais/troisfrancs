@@ -9,6 +9,10 @@ interface AccountRef {
   currency: string;
 }
 
+/** The ids that are accounts of the workspace (of the currency, when there is one). */
+const keepAccounts = (ids: readonly string[], currency: string, accounts: readonly AccountRef[]): string[] =>
+  ids.filter((id) => accounts.some((a) => a.id === id && (currency === "" || a.currency === currency)));
+
 /** The distinct currencies of the accounts, alphabetical. */
 export function currenciesOf(accounts: readonly AccountRef[]): string[] {
   return [...new Set(accounts.map((a) => a.currency))].sort();
@@ -25,19 +29,21 @@ export function accountChoices<T extends AccountRef>(view: View, accounts: reado
  */
 export function reconcileScopeFilters(view: View, accounts: readonly AccountRef[]): View {
   const currency = view.currency !== "" && (currenciesOf(accounts).length < 2 || !accounts.some((a) => a.currency === view.currency)) ? "" : view.currency;
-  const known = accounts.find((a) => a.id === view.account);
-  const account = view.account !== "" && (!known || (currency !== "" && known.currency !== currency)) ? "" : view.account;
-  return currency === view.currency && account === view.account ? view : { ...view, currency, account };
+  const kept = keepAccounts(view.accounts, currency, accounts);
+  return currency === view.currency && kept.length === view.accounts.length ? view : { ...view, currency, accounts: kept };
 }
 
-/** The currency facet changed ("" for all): back to page 1; an account of another currency cannot stay. */
+/** The currency facet changed ("" for all): back to page 1; the accounts of another currency cannot stay. */
 export function chooseCurrency(view: View, currency: string, accounts: readonly AccountRef[]): View {
-  const kept = accounts.find((a) => a.id === view.account);
-  return changeFilter(view, { currency, account: kept && (currency === "" || kept.currency === currency) ? view.account : "" });
+  return changeFilter(view, { currency, accounts: keepAccounts(view.accounts, currency, accounts) });
 }
 
-/** The account facet changed ("" for all): back to page 1. */
-export const chooseAccount = (view: View, account: string): View => changeFilter(view, { account });
+/** An account added to the selection, or taken out of it when it is in: back to page 1. */
+export const toggleAccount = (view: View, account: string): View =>
+  changeFilter(view, { accounts: view.accounts.includes(account) ? view.accounts.filter((id) => id !== account) : [...view.accounts, account] });
 
-/** The account a new operation starts on: the one filtered on, else the first one the account filter offers. */
-export const defaultNewAccountId = (view: View, accounts: readonly AccountRef[]): string => view.account || accountChoices(view, accounts)[0]?.id || "";
+/** Every account again (no selection): back to page 1. */
+export const clearAccounts = (view: View): View => changeFilter(view, { accounts: [] });
+
+/** The account a new operation starts on: the first one filtered on, else the first one the account filter offers. */
+export const defaultNewAccountId = (view: View, accounts: readonly AccountRef[]): string => view.accounts[0] || accountChoices(view, accounts)[0]?.id || "";

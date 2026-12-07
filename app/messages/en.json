@@ -189,6 +189,7 @@
   "summary_period_label": "Period",
   "summary_period_rolling": "Last 12 months",
   "summary_currency_label": "Currency",
+  "summary_accounts_label": "Accounts",
   "summary_empty_cell": "no operations",
   "home_edit": "Edit",
   "account_not_found_title": "Account not found",
@@ -481,6 +482,7 @@
   "filter_account_all": "All accounts",
   "accfilter_clear": "Clear: Account",
   "accfilter_list": "Filter by account",
+  "accfilter_remove": "Remove: {name}",
   "operation_filter_currency": "Currency",
   "filter_currency_all": "All currencies",
   "catfilter_no_subcategory": "No subcategory"

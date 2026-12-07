@@ -170,6 +170,42 @@ test("accountId restricts to one account; the list spans accounts otherwise", as
   expect(descriptions((await list(`accountId=${two.id}`)).body)).toEqual(["y"]);
 });
 
+test("accountId repeated keeps the operations of several accounts; every account gives the same list as none", async () => {
+  const { account, add, list } = await fresh();
+  const one = await account("Un");
+  const two = await account("Deux");
+  const three = await account("Trois");
+  await add(one.id, { description: "x", date: "2026-03-01" });
+  await add(two.id, { description: "y", date: "2026-03-02" });
+  await add(three.id, { description: "z", date: "2026-03-03" });
+  const pair = await list(`accountId=${one.id}&accountId=${three.id}`);
+  expect(descriptions(pair.body)).toEqual(["z", "x"]);
+  expect(pair.body.total).toBe(2);
+  expect(pair.body.hasRunningBalance).toBe(false);
+  expect(descriptions((await list(`accountId=${one.id}&accountId=${one.id}`)).body)).toEqual(["x"]);
+  const everyone = await list(`accountId=${one.id}&accountId=${two.id}&accountId=${three.id}`);
+  expect(everyone.body).toEqual((await list("balance=no")).body);
+  // A selection of one account keeps its running balance.
+  expect((await list(`accountId=${one.id}`)).body.hasRunningBalance).toBe(true);
+  // Day totals count the selected accounts only.
+  const sameDay = await add(two.id, { description: "w", date: "2026-03-01", amount: -50 });
+  expect(sameDay.id).toBeTruthy();
+  expect((await list(`accountId=${one.id}&accountId=${three.id}`)).body.dayTotals["2026-03-01"]).toBe(-100);
+  expect((await list(`accountId=${one.id}&accountId=${two.id}`)).body.dayTotals["2026-03-01"]).toBeNull();
+});
+
+test("a foreign or unknown account among several is a 404; an empty value or too many are a 400", async () => {
+  const { f, scope, account, add, list } = await fresh();
+  const mine = await account("Mine");
+  await add(mine.id);
+  const theirs = (await createScope(f.app.database, f.b.workspaceId).accounts.insert({ name: "B", color: "blue", currency: "EUR", openingBalance: 0 })) as { id: string };
+  expect((await list(`accountId=${mine.id}&accountId=${theirs.id}`)).status).toBe(404);
+  expect((await list(`accountId=${mine.id}&accountId=nope`)).status).toBe(404);
+  expect((await list(`accountId=${mine.id}&accountId=`)).status).toBe(400);
+  expect((await list(Array.from({ length: 101 }, (_, i) => `accountId=a${i}`).join("&"))).status).toBe(400);
+  expect(await scope.operations.count()).toBe(1);
+});
+
 test("search: contains, without regard to case or accents, % and _ taken literally", async () => {
   const { account, add, list } = await fresh();
   const acc = await account();

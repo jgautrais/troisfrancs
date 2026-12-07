@@ -189,6 +189,7 @@
   "summary_period_label": "Période",
   "summary_period_rolling": "12 derniers mois",
   "summary_currency_label": "Devise",
+  "summary_accounts_label": "Comptes",
   "summary_empty_cell": "aucune opération",
   "home_edit": "Modifier",
   "account_not_found_title": "Compte introuvable",
@@ -481,6 +482,7 @@
   "filter_account_all": "Tous les comptes",
   "accfilter_clear": "Effacer : Compte",
   "accfilter_list": "Filtrer par compte",
+  "accfilter_remove": "Retirer : {name}",
   "operation_filter_currency": "Devise",
   "filter_currency_all": "Toutes les devises",
   "catfilter_no_subcategory": "Sans sous-catégorie"

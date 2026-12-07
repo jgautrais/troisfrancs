@@ -23,8 +23,8 @@
     type SortKey,
     type View,
   } from "../lib/account-view";
-  import { accountFilterOptions, accountFilterToken } from "../lib/account-filter";
-  import { chooseAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
+  import { accountFilterOptions, accountFilterTokens } from "../lib/account-filter";
+  import { clearAccounts, toggleAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
@@ -383,10 +383,11 @@
         {#if portfolio && accounts.length > 1}
           <div class="field-small">
             <TokenFilter id="filter-account" label={m.operation_filter_account()} placeholder={m.filter_account_all()} clearLabel={m.accfilter_clear()} listLabel={m.accfilter_list()}
-              token={accountFilterToken(view, accounts)}
+              multiple tokens={accountFilterTokens(view, accounts)} removeLabel={(t) => m.accfilter_remove({ name: t.label })}
               options={() => accountFilterOptions(view, accounts, m.filter_account_all())}
-              onchoose={(o) => go(chooseAccount(view, o.value))}
-              onclear={() => go(chooseAccount(view, ""))} />
+              onchoose={(o) => go(o.kind === "all" ? clearAccounts(view) : toggleAccount(view, o.value))}
+              onremove={(t) => go(toggleAccount(view, t.id))}
+              onclear={() => go(clearAccounts(view))} />
           </div>
         {/if}
         {#if portfolio && currencies.length > 1}

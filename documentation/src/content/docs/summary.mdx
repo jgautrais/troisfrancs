@@ -10,7 +10,7 @@ The Summary is a table on the home page of a [workspace](/workspaces/), under th
 ## How to read it
 
 - One column per month (twelve of them), then a **Total** (the sum of the period) and an **Average** (the total divided by 12). The Average is an experiment and may go away.
-- The table is in one currency at a time. All the accounts in that currency count, cleared or not, past or future.
+- The table is in one currency at a time. By default all the accounts in that currency count, cleared or not, past or future; see [Choosing the accounts](#choosing-the-accounts).
 - Transactions are split by their sign. The **Income** section lists the money in, the **Expenses** section the money out. A category that holds both has a row in each section. Amounts are shown positive in both sections.
 - Rows follow the order of the [Categories](/categories/) page, then "No category" at the end of each section. Select the arrow before a category to show its subcategories, then "No subcategory" for the transactions of that category without one. A category with no subcategory in use over the period has no arrow. Everything is folded again when you reload the page.
 - A row without any transaction over the period is hidden.
@@ -31,19 +31,27 @@ There is no free date range. "Current" comes from the date of your device.
 
 When the workspace has transactions in more than one currency, a **Currency** menu appears. The table opens on the currency with the most transactions. Amounts in different currencies are never added: pick a currency to see its own table.
 
-The period and the currency are kept in the address of the page, so you can share the view, reload it, or come back to it with the back button of your browser. A value the workspace does not know (an unknown year, say) is ignored and the default is shown. Which categories are unfolded is not kept.
+Changing the currency starts the choice of accounts over, since the accounts of one currency are not those of another.
+
+## Choosing the accounts
+
+When the currency of the table has several accounts, an **Accounts** field appears next to the menus. It starts on "All accounts". Choose one or more accounts in its list to count only those: every figure of the table (the cells, the totals, the Balance and the Average) then adds up the transactions of the selected accounts, and nothing else. Choose an account again, or select the "×" beside its name, to take it out; with none selected, every account of the currency counts again. The list offers only the accounts of the currency shown.
+
+If the selected accounts have no transaction in the period, the table shows the empty message and the menus stay, so you can change the selection.
+
+The period, the currency and the accounts are kept in the address of the page, so you can share the view, reload it, or come back to it with the back button of your browser. A value the workspace does not know (an unknown year or account, say) is ignored and the default is shown. Which categories are unfolded is not kept.
 
 ## Following a figure
 
 Every figure is a link to the [Transactions](/transactions/) page, already filtered. You can open it in a new tab.
 
-- A **cell** shows that month, that category (or subcategory, or "No category" or "No subcategory"), that direction (money in or out) and that currency.
+- A **cell** shows that month, that category (or subcategory, or "No category" or "No subcategory"), that direction (money in or out), that currency and the accounts selected on the Summary.
 - A **month** at the top of the table shows every transaction of that month, in and out. The month cells of a section total show that month for that direction only.
 - A **row name** shows that category over the whole period, money in and out.
 - A **total** (the name of a section total, or the Total column) shows that direction, or that row, over the whole period.
 - The Balance row, the Average column and empty cells are not links.
 
-The list adds up to the figure you followed.
+The list adds up to the figure you followed: the Account filter of the Transactions page holds the same accounts as the Summary.
 
 ## On a phone
 
@@ -67,4 +75,4 @@ When no transaction falls in the period, the title and the menus stay and the ta
 
 ## What comes later
 
-A free date range, a filter by account on the Summary and charts are not planned for now.
+A free date range and charts are not planned for now.

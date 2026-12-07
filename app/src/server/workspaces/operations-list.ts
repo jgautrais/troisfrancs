@@ -3,6 +3,7 @@ import type { OperationListQuery } from "./scoped";
 import type { WorkspaceEnv } from "./routes";
 import { isValidDay as isDay } from "../../shared/day";
 import { PAGE_MAX } from "../../shared/pagination";
+import { ownsAccounts, parseAccountIds } from "./account-ids";
 
 export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
 export const OPERATIONS_PAGE_SIZE_MAX = 50;
@@ -34,7 +35,7 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const from = get("from");
   const to = get("to");
   const q = get("q");
-  const accountId = get("accountId");
+  const accountIds = parseAccountIds(params);
   const categoryId = get("categoryId");
   const subcategoryId = get("subcategoryId");
   const payeeId = get("payeeId");
@@ -42,13 +43,13 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   if (!sort || !dir || !cleared || direction === undefined || !page || !pageSize) return undefined;
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
-  if (accountId !== undefined && accountId === "") return undefined;
+  if (accountIds === "invalid") return undefined;
   if (payeeId === "" || (payeeId?.length ?? 0) > ID_MAX) return undefined;
   if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) return undefined;
   if (categoryId === "" || subcategoryId === "") return undefined;
   if ((categoryId?.length ?? 0) > ID_MAX || (subcategoryId?.length ?? 0) > ID_MAX) return undefined;
   return {
-    accountId,
+    accountIds,
     categoryId,
     subcategoryId,
     currency,
@@ -73,7 +74,7 @@ export function operationsListRoutes() {
     const balance = new URL(c.req.url).searchParams.get("balance");
     if (!query || (balance !== null && balance !== "no")) return c.json(invalid, 400);
     const scope = c.get("scope");
-    if (query.accountId !== undefined && !(await scope.accounts.get(query.accountId))) {
+    if (query.accountIds !== undefined && !(await ownsAccounts(scope.accounts, query.accountIds))) {
       return c.json({ error: "account_not_found" }, 404);
     }
     // The balance of a row only means something in the whole account, in date order, unfiltered. `payeeId` is left to
@@ -81,7 +82,7 @@ export function operationsListRoutes() {
     // `balance=no`: the caller never shows it (the page of all the operations), so it is not computed.
     const wantsRunningBalance =
       balance !== "no" &&
-      query.accountId !== undefined &&
+      query.accountIds?.length === 1 &&
       query.sort === "date" &&
       query.from === undefined &&
       query.to === undefined &&

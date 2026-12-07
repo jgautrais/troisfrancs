@@ -1,10 +1,11 @@
 /**
- * The period and currency of the Summary, and their spelling in the address of the home page
- * (`?period=12m|<year>&currency=USD`, only what differs from the default). The address is the single source:
+ * The period, currency and accounts of the Summary, and their spelling in the address of the home page
+ * (`?period=12m|<year>&currency=USD&account=<id>&account=<id>`, only what differs from the default). The address is the single source:
  * reloading, sharing or going back gives the same view.
  */
 import { monthsOfYear } from "./summary-table";
 import { endOfMonth } from "./dashboard";
+import { parseAccounts } from "./account-view";
 
 /** `null`: the current calendar year (the default); "rolling": the 12 months ending with the current one; a number: that year. */
 export type Period = null | "rolling" | number;
@@ -13,6 +14,8 @@ export interface SummaryNav {
   period: Period;
   /** "" (the default: the currency with the most operations) or a currency code. */
   currency: string;
+  /** Ids of the accounts counted, all of the displayed currency when empty (it has no address of its own). */
+  accounts: string[];
 }
 
 export interface SummaryFacets {
@@ -20,7 +23,7 @@ export interface SummaryFacets {
   currencies: { currency: string; count: number }[];
 }
 
-export const DEFAULT_NAV: SummaryNav = { period: null, currency: "" };
+export const DEFAULT_NAV: SummaryNav = { period: null, currency: "", accounts: [] };
 
 const ROLLING = "12m";
 
@@ -31,6 +34,7 @@ export function parseSummaryNav(search: string): SummaryNav {
   return {
     period: period === ROLLING ? "rolling" : /^\d{4}$/.test(period) ? Number(period) : null,
     currency: /^[A-Z]{3}$/.test(currency) ? currency : "",
+    accounts: parseAccounts(params),
   };
 }
 
@@ -38,6 +42,7 @@ export function summaryNavSearch(nav: SummaryNav): string {
   const params = new URLSearchParams();
   if (nav.period !== null) params.set("period", nav.period === "rolling" ? ROLLING : String(nav.period));
   if (nav.currency !== "") params.set("currency", nav.currency);
+  for (const id of nav.accounts) params.append("account", id);
   const text = params.toString();
   return text ? `?${text}` : "";
 }
@@ -73,10 +78,33 @@ export function reconcileNav(nav: SummaryNav, facets: SummaryFacets, currentYear
   const period = typeof nav.period === "number" && !offeredYears(facets.years, currentYear).includes(nav.period) ? null : nav.period;
   const known = facets.currencies.some((c) => c.currency === nav.currency);
   const currency = known && nav.currency !== defaultCurrencyOf(facets.currencies) ? nav.currency : "";
-  return { period, currency };
+  return { period, currency, accounts: nav.accounts };
 }
 
-/** A currency chosen in the selector: the default one is spelled by the absence of the parameter. */
+interface AccountRef {
+  id: string;
+  currency: string;
+}
+
+/**
+ * The selection the workspace can honour: known accounts only (of `currency` once the answer told which one is shown),
+ * and none at all when it holds every account of that currency (the same figures, without a parameter).
+ */
+export function reconcileAccounts(nav: SummaryNav, accounts: readonly AccountRef[], currency: string | null): SummaryNav {
+  const offered = currency === null ? accounts : accounts.filter((a) => a.currency === currency);
+  const chosen = nav.accounts.filter((id) => offered.some((a) => a.id === id));
+  const all = currency !== null && chosen.length > 0 && offered.every((a) => chosen.includes(a.id));
+  const kept = all ? [] : chosen;
+  return kept.length === nav.accounts.length && !all ? nav : { ...nav, accounts: kept };
+}
+
+/** An account added to the selection or taken out of it; every account chosen is no selection. `offered`: the accounts of the displayed currency. */
+export function toggleSummaryAccount(nav: SummaryNav, id: string, offered: readonly AccountRef[]): SummaryNav {
+  const chosen = nav.accounts.includes(id) ? nav.accounts.filter((x) => x !== id) : [...nav.accounts, id];
+  return reconcileAccounts({ ...nav, accounts: chosen }, offered, offered[0]?.currency ?? null);
+}
+
+/** A currency chosen in the selector: the default one is spelled by the absence of the parameter. The accounts chosen belong to the other currency: the selection starts over. */
 export function chooseCurrency(nav: SummaryNav, currency: string, currencies: SummaryFacets["currencies"]): SummaryNav {
-  return { ...nav, currency: currency === defaultCurrencyOf(currencies) ? "" : currency };
+  return { ...nav, currency: currency === defaultCurrencyOf(currencies) ? "" : currency, accounts: [] };
 }

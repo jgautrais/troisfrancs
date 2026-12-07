@@ -8,9 +8,11 @@
   /**
    * A filter of the command bar (DESIGN.md, "Payees › Filters"): a token field holding the chosen value, and under it a
    * list unfolded in the flow on a phone, a panel on a wide screen. One component for the Category and the Payee
-   * filters; its value is a list of tokens in the field, one at most for now. `options` gets what is typed.
+   * filters; its value is a list of tokens in the field. `token` holds one at most (Category, Payee); `tokens`, with
+   * `multiple`, holds as many as chosen (Account): choosing a row toggles it and the list stays open, each token has its
+   * own "×" (`onremove`). `options` gets what is typed.
    */
-  let { id, label, placeholder, clearLabel, listLabel, token, options, onchoose, onclear }: {
+  let { id, label, placeholder, clearLabel, listLabel, token = null, tokens, multiple = false, removeLabel, options, onchoose, onclear, onremove }: {
     id: string;
     label: string;
     /** The empty state ("All payees"), shown while there is no token. */
@@ -18,11 +20,19 @@
     /** Name of the "×" button ("Clear: Payee"). */
     clearLabel: string;
     listLabel: string;
-    token: FacetToken | null;
+    token?: FacetToken | null;
+    tokens?: (FacetToken & { id: string })[];
+    multiple?: boolean;
+    /** Name of the "×" of one token of a multiple filter ("Remove: Courant"). */
+    removeLabel?: (token: FacetToken) => string;
     options: (query: string) => FacetOption<T>[];
     onchoose: (option: FacetOption<T>) => void;
     onclear: () => void;
+    /** Multiple only: a token's "×", or Backspace in the empty field (the last token). */
+    onremove?: (token: FacetToken & { id: string }) => void;
   } = $props();
+
+  const shownTokens = $derived<(FacetToken & { id?: string })[]>(multiple ? (tokens ?? []) : token ? [token] : []);
 
   let open = $state(false);
   let query = $state("");
@@ -71,9 +81,18 @@
   }
 
   function choose(row: FacetOption<T>) {
-    announcement = row.kind === "all" ? m.filter_unset() : m.filter_set({ name: row.label });
-    hide();
+    announcement = row.kind === "all" || (multiple && row.checked) ? m.filter_unset() : m.filter_set({ name: row.label });
+    // A multiple filter stays open to pick the next one, but "All" resets it and closes.
+    if (!multiple || row.kind === "all") hide();
+    else query = "";
     onchoose(row);
+    input?.focus();
+  }
+
+  function remove(t: FacetToken & { id?: string }) {
+    announcement = m.filter_unset();
+    hide();
+    onremove?.(t as FacetToken & { id: string });
     input?.focus();
   }
 
@@ -109,9 +128,10 @@
         if (open) hide();
         return;
       case "Backspace":
-        if (query === "" && token) {
+        if (query === "" && shownTokens.length > 0) {
           event.preventDefault();
-          clear();
+          if (multiple) remove(shownTokens[shownTokens.length - 1]);
+          else clear();
         }
         return;
     }
@@ -128,15 +148,15 @@
 
 <div class="tfilter" bind:this={root} data-open={open ? "" : undefined}>
   <span class="label" id="{id}-label">{label}</span>
-  <div class="tfilter-box">
-    {#if token}
-      <span class="tfilter-token" title={token.label}>
-        {#if token.swatch}<span class="dot" style:background-color={swatchColor(token.swatch)} aria-hidden="true"></span>
-        {:else if token.none}<span class="dot tfilter-dot-none" aria-hidden="true"></span>{/if}
-        <span class="tfilter-token-text">{#if token.parts}{token.parts[0]}<span aria-hidden="true">{" › "}</span><span class="sr-only">, </span>{token.parts[1]}{:else}{token.label}{/if}</span>
-        <button type="button" class="tfilter-x" aria-label={clearLabel} onclick={clear}>×</button>
+  <div class="tfilter-box" data-multiple={multiple ? "" : undefined}>
+    {#each shownTokens as t (t.id ?? "token")}
+      <span class="tfilter-token" title={t.label}>
+        {#if t.swatch}<span class="dot" style:background-color={swatchColor(t.swatch)} aria-hidden="true"></span>
+        {:else if t.none}<span class="dot tfilter-dot-none" aria-hidden="true"></span>{/if}
+        <span class="tfilter-token-text">{#if t.parts}{t.parts[0]}<span aria-hidden="true">{" › "}</span><span class="sr-only">, </span>{t.parts[1]}{:else}{t.label}{/if}</span>
+        <button type="button" class="tfilter-x" aria-label={multiple && removeLabel ? removeLabel(t) : clearLabel} onclick={() => (multiple ? remove(t) : clear())}>×</button>
       </span>
-    {/if}
+    {/each}
     <input
       bind:this={input}
       {id}
@@ -151,7 +171,7 @@
       aria-controls={listId}
       aria-autocomplete="list"
       aria-activedescendant={activeId}
-      placeholder={token ? undefined : placeholder}
+      placeholder={shownTokens.length > 0 ? undefined : placeholder}
       value={query}
       enterkeyhint="done"
       {oninput}
@@ -162,7 +182,7 @@
   </div>
   {#if open}
     <div class="tfilter-panel">
-      <ul id={listId} class="tfilter-list" role="listbox" aria-label={listLabel}>
+      <ul id={listId} class="tfilter-list" role="listbox" aria-label={listLabel} aria-multiselectable={multiple ? true : undefined}>
         {#each rows as row, index (row.key)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li id={optionId(row)} class="tfilter-row" role="option" aria-selected={row.checked} data-checked={row.checked ? "" : undefined} data-active={index === active ? "" : undefined}

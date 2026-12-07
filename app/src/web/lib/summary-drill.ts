@@ -5,6 +5,8 @@ import { operationsPath } from "./routes";
 
 export interface Drill {
   currency: string;
+  /** The accounts the Summary counts; absent or empty: all of them. */
+  accounts?: readonly string[];
   /** "YYYY-MM": that month entire. Else `from` and `to` (the whole period). */
   month?: string;
   from?: string;
@@ -23,6 +25,6 @@ export function drillHref(workspaceId: string, drill: Drill): string {
   const to = drill.month ? endOfMonth(`${drill.month}-01`) : (drill.to ?? "");
   const category = drill.categoryId === undefined ? "" : (drill.categoryId ?? NO_CATEGORY);
   const subcategory = category === "" || drill.categoryId === null || drill.subcategoryId === undefined ? "" : (drill.subcategoryId ?? NO_SUBCATEGORY);
-  const search = viewSearch({ ...DEFAULT_VIEW, from, to, category, subcategory, direction: drill.direction ?? "all", currency: drill.currency });
+  const search = viewSearch({ ...DEFAULT_VIEW, from, to, category, subcategory, direction: drill.direction ?? "all", accounts: [...(drill.accounts ?? [])], currency: drill.currency });
   return `${operationsPath(workspaceId)}${search}`;
 }

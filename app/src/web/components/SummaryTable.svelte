@@ -3,7 +3,9 @@
   import { fetchSummary } from "../lib/summary-api";
   import { fetchCategories } from "../lib/categories-api";
   import { drillHref, type Drill } from "../lib/summary-drill";
-  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileNav, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
+  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
+  import { accountRows, accountTokens } from "../lib/account-filter";
+  import TokenFilter from "./TokenFilter.svelte";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { currencyDigits, formatAmount } from "../../shared/money";
@@ -22,9 +24,10 @@
   /**
    * The Summary: twelve months by category, in one currency. Read-only; every figure links to the operations behind it.
    * The period and currency are `nav`, owned by the page (its address); `onnav` asks the page to change it (`replace`: without a history entry).
+   * `accounts`: the accounts of the workspace (null while they load): the selector offers those of the displayed currency.
    * `refreshKey` changes when the operations were modified elsewhere on the page.
    */
-  let { workspaceId, nav, today, refreshKey = 0, onnav }: { workspaceId: string; nav: SummaryNav; today: string; refreshKey?: number; onnav: (nav: SummaryNav, replace?: boolean) => void } = $props();
+  let { workspaceId, nav, accounts, today, refreshKey = 0, onnav }: { workspaceId: string; nav: SummaryNav; accounts: readonly { id: string; name: string; color: string; currency: string }[] | null; today: string; refreshKey?: number; onnav: (nav: SummaryNav, replace?: boolean) => void } = $props();
 
   const currentYear = $derived(Number(today.slice(0, 4)));
   const wanted = $derived(periodMonths(nav.period, today));
@@ -52,8 +55,14 @@
     const list = wanted;
     const { from, to } = bounds;
     void refreshKey;
+    // The accounts of an address are checked against the workspace's own before they are asked for (an unknown one is a 404).
+    // Without a selection the list is not read: the table does not wait for it, nor is it fetched again when it arrives.
+    const known = asked.accounts.length > 0 ? accounts : [];
+    if (known === null) return;
+    const unknownGone = reconcileAccounts(asked, known, null);
+    if (unknownGone !== asked) return onnav(unknownGone, true);
     const isLatest = next();
-    Promise.all([fetchSummary(id, from, to, asked.currency), fetchCategories(id)])
+    Promise.all([fetchSummary(id, from, to, asked.currency, asked.accounts), fetchCategories(id)])
       .catch(() => [null, null] as const)
       .then(([answer, tree]) => {
         if (!isLatest()) return;
@@ -62,8 +71,8 @@
           return;
         }
         // An address naming a year or a currency the workspace has not (or the default currency): back to the default, then fetched again.
-        const fixed = reconcileNav(asked, answer, currentYear);
-        if (fixed.period !== asked.period || fixed.currency !== asked.currency) return onnav(fixed, true);
+        const fixed = reconcileAccounts(reconcileNav(asked, answer, currentYear), known, answer.currency);
+        if (fixed.period !== asked.period || fixed.currency !== asked.currency || fixed.accounts.join() !== asked.accounts.join()) return onnav(fixed, true);
         facets = { years: answer.years, currencies: answer.currencies };
         currency = answer.currency;
         months = list;
@@ -86,7 +95,9 @@
   const nameOf = (row: SummaryRowView, sub: boolean) =>
     row.kind === "none" ? (sub ? m.summary_none_subcategory() : m.summary_none_category()) : row.name;
   const key = (direction: string, row: SummaryRowView) => `${direction}:${row.id}`;
-  const href = (drill: Omit<Drill, "currency">) => drillHref(workspaceId, { currency: cur, ...drill });
+  const href = (drill: Omit<Drill, "currency" | "accounts">) => drillHref(workspaceId, { currency: cur, accounts: nav.accounts, ...drill });
+  /** The accounts of the displayed currency: what the selector offers. */
+  const offered = $derived((accounts ?? []).filter((a) => a.currency === cur));
   const span = $derived(periodBounds(months));
   /** The whole table period of a figure: both bounds, 12 months. */
   const whole = $derived({ from: span.from, to: span.to });
@@ -172,6 +183,16 @@
         <option value="12m">{m.summary_period_rolling()}</option>
       </select>
     </div>
+    {#if offered.length > 1}
+      <div class="field-small sum-accounts">
+        <TokenFilter id="summary-accounts" label={m.summary_accounts_label()} placeholder={m.filter_account_all()} clearLabel={m.accfilter_clear()} listLabel={m.accfilter_list()}
+          multiple tokens={accountTokens(nav.accounts, offered)} removeLabel={(t) => m.accfilter_remove({ name: t.label })}
+          options={() => accountRows(nav.accounts, offered, m.filter_account_all())}
+          onchoose={(o) => onnav(o.kind === "all" ? { ...nav, accounts: [] } : toggleSummaryAccount(nav, o.value, offered))}
+          onremove={(t) => onnav(toggleSummaryAccount(nav, t.id, offered))}
+          onclear={() => onnav({ ...nav, accounts: [] })} />
+      </div>
+    {/if}
     {#if facets.currencies.length > 1}
       <div class="field-small">
         <label class="label" for="summary-currency">{m.summary_currency_label()}</label>
