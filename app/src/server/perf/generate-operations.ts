@@ -21,6 +21,8 @@ const SUBCATEGORIES = 3;
 export const PAYEES = 300;
 const NO_PAYEE_PERCENT = 33;
 const NO_DESCRIPTION_PERCENT = 30;
+/** One transfer for this many operations of the smaller of the first two accounts. */
+const TRANSFER_DIVISOR = 20;
 
 /** Free-text labels, with accents and mixed case; a number is appended to each one. */
 const LABELS = [
@@ -123,6 +125,26 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
         case when h8 % 100 >= ${NO_PAYEE_PERCENT} then ${workspaceId} || '_p' || (1 + (h8 / 100) % ${PAYEES}) end
       from dated`);
     accounts.push({ id, name, operations: size });
+  }
+  // Transfers: the first operations of the first two accounts, paired by row number (5% of the smaller account), become
+  // the two sides of a transfer of the same date, absolute amount, description and cleared flag, with no category or payee.
+  const [first, second] = accounts;
+  const pairs = first && second ? Math.floor(Math.min(first.operations, second.operations) / TRANSFER_DIVISOR) : 0;
+  if (pairs > 0) {
+    await db.execute(sql`insert into transfer (id, workspace_id) select ${workspaceId} || '_t' || g, ${workspaceId} from generate_series(1, ${pairs}) as g`);
+    for (const [account, sign] of [[first, -1], [second, 1]] as const) {
+      await db.execute(sql`
+        with source as (
+          select g, o.date, abs(o.amount) as amount, o.cleared, coalesce(o.description, 'Virement épargne ' || g) as description
+          from generate_series(1, ${pairs}) as g
+          join operation o on o.id = ${first.id} || '_' || lpad(g::text, 7, '0')
+        )
+        update operation t
+        set transfer_id = ${workspaceId} || '_t' || source.g, amount = ${sign} * source.amount, date = source.date,
+          description = source.description, cleared = source.cleared, category_id = null, subcategory_id = null, payee_id = null
+        from source
+        where t.id = ${account.id} || '_' || lpad(source.g::text, 7, '0')`);
+    }
   }
   // What autovacuum does soon after a bulk load: fresh statistics, and the visibility map that index-only scans need.
   await db.execute(sql`vacuum analyze operation`);
