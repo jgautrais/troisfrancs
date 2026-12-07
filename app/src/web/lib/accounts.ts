@@ -16,6 +16,8 @@ export function sortAccounts<T extends Account>(accounts: T[]): T[] {
 
 /** An account as the list answers: the server computes every balance, in minor units. */
 export interface AccountWithBalances extends Account {
+  /** Transfers with this account as source or target: they become plain operations when it is deleted. */
+  transferCount: number;
   /** Opening balance plus the operations up to today. */
   balance: number;
   /** Opening balance plus the cleared operations, whatever their date. */

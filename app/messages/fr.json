@@ -123,6 +123,8 @@
   "account_delete": "Supprimer",
   "account_delete_title": "Supprimer « {name} »",
   "account_delete_warning": "La suppression est définitive : ce compte, ses transactions et son solde seront supprimés et ne pourront pas être récupérés.",
+  "account_delete_transfers_one": "1 virement deviendra une opération simple sur l'autre compte, libellée « Virement vers {name} » ou « Virement depuis {name} ».",
+  "account_delete_transfers_many": "{count} virements deviendront des opérations simples sur les autres comptes, libellées « Virement vers {name} » ou « Virement depuis {name} ».",
   "account_delete_confirm_label": "Pour confirmer, retapez",
   "account_delete_submit": "Supprimer définitivement",
   "account_dialog_loading": "Chargement…",

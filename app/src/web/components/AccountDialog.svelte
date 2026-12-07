@@ -45,6 +45,8 @@
   /** `form` or the permanent deletion confirmation. */
   let view = $state<"form" | "delete">("form");
   let typed = $state("");
+  /** Transfers the deletion turns into plain operations (the list was read when the dialog opened). */
+  const transferCount = $derived(list?.accounts.find((a) => a.id === account?.id)?.transferCount ?? 0);
   const canDelete = $derived(!!account && accountConfirmationMatches(typed, account.name));
   const nameInvalid = $derived(["account_error_empty", "account_error_too_long", "account_error_taken", "account_error_name_invalid"].includes(error ?? ""));
   const currencyChanged = $derived(!!account && currency !== account.currency);
@@ -126,6 +128,11 @@
     <form class="flex flex-col gap-4" onsubmit={confirmDelete}>
       <h2 id="account-dialog-title" class="text-xl">{m.account_delete_title({ name: account.name })}</h2>
       <p class="alert alert-danger">{m.account_delete_warning()}</p>
+      {#if transferCount > 0}
+        <p class="text-sm" data-testid="account-delete-transfers">
+          {transferCount === 1 ? m.account_delete_transfers_one({ name: account.name }) : m.account_delete_transfers_many({ count: transferCount, name: account.name })}
+        </p>
+      {/if}
       <label class="label flex flex-col gap-2"><span>{m.account_delete_confirm_label()} <span class="typed-name">{account.name}</span></span>
         <input name="confirm" class="input" bind:value={typed} autocomplete="off" />
       </label>

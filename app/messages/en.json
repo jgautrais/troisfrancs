@@ -123,6 +123,8 @@
   "account_delete": "Delete",
   "account_delete_title": "Delete “{name}”",
   "account_delete_warning": "Deletion is permanent: this account, its transactions and its balance will be removed and cannot be recovered.",
+  "account_delete_transfers_one": "1 transfer will become a plain transaction on the other account, described “Virement vers {name}” or “Virement depuis {name}”.",
+  "account_delete_transfers_many": "{count} transfers will become plain transactions on the other accounts, described “Virement vers {name}” or “Virement depuis {name}”.",
   "account_delete_confirm_label": "To confirm, retype",
   "account_delete_submit": "Delete permanently",
   "account_dialog_loading": "Loading…",
