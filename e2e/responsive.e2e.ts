@@ -134,6 +134,20 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
     expect(box && box.x >= 0 && box.x + box.width <= 390, `button ${name}: ${JSON.stringify(box)}`).toBe(true);
   }
   expect(await fr.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "edit dialog: sideways overflow").toBeLessThanOrEqual(0);
+  // The transfer mode in French (a second account is needed for a target): the switch, the two account fields and the
+  // buttons stay inside the sheet, and the cells of the switch are 44 px high.
+  await fr.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await fr.getByRole("button", { name: "Ajouter", exact: true }).first().click();
+  const transfer = fr.locator("dialog.sheet");
+  await transfer.locator(".mode-option", { hasText: "Virement" }).click();
+  await expect(transfer.getByRole("heading", { name: "Nouveau virement" })).toBeVisible();
+  for (const name of ["Annuler", "Ajouter"]) {
+    const box = await transfer.getByRole("button", { name, exact: true }).boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 390, `transfer button ${name}: ${JSON.stringify(box)}`).toBe(true);
+  }
+  for (const cell of await transfer.locator(".mode-option").all()) expect((await cell.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await fr.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "transfer dialog: sideways overflow").toBeLessThanOrEqual(0);
   await french.close();
   await context.close();
 });
