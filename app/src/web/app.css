@@ -364,6 +364,14 @@
   .counter[data-over="true"] { color: var(--alert-danger); }
   .pointed-field { display: flex; min-height: 2.75rem; align-items: center; gap: var(--space-2); cursor: pointer; }
   @media (max-width: 760px) { .sheet-body { grid-template-columns: minmax(0, 1fr); } }
+  /* Switch Transaction / Transfer: two radio cells side by side, the chosen one filled with ink (DESIGN.md). */
+  .mode-switch { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .mode-options { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
+  .mode-option { display: flex; min-height: 2.75rem; align-items: center; justify-content: center; padding: 0 var(--space-3); font-size: var(--text-sm); color: var(--ink); cursor: pointer; }
+  .mode-option + .mode-option { border-left: 1px solid var(--ink); }
+  .mode-option:hover { background: var(--bg-active); }
+  .mode-option:has(input:checked) { font-weight: var(--weight-semibold); color: var(--bg-paper); background: var(--ink); }
+  .mode-option:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -4px; }
 
   @keyframes flash { from { background: var(--bg-active); } }
   @media (prefers-reduced-motion: reduce) { .jr-row[data-flash] { animation: none; } }

@@ -485,5 +485,21 @@
   "accfilter_remove": "Retirer : {name}",
   "operation_filter_currency": "Devise",
   "filter_currency_all": "Toutes les devises",
-  "catfilter_no_subcategory": "Sans sous-catégorie"
+  "catfilter_no_subcategory": "Sans sous-catégorie",
+  "transfer_mode_label": "Type",
+  "transfer_mode_operation": "Transaction",
+  "transfer_mode_transfer": "Virement",
+  "transfer_dialog_new_title": "Nouveau virement",
+  "transfer_dialog_edit_title": "Modifier le virement",
+  "transfer_field_source": "Compte source",
+  "transfer_field_target": "Compte cible",
+  "transfer_target_hint": "Seuls les comptes de même monnaie que le compte source sont proposés.",
+  "transfer_no_target": "Aucun autre compte dans la monnaie du compte source : un virement n'est pas possible. Créez d'abord un second compte dans cette monnaie.",
+  "transfer_error_amount": "Le montant est obligatoire et doit être supérieur à zéro.",
+  "transfer_error_target": "Choisissez le compte cible.",
+  "transfer_error_same": "Le compte cible doit être différent du compte source.",
+  "transfer_error_currency": "Ce compte n'a pas la même monnaie que le compte source.",
+  "transfer_error_gone": "Ce virement n'existe plus.",
+  "transfer_saved": "Virement enregistré.",
+  "transfer_deleted": "Virement supprimé."
 }

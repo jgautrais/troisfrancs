@@ -7,7 +7,7 @@ const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
   restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoredNoPayeeCategory: "no payee nor category",
   restoredNoPayeeSubcategory: "no payee nor subcategory", restoredNoPayeeNamedCategory: "no payee nor category, named",
-  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error",
+  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted",
 };
 const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
@@ -116,4 +116,12 @@ test("the undo says so when both the payee and a category level are gone, whatev
     await flow.restore({ ...op, description, payeeId: "p1", payeeName: "Boulangerie" });
     expect(toasts[0].message).toBe(expected);
   }
+});
+
+test("a saved transfer shows its toast, flashes its source side and reloads; a deleted one reloads", () => {
+  const { flow, log } = setup();
+  flow.transferSaved({ sourceOperationId: "s1" });
+  expect(log).toEqual(["toast:transfer saved", "flash:s1", "refresh"]);
+  flow.transferDeleted();
+  expect(log.slice(3)).toEqual(["toast:transfer deleted", "refresh"]);
 });

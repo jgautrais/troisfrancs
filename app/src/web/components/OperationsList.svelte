@@ -28,6 +28,7 @@
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
+  import { transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { categoryOptions, categoryToken, reconcileCategoryFilter } from "../lib/category-filter";
@@ -218,7 +219,7 @@
   const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
 
   // ---- Dialog, toast, flash, announcements ----
-  let dialog = $state<{ operation?: OperationRow } | null>(null);
+  let dialog = $state<{ operation?: OperationRow; transfer?: TransferValues } | null>(null);
   let toast = $state<ToastData | null>(null);
   let flashId = $state<string | null>(null);
   let announce = $state("");
@@ -253,6 +254,8 @@
       restoredNoPayeeNamedCategory: m.operation_restored_no_payee_named_category(),
       restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
       restoreError: m.operation_restore_error(),
+      transferSaved: m.transfer_saved(),
+      transferDeleted: m.transfer_deleted(),
     }),
   );
   const { saved, remove } = flow;
@@ -284,9 +287,12 @@
     onchanged();
   }
 
+  /** The dialog of a row: a side of a transfer opens the whole transfer, any other row its operation. */
+  const dialogFor = (row: OperationRow) => (row.transfer ? { transfer: transferFromRow({ ...row, transfer: row.transfer }) } : { operation: row });
+
   function openRow(event: MouseEvent, row: OperationRow) {
     if ((event.target as HTMLElement).closest("input, button, a")) return;
-    dialog = { operation: row };
+    dialog = dialogFor(row);
   }
 
   // ---- Keyboard shortcuts (DESIGN.md) ----
@@ -322,7 +328,7 @@
         }
         return;
       case "Enter":
-        if (operation && target === row) dialog = { operation };
+        if (operation && target === row) dialog = dialogFor(operation);
         return;
       case "Delete":
       case "Backspace":
@@ -502,7 +508,7 @@
           </div>
           <div role="cell" class="jr-desc">
             {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
-            <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = { operation: r })}><OperationText {thread} /></button>
+            <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = dialogFor(r))}><OperationText {thread} /></button>
             {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}
             {#if late > 0}<span class="jr-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
           </div>
@@ -560,10 +566,10 @@
 
 {#if dialog}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} accountId={newOperationAccountId} {today}
+    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} transfer={dialog.transfer} transferSourceId={accountId ?? ""} accountId={newOperationAccountId} {today}
       bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
       bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
-      onsaved={saved} ondelete={remove} onclose={() => (dialog = null)} />
+      onsaved={saved} ondelete={remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={() => (dialog = null)} />
   {/key}
 {/if}
 

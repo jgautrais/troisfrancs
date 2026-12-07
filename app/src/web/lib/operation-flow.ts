@@ -23,6 +23,9 @@ export interface FlowTexts {
   restoredNoPayeeNamedCategory: string;
   restoredNoPayeeNamedSubcategory: string;
   restoreError: string;
+  /** A transfer was saved or deleted from the dialog (no undo: the list flow of the transfers is separate). */
+  transferSaved: string;
+  transferDeleted: string;
 }
 
 /** What the flow asks of the page that hosts the dialog. */
@@ -119,5 +122,18 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
     host.toast(undoToast(t.deleted, t.undo, () => restore(operation)));
   }
 
-  return { saved, remove, restore };
+  /** A transfer saved in the dialog: the toast, a flash on its source side, and the lists and balances again. */
+  function transferSaved(transfer: { sourceOperationId: string }) {
+    host.toast(plainToast(texts().transferSaved));
+    host.flash(transfer.sourceOperationId);
+    host.refresh();
+  }
+
+  /** A transfer deleted from the dialog (both sides are gone). */
+  function transferDeleted() {
+    host.toast(plainToast(texts().transferDeleted));
+    host.refresh();
+  }
+
+  return { saved, remove, restore, transferSaved, transferDeleted };
 }

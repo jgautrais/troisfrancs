@@ -9,6 +9,8 @@ export interface OperationRow extends OperationValues, CategoryLabel {
   currency: string;
   /** Balance of the account after this operation; null when the API does not compute it for the query. */
   runningBalance: number | null;
+  /** Set on each side of a transfer (its id and the account of the other side), null for an ordinary operation. */
+  transfer?: { id: string; counterpartAccountId: string } | null;
 }
 
 export interface OperationPage {

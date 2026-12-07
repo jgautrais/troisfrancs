@@ -3,6 +3,19 @@
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
   import { createOperation, updateOperation } from "../lib/operations-api";
+  import { createTransfer, deleteTransfer, updateTransfer, type StoredTransfer } from "../lib/transfers-api";
+  import {
+    newTransferFields,
+    reconcileTarget,
+    targetAccounts,
+    transferChanges,
+    transferErrorKey,
+    transferFields,
+    transferPayload,
+    validateTransferForm,
+    type TransferField,
+    type TransferValues,
+  } from "../lib/transfer-form";
   import { fetchPayees, type Payee } from "../lib/payees-api";
   import { fetchCategories } from "../lib/categories-api";
   import { NOT_FILED, type CategoryNode, type Filing } from "../lib/category-manage";
@@ -32,11 +45,19 @@
    * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
    * the screen (DESIGN.md, "Operation dialog"). `onsaved` gets the stored operation, `ondelete` is called for the
    * Delete button (the page deletes and offers the undo), `onclose` when the dialog goes away.
+   *
+   * The same dialog edits a transfer: a new one through the "Transfer" choice of the switch (offered on creation
+   * only), an existing one when `transfer` is given (the entry point of the lists: `transferFromRow`). A transfer is
+   * saved and deleted by the dialog itself (`ontransfersaved`, `ontransferdeleted`).
    */
-  let { workspaceId, accounts, operation, accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, onclose }: {
+  let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, ontransfersaved, ontransferdeleted, onclose }: {
     workspaceId: string;
     accounts: Account[];
     operation?: OperationValues & Partial<CategoryLabel>;
+    /** A transfer to edit: the dialog opens in transfer mode with its values. */
+    transfer?: TransferValues;
+    /** Source account preselected for a new transfer: the account of the page, none elsewhere. */
+    transferSourceId?: string;
     /** Account preselected for a new operation. */
     accountId: string;
     today: string;
@@ -50,6 +71,8 @@
     recentPayees?: string[];
     onsaved: (operation: OperationValues, created: boolean) => void;
     ondelete?: (operation: OperationValues) => void;
+    ontransfersaved?: (transfer: StoredTransfer, created: boolean) => void;
+    ontransferdeleted?: () => void;
     onclose: () => void;
   } = $props();
 
@@ -60,8 +83,20 @@
 
   // The dialog is remounted for each operation (`{#key}` in the page): the initial values are read once.
   const initial = untrack(() => operation);
+  const initialTransfer = untrack(() => transfer);
+  /** An existing item keeps its kind: the switch is offered on creation only. */
+  const editing = initial !== undefined || initialTransfer !== undefined;
+  let mode = $state<"operation" | "transfer">(initialTransfer ? "transfer" : "operation");
+  const asTransfer = $derived(mode === "transfer");
   const initialMark = initial ? markOfRow({ categoryName: null, categorySwatch: null, subcategoryName: null, ...initial }) : null;
-  const start = untrack(() => (initial ? operationFields(initial) : newOperationFields(today, accountId)));
+  const start = untrack(() => {
+    if (initial) return operationFields(initial);
+    const fields = newOperationFields(today, accountId);
+    if (!initialTransfer) return fields;
+    const t = transferFields(initialTransfer);
+    return { ...fields, date: t.date, description: t.description, amount: t.amount, negative: false, cleared: t.cleared };
+  });
+  const tstart = untrack(() => (initialTransfer ? transferFields(initialTransfer) : newTransferFields(today, transferSourceId)));
   let date = $state(start.date);
   let description = $state(start.description);
   let account = $state(start.accountId);
@@ -69,14 +104,26 @@
   let cleared = $state(start.cleared);
   let filing = $state<Filing>(start.filing);
   let payeeId = $state<string | null>(start.payeeId);
-  let errors = $state<FieldError[]>([]);
+  let source = $state(tstart.sourceId);
+  let target = $state(tstart.targetId);
+  let errors = $state<{ field: OperationField | TransferField; key: string }[]>([]);
   let formError = $state<string | null>(null);
   let busy = $state(false);
 
   const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
-  const currency = $derived(accounts.find((a) => a.id === account)?.currency ?? offered[0]?.currency ?? "EUR");
-  const errorOf = (field: OperationField) => errors.find((e) => e.field === field);
-  const fieldIds: Record<OperationField, string> = {
+  const currency = $derived(accounts.find((a) => a.id === (asTransfer ? source : account))?.currency ?? offered[0]?.currency ?? "EUR");
+  const errorOf = (field: OperationField | TransferField) => errors.find((e) => e.field === field);
+  /** The accounts a transfer can go to, for the source chosen; none left when the source is alone in its currency. */
+  const targets = $derived(targetAccounts(accounts, source));
+  const noTarget = $derived(asTransfer && source !== "" && targets.length === 0);
+  // Changing the source recomputes the targets; a target that is no longer valid (other currency, or the source) is cleared.
+  $effect(() => {
+    const next = reconcileTarget(accounts, source, target);
+    if (next !== target) target = next;
+  });
+  const fieldIds: Record<OperationField | TransferField, string> = {
+    source: "transfer-source",
+    target: "transfer-target",
     amount: "operation-amount",
     payee: "operation-payee",
     description: "operation-description",
@@ -130,9 +177,64 @@
     if (first) document.getElementById(fieldIds[first.field])?.focus();
   }
 
+  /** The switch: the amount is signed for a transaction and above zero for a transfer; errors of the other mode go. */
+  function choose(next: "operation" | "transfer") {
+    if (next === mode) return;
+    mode = next;
+    errors = [];
+    formError = null;
+    if (amount !== null) amount = Math.abs(amount);
+  }
+
+  async function saveTransfer() {
+    const fields = { date, description, sourceId: source, targetId: target, amount, cleared };
+    errors = validateTransferForm(fields, accounts);
+    if (errors.length) return focusFirstError();
+    const changes = initialTransfer ? transferChanges(fields, initialTransfer) : null;
+    if (changes && Object.keys(changes).length === 0) return dialog.close();
+    busy = true;
+    let out: Awaited<ReturnType<typeof createTransfer>>;
+    try {
+      out = initialTransfer ? await updateTransfer(workspaceId, initialTransfer.id, changes!) : await createTransfer(workspaceId, transferPayload(fields));
+    } catch {
+      out = { code: "network" };
+    } finally {
+      busy = false;
+    }
+    if ("code" in out) {
+      const { field, key } = transferErrorKey(out.code);
+      if (field) errors = [{ field, key }];
+      else formError = key;
+      return focusFirstError();
+    }
+    ontransfersaved?.(out.transfer, !initialTransfer);
+    dialog.close();
+  }
+
+  async function removeTransfer() {
+    if (!initialTransfer || busy) return;
+    busy = true;
+    let code: string | null;
+    try {
+      code = await deleteTransfer(workspaceId, initialTransfer.id);
+    } catch {
+      code = "network";
+    } finally {
+      busy = false;
+    }
+    if (code && code !== "transfer_not_found") {
+      formError = transferErrorKey(code).key;
+      return;
+    }
+    ontransferdeleted?.();
+    dialog.close();
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    formError = null;
+    if (asTransfer) return saveTransfer();
     const fields = { date, description, accountId: account, amount, negative: false, cleared, filing, payeeId };
     formError = null;
     errors = validateOperationForm(fields);
@@ -162,6 +264,7 @@
   }
 
   function remove() {
+    if (initialTransfer) return void removeTransfer();
     if (!initial) return;
     ondelete?.(initial);
     dialog.close();
@@ -184,16 +287,35 @@
 <dialog bind:this={dialog} class="sheet" aria-labelledby="operation-dialog-title" {onclose} {onkeydown} onclick={onbackdrop}>
   <form bind:this={form} class="sheet-form" onsubmit={save} novalidate>
     <header class="sheet-head">
-      <h2 id="operation-dialog-title" class="m-0 text-xl">{initial ? m.operation_dialog_edit_title() : m.operation_dialog_new_title()}</h2>
+      <h2 id="operation-dialog-title" class="m-0 text-xl">{asTransfer ? (initialTransfer ? m.transfer_dialog_edit_title() : m.transfer_dialog_new_title()) : initial ? m.operation_dialog_edit_title() : m.operation_dialog_new_title()}</h2>
       <button type="button" class="sheet-close" aria-label={m.operation_close()} onclick={() => dialog.close()}>×</button>
     </header>
 
     <div class="sheet-body">
+      {#if !editing}
+        <fieldset class="sheet-wide mode-switch" data-testid="operation-mode">
+          <legend class="label mb-2 p-0">{m.transfer_mode_label()}</legend>
+          <div class="mode-options">
+            <label class="mode-option">
+              <input type="radio" name="operation-mode" value="operation" class="sr-only" checked={!asTransfer} onchange={() => choose("operation")} />
+              <span>{m.transfer_mode_operation()}</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="operation-mode" value="transfer" class="sr-only" checked={asTransfer} onchange={() => choose("transfer")} />
+              <span>{m.transfer_mode_transfer()}</span>
+            </label>
+          </div>
+        </fieldset>
+      {/if}
+
       <div class="sheet-wide">
-        <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial} showEmpty={errorOf("amount") !== undefined && amount === null} />
+        {#key mode}
+          <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial && !asTransfer} showEmpty={errorOf("amount") !== undefined && amount === null} />
+        {/key}
         {#if errorOf("amount") && amount !== null}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
       </div>
 
+      {#if !asTransfer}
       <div class="sheet-wide flex flex-col gap-2">
         <div class="flex items-center justify-between gap-3">
           <label class="label" for={fieldIds.payee}>{m.payee_label()}</label>
@@ -203,6 +325,7 @@
           invalid={!!errorOf("payee")} describedBy={errorOf("payee") ? "operation-payee-error" : undefined} />
         {#if errorOf("payee")}<p id="operation-payee-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("payee")!.key)}</p>{/if}
       </div>
+      {/if}
 
       <div class="sheet-wide flex flex-col gap-2">
         <label class="label" for={fieldIds.description}>{m.operation_field_description()}</label>
@@ -216,6 +339,7 @@
         {#if errorOf("description")}<p id="operation-description-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("description")!.key)}</p>{/if}
       </div>
 
+      {#if !asTransfer}
       <div class="sheet-wide flex flex-col gap-2">
         <div class="flex items-center justify-between gap-3">
           <label class="label" for={fieldIds.category}>{m.catpick_label()}</label>
@@ -225,8 +349,29 @@
           invalid={!!errorOf("category")} describedBy={errorOf("category") ? "operation-category-error" : undefined} />
         {#if errorOf("category")}<p id="operation-category-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("category")!.key)}</p>{/if}
       </div>
+      {:else}
+      <div class="flex flex-col gap-2">
+        <label class="label" for={fieldIds.source}>{m.transfer_field_source()}</label>
+        <AccountPicker id={fieldIds.source} {accounts} bind:value={source}
+          invalid={!!errorOf("source")} describedBy={errorOf("source") ? "transfer-source-error" : undefined} />
+        {#if errorOf("source")}<p id="transfer-source-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("source")!.key)}</p>{/if}
+      </div>
 
       <div class="flex flex-col gap-2">
+        {#if noTarget}
+          <span class="label">{m.transfer_field_target()}</span>
+          <p id="transfer-no-target" class="m-0 text-sm text-ink" role="status" data-testid="transfer-no-target">{m.transfer_no_target()}</p>
+        {:else}
+          <label class="label" for={fieldIds.target}>{m.transfer_field_target()}</label>
+          <AccountPicker id={fieldIds.target} accounts={targets} bind:value={target}
+            invalid={!!errorOf("target")} describedBy="transfer-target-hint{errorOf('target') ? ' transfer-target-error' : ''}" />
+          <p id="transfer-target-hint" class="m-0 text-sm text-ink-muted">{m.transfer_target_hint()}</p>
+          {#if errorOf("target")}<p id="transfer-target-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("target")!.key)}</p>{/if}
+        {/if}
+      </div>
+      {/if}
+
+      <div class="flex flex-col gap-2" class:sheet-wide={asTransfer}>
         <label class="label" for={fieldIds.date}>{m.operation_field_date()}</label>
         <input id={fieldIds.date} type="date" class="input" use:datePicker bind:value={date}
           aria-invalid={errorOf("date") ? "true" : undefined}
@@ -235,6 +380,7 @@
         {#if errorOf("date")}<p id="operation-date-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("date")!.key)}</p>{/if}
       </div>
 
+      {#if !asTransfer}
       <div class="flex flex-col gap-2">
         <label class="label" for={fieldIds.account}>{m.operation_field_account()}</label>
         <AccountPicker id={fieldIds.account} accounts={offered} bind:value={account}
@@ -242,6 +388,7 @@
         {#if initial}<p id="operation-account-hint" class="m-0 text-sm text-ink-muted">{m.operation_account_hint()}</p>{:else}<span id="operation-account-hint" hidden></span>{/if}
         {#if errorOf("account")}<p id="operation-account-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("account")!.key)}</p>{/if}
       </div>
+      {/if}
 
       <label class="sheet-wide pointed-field">
         <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={(next) => (cleared = next)} />
@@ -252,11 +399,11 @@
     </div>
 
     <footer class="sheet-foot">
-      {#if initial}
+      {#if editing}
         <button type="button" class="btn btn-danger mr-auto" onclick={remove}>{m.operation_delete()}</button>
       {/if}
       <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>
-      <button type="submit" class="btn btn-primary" disabled={busy}>{initial ? m.account_save_submit() : m.operation_add_submit()}</button>
+      <button type="submit" class="btn btn-primary" disabled={busy || noTarget}>{editing ? m.account_save_submit() : m.operation_add_submit()}</button>
     </footer>
   </form>
 </dialog>

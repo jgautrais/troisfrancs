@@ -41,6 +41,7 @@
   import { shortcutAllowed } from "../lib/shortcut-guard";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
+  import { transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import type { ToastData } from "../lib/toast";
@@ -76,7 +77,7 @@
   let announcement = $state("");
   let toast = $state<{ message: string; action?: { label: string; run: () => void }; duration?: number } | null>(null);
   /** The transaction being edited in the dialog (the same dialog as on the account page). */
-  let dialog = $state<{ operation?: HomeOperation } | null>(null);
+  let dialog = $state<{ operation?: HomeOperation; transfer?: TransferValues } | null>(null);
   let categories = $state<CategoryNode[] | null>(null);
   let payees = $state<Payee[] | null>(null);
   /** Bumped when an operation was saved or deleted: the Summary is fetched again. */
@@ -249,6 +250,8 @@
       restoredNoPayeeNamedCategory: m.operation_restored_no_payee_named_category(),
       restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
       restoreError: m.operation_restore_error(),
+      transferSaved: m.transfer_saved(),
+      transferDeleted: m.transfer_deleted(),
     }),
   );
 
@@ -270,7 +273,7 @@
   function edit(row: HomeOperation) {
     if (!loaded || loaded === "error") return;
     if (held) flushHold();
-    dialog = { operation: row };
+    dialog = row.transfer ? { transfer: transferFromRow({ ...row, transfer: row.transfer }) } : { operation: row };
   }
 
   /** The new transaction dialog opens on the first account as listed; with no account there is nothing to add to. */
@@ -451,8 +454,8 @@
 
 {#if dialog && loaded && loaded !== "error"}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} accountId={dialog.operation?.accountId ?? accounts[0].id} {today}
-      bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} onclose={closeDialog} />
+    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? accounts[0].id} {today}
+      bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={closeDialog} />
   {/key}
 {/if}
 

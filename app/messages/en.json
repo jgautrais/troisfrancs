@@ -485,5 +485,21 @@
   "accfilter_remove": "Remove: {name}",
   "operation_filter_currency": "Currency",
   "filter_currency_all": "All currencies",
-  "catfilter_no_subcategory": "No subcategory"
+  "catfilter_no_subcategory": "No subcategory",
+  "transfer_mode_label": "Type",
+  "transfer_mode_operation": "Transaction",
+  "transfer_mode_transfer": "Transfer",
+  "transfer_dialog_new_title": "New transfer",
+  "transfer_dialog_edit_title": "Edit the transfer",
+  "transfer_field_source": "From account",
+  "transfer_field_target": "To account",
+  "transfer_target_hint": "Only accounts in the same currency as the source account are offered.",
+  "transfer_no_target": "There is no other account in the currency of the source account, so a transfer is not possible. Create a second account in this currency first.",
+  "transfer_error_amount": "The amount is required and must be above zero.",
+  "transfer_error_target": "Choose the account to transfer to.",
+  "transfer_error_same": "The target account must differ from the source account.",
+  "transfer_error_currency": "This account is not in the currency of the source account.",
+  "transfer_error_gone": "This transfer no longer exists.",
+  "transfer_saved": "Transfer saved.",
+  "transfer_deleted": "Transfer deleted."
 }

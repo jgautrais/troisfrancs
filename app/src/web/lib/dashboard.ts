@@ -19,6 +19,8 @@ export interface HomeOperation extends CategoryLabel {
   payeeId: string | null;
   payeeName: string | null;
   cleared: boolean;
+  /** Set on each side of a transfer, null for an ordinary operation. */
+  transfer?: { id: string; counterpartAccountId: string } | null;
   accountName: string;
   accountColor: string;
   currency: string;
