@@ -310,7 +310,7 @@
 
       <div class="sheet-wide">
         {#key mode}
-          <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial && !asTransfer} showEmpty={errorOf("amount") !== undefined && amount === null} />
+          <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial && !asTransfer} unsigned={asTransfer} showEmpty={errorOf("amount") !== undefined && amount === null} />
         {/key}
         {#if errorOf("amount") && amount !== null}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
       </div>

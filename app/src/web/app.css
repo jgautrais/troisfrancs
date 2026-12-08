@@ -267,6 +267,7 @@
   .amount-field::placeholder { color: var(--ink-muted); }
   .amount-box[data-tone="pos"] .amount-field { color: var(--amount-pos); }
   .amount-box[data-tone="neg"] .amount-field { color: var(--amount-neg); }
+  .amount-box[data-tone="neutral"] .amount-field { color: var(--ink); }
   .amount-clear {
     min-width: 2.75rem;
     border: 0;

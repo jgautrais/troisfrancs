@@ -22,18 +22,21 @@
    * integer stays, only the decimal mark moves. Leaving the field empty is never an error by itself:
    * the form says so on submit by setting `showEmpty`, and the message goes away at the first digit.
    *
+   * `unsigned` is for an amount that is always above zero and neither income nor expense (a transfer): no
+   * sign button, no sign label, the digits in the neutral ink colour. The caller passes a positive value.
+   *
    * Every key is cancelled in `beforeinput` and applied to the amount, then the field is redrawn
    * from the amount. The selection is never read or written to decide anything, so a digit can
    * never replace what was typed.
    */
-  let { id, label, value = $bindable(null), currency, negative = false, showEmpty = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean; showEmpty?: boolean } = $props();
+  let { id, label, value = $bindable(null), currency, negative = false, unsigned = false, showEmpty = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean; unsigned?: boolean; showEmpty?: boolean } = $props();
 
   let entry = $state(startEntry());
 
   /** An empty field starts with the sign asked for (a new expense starts negative). */
   function startEntry() {
     const start = entryFromMinor(untrack(() => value));
-    return start.magnitude === null ? { ...start, negative: untrack(() => negative) } : start;
+    return start.magnitude === null ? { ...start, negative: !untrack(() => unsigned) && untrack(() => negative) } : start;
   }
   let error = $state<EntryError | null>(null);
   const invalid = $derived(error !== null || (showEmpty && entry.magnitude === null));
@@ -45,7 +48,7 @@
   });
 
   const text = $derived(entryText(entry, currentLocale.value, currency));
-  const tone = $derived(!entry.magnitude ? "zero" : entry.negative ? "neg" : "pos");
+  const tone = $derived(!entry.magnitude ? "zero" : unsigned ? "neutral" : entry.negative ? "neg" : "pos");
   const errorText = $derived.by(() => {
     switch (error) {
       case null:
@@ -96,9 +99,11 @@
 <div class="amount-input">
   <label class="label" for={id}>{label}</label>
   <div class="amount-box" data-tone={tone} data-invalid={invalid ? "true" : "false"}>
-    <button type="button" class="amount-sign" aria-pressed={entry.negative} aria-label={m.amount_sign_button()} onclick={toggle}>
-      {entry.negative ? "−" : "+"}
-    </button>
+    {#if !unsigned}
+      <button type="button" class="amount-sign" aria-pressed={entry.negative} aria-label={m.amount_sign_button()} onclick={toggle}>
+        {entry.negative ? "−" : "+"}
+      </button>
+    {/if}
     <input
       {id}
       bind:this={input}
@@ -119,7 +124,9 @@
     <button type="button" class="amount-clear" aria-label={m.amount_clear()} onclick={clear}>C</button>
     <span class="amount-currency" aria-hidden="true">{currency}</span>
   </div>
-  <p class="amount-tag-row"><span class="amount-tag" data-negative={entry.negative}>{entry.negative ? m.amount_sign_negative() : m.amount_sign_positive()}</span></p>
+  {#if !unsigned}
+    <p class="amount-tag-row"><span class="amount-tag" data-negative={entry.negative}>{entry.negative ? m.amount_sign_negative() : m.amount_sign_positive()}</span></p>
+  {/if}
   <p id="{id}-help" class="m-0 text-sm text-ink-muted">{m.amount_hint()}</p>
   <p id="{id}-error" class="m-0 text-sm text-danger" role="alert">{errorText}</p>
 </div>

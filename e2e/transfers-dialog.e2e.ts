@@ -49,8 +49,14 @@ test("a transfer is created from the Operations page and from an account page, e
     // From the Operations page: the switch is offered, no source is preset, the targets follow the source.
     await page.getByRole("button", { name: "Add", exact: true }).first().click();
     const dialog = page.locator("dialog.sheet");
+    // Transaction mode: the amount is signed (toggle and sign label).
+    await expect(dialog.getByRole("button", { name: "Negative amount" })).toBeVisible();
+    await expect(dialog.locator(".amount-tag")).toBeVisible();
     await dialog.locator(".mode-option", { hasText: "Transfer" }).click();
     await expect(page.getByRole("dialog", { name: "New transfer" })).toBeVisible();
+    // Transfer mode: always above zero and neutral: no toggle, no sign label, ink colour.
+    await expect(dialog.getByRole("button", { name: "Negative amount" })).toHaveCount(0);
+    await expect(dialog.locator(".amount-sign, .amount-tag")).toHaveCount(0);
     await expect(dialog.getByRole("radio", { name: "Transfer" })).toBeChecked();
     await expect(dialog.getByText("Payee")).toHaveCount(0);
     await expect(dialog.getByText("Category")).toHaveCount(0);
@@ -61,6 +67,7 @@ test("a transfer is created from the Operations page and from an account page, e
     await expect(dialog.locator("#operation-amount")).toBeFocused();
 
     await dialog.locator("#operation-amount").pressSequentially("25000");
+    await expect(dialog.locator(".amount-box")).toHaveAttribute("data-tone", "neutral");
     await chooseAccount(dialog, "From account", /Main/);
     await dialog.getByRole("combobox", { name: "To account" }).click();
     // Same currency as the source, and not the source itself.
