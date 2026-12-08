@@ -7,6 +7,8 @@ sidebar:
 
 A transaction is one movement of money on one [account](/accounts/): a payment, a withdrawal, a salary. Transactions are listed on the page of their account and, for the ones that need your attention, on the home page of the [workspace](/workspaces/). The balance of an account is always its opening balance plus its transactions, so adding, changing or deleting one moves the balances at once.
 
+Moving money between two of your own accounts is a [transfer](/transfers/): two linked transactions, one on each account.
+
 This page is about the money movements you record. The documentation page called [Operations](/operations/) is about running the server (updates, backups); the **Operations** page of the app, described [below](#the-operations-page), lists the transactions of every account.
 
 ## What a transaction has
@@ -69,24 +71,15 @@ Keyboard shortcuts work when no field has the focus: `j` and `k` (or the arrows)
 
 ## The Operations page
 
-The **Operations** entry of the workspace menu (the one you use to switch workspace) opens the transactions of **every account** of the workspace on one page, at `/w/<id>/operations`. It is the table of an account, with the same search, filters, sort and pagination, and the same keyboard shortcuts, and it differs in four ways:
+The **Operations** entry of the workspace menu (the one you use to switch workspace) opens the transactions of **every account** of the workspace on one page, at `/w/<id>/operations`. It is the table of an account, with the same search, filters, sort and pagination, and the same keyboard shortcuts, and it differs in five ways:
 
 - An **Account** column shows the account of each transaction (on a narrow screen, under the category).
 - An **Account** filter keeps the transactions of one account, or of several: choose an account in the list to add it, choose it again (or its "×" in the field) to take it out. With none chosen, every account counts. It is shown when the workspace has several accounts.
 - A **Currency** filter keeps the transactions of one currency, because a list in two currencies has no total that means anything. It is shown only when the workspace has accounts in more than one currency. Choosing a currency leaves only the accounts of that currency in the **Account** filter.
+- A **Type** filter keeps the transactions only, or the transfers only: see [Transfers](/transfers/#filter-and-search), which also tells how a [transfer is listed](/transfers/#read-a-transfer-in-the-lists).
 - There is **no running balance**: a balance only makes sense for one account. Open the account page for it.
 
 Without a filter and sorted by date, the list is grouped by day like the table of an account; the total of a day appears only when all its transactions belong to one account. The page, the sort and the filters are kept in the address of the page, so a link to it can be shared with yourself and the back button works. The **Category** filter also offers **No subcategory** under a category that has subcategories.
-
-### Transfers in the lists
-
-A transfer between two accounts is listed according to what the list shows of it:
-
-- When both accounts are in the list (the Operations page without an **Account** filter, or with both accounts chosen), the transfer is **one row**, "Courant → Livret": its amount has no sign and no colour, it has no category, and one pointing box points both sides at once.
-- When only one account shows (the page of an account, or an **Account** filter that leaves the other one out), the row is **signed** like any transaction and reads "Transfer to Livret" or "Transfer from Courant".
-- A **Direction** filter applies to each side: "Expenses" keeps the side that leaves the source account, and that row is then listed alone and signed.
-- The **Type** filter (Operations page) keeps the transactions only, or the transfers only. A transfer never matches a category filter, "No category" included. The search looks at the description of the transfer.
-- Opening either kind of row opens the whole transfer. Deleting it removes both sides, and **Undo** creates the transfer again.
 
 ## The home page
 
@@ -95,7 +88,7 @@ Under the balances of the accounts, the home page of a workspace shows two lists
 - **To clear** lists the transactions that are not cleared and dated up to 7 days from today, late ones included, oldest first.
 - **Recently cleared** lists the transactions cleared that are dated in the last 7 days, newest first.
 
-Tick the box of a row to clear it. The row stays a moment with a note telling where it goes, then moves to the other list without reloading the page, and the balances update. A cleared transaction older than 7 days leaves the page, and a message with an **Undo** button says so.
+A [transfer](/transfers/#read-a-transfer-in-the-lists) between two accounts of the workspace is one row, and its box clears both sides. Tick the box of a row to clear it. The row stays a moment with a note telling where it goes, then moves to the other list without reloading the page, and the balances update. A cleared transaction older than 7 days leaves the page, and a message with an **Undo** button says so.
 
 ## Move a transaction to another account
 
@@ -107,7 +100,7 @@ An account with no transaction can change currency freely (see [Change the curre
 
 ## Delete an account
 
-Deleting an account deletes all its transactions with it, and there is no undo. The warning of the deletion dialog says so. See [Deletion is permanent](/accounts/#deletion-is-permanent).
+Deleting an account deletes all its transactions with it, and there is no undo. The warning of the deletion dialog says so. The other side of each [transfer](/transfers/) of the account stays as a plain transaction. See [Deletion is permanent](/accounts/#deletion-is-permanent).
 
 ## Isolation
 

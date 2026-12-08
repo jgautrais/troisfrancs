@@ -61,7 +61,13 @@ You can change the currency of an account in the edit dialog, as long as it has 
 
 ## Deletion is permanent
 
-To delete an account, open it, select **Delete**, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it, its balance and all its [transactions](/transactions/) immediately: there is no trash and no undo. You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
+To delete an account, open it, select **Delete**, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it, its balance and all its [transactions](/transactions/) immediately: there is no trash and no undo. The exception is a [transfer](/transfers/) with another account: see [below](#accounts-with-transfers). You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
+
+### Accounts with transfers
+
+A transfer has two sides, one on each account. Deleting an account removes its side only; the other side stays, with the money it moved, so the balance of the other account does not change. That side becomes a plain transaction, no longer linked to anything, described "Virement vers" or "Virement depuis" followed by the name of the deleted account (these two words stay in French in every language). It keeps its date, its amount and its cleared box, and you can edit it like any transaction, give it a category or a payee included.
+
+The deletion dialog says how many transfers are concerned ("2 transfers will become plain transactions on the other accounts…") before you retype the name.
 
 ## Isolation
 

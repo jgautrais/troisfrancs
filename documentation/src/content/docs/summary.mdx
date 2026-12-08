@@ -11,10 +11,10 @@ The Summary is a table on the home page of a [workspace](/workspaces/), under th
 
 - One column per month (twelve of them), then a **Total** (the sum of the period) and an **Average** (the total divided by 12). The Average is an experiment and may go away.
 - The table is in one currency at a time. By default all the accounts in that currency count, cleared or not, past or future; see [Choosing the accounts](#choosing-the-accounts).
-- Transactions are split by their sign. The **Income** section lists the money in, the **Expenses** section the money out. A category that holds both has a row in each section. Amounts are shown positive in both sections.
+- Transactions are split by their sign. The **Income** section lists the money in, the **Expenses** section the money out. A category that holds both has a row in each section. Amounts are shown positive in both sections. [Transfers](/transfers/) are not income or expenses: see [Transfers](#transfers).
 - Rows follow the order of the [Categories](/categories/) page, then "No category" at the end of each section. Select the arrow before a category to show its subcategories, then "No subcategory" for the transactions of that category without one. A category with no subcategory in use over the period has no arrow. Everything is folded again when you reload the page.
 - A row without any transaction over the period is hidden.
-- Each section ends with its total. The last row, **Balance**, is income minus expenses, month by month and over the period; it is the only signed row.
+- Each section ends with its total. The last row, **Balance**, is income minus expenses, plus the net of the **Transfers** section when there is one, month by month and over the period. It is signed, like the rows of the Transfers section.
 - A cell with nothing in it shows a dash.
 
 ## Choosing the period
@@ -49,6 +49,7 @@ Every figure is a link to the [Transactions](/transactions/) page, already filte
 - A **month** at the top of the table shows every transaction of that month, in and out. The month cells of a section total show that month for that direction only.
 - A **row name** shows that category over the whole period, money in and out.
 - A **total** (the name of a section total, or the Total column) shows that direction, or that row, over the whole period.
+- A **figure of the Transfers section** (a cell, a row name or a total) opens the Transactions page with its **Type** filter on "Transfers", the accounts selected on the Summary and that month (or the whole period). The list shows every transfer that touches the selection in that period, not only the ones with the account named in the row.
 - The Balance row, the Average column and empty cells are not links.
 
 The list adds up to the figure you followed: the Account filter of the Transactions page holds the same accounts as the Summary.
@@ -65,9 +66,15 @@ All twelve months of the period are shown. The current month is highlighted and 
 
 Amounts are rounded to the whole unit (no cents). Every figure is computed from the exact amounts, not from the rounded cells above it, so a total can differ by one unit from the sum of the figures you see. Hold the pointer over a figure to read its exact amount.
 
-## Known limit: transfers
+## Transfers
 
-There are no transfers between accounts yet. Moving money from one account to another is recorded as two transactions, so it appears once in Income and once in Expenses. The Summary does not try to cancel the two out, and there is no switch to exclude them.
+A [transfer](/transfers/) moves money between two of your accounts, so it is neither income nor an expense. How the Summary treats it depends on the accounts you selected (all the accounts of the currency when you selected none):
+
+- A transfer **between two selected accounts** is left out of the table: the money did not leave the selection.
+- A transfer with **one side in the selection** and the other outside it appears in a **Transfers** section, between **Expenses** and **Balance**. It has one row per account outside the selection, in the order of the accounts list, and each month holds the **net** of the transfers with that account: a signed amount, neither green nor red. The row is named "← Savings" when the net of the period came in from that account, "→ Savings" when it went out, and "↔ Savings" when it came to zero over the period.
+- The Transfers section counts in the **Balance**, which is then the change of the balance of the selected accounts over the period: money moved to an account outside the selection lowers it, money received from one raises it.
+
+The section is absent when no transfer crosses the edge of the selection, and always absent when you count all the accounts, since every transfer then stays inside. Selecting a single account shows its transfers with each of the others.
 
 ## When there is nothing to show
 
