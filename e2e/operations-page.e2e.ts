@@ -268,3 +268,100 @@ test("on the Operations page and the Account page every cell sits under its colu
   await expectAligned([[".col-category", ".jr-cat"], [".col-amount", ".jr-amt"]], "account");
   await context.close();
 });
+
+/** Transfer between two accounts, through the API; returns its id and the ids of its two sides. */
+async function transfer(page: Page, workspaceId: string, body: { sourceAccountId: string; targetAccountId: string; amount: number; date: string; description?: string; cleared?: boolean }) {
+  return (await post(page, `/api/workspaces/${workspaceId}/transfers`, body)) as unknown as { id: string; sourceOperationId: string; targetOperationId: string };
+}
+
+test("a transfer is one neutral row on the Operations page, one signed row on the page of an account", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Topaze", "topaze-ops@example.com");
+  const { courant, livret } = await seedPortfolio(page, workspaceId);
+  const t = await transfer(page, workspaceId, { sourceAccountId: courant.id, targetAccountId: livret.id, amount: 20000, date: "2026-03-07", description: "Épargne mars" });
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+
+  // One row for the pair: "Courant → Livret", unsigned amount, one pointing box, dash for the category.
+  await expect(page.locator("[data-op]")).toHaveCount(7);
+  const row = page.locator(`[data-op="${t.sourceOperationId}"]`);
+  await expect(page.locator(`[data-op="${t.targetOperationId}"]`)).toHaveCount(0);
+  await expect(row).toContainText("Épargne mars");
+  await expect(row.locator(".jr-acc")).toContainText("Courant → Livret");
+  await expect(row.locator(".jr-amt .amount")).toHaveAttribute("data-tone", "neutral");
+  await expect(row.locator(".jr-amt")).not.toContainText("−");
+  await expect(row.getByRole("checkbox")).toHaveCount(1);
+
+  // The pointing box changes both sides.
+  await row.getByRole("checkbox").click();
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  const sides = async () => (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?accountId=${courant.id}&accountId=${livret.id}&direction=in&type=transfer`)).json()).operations;
+  expect((await sides())[0].cleared).toBe(true);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(`[data-op="${t.sourceOperationId}"]`).getByRole("checkbox")).toBeChecked();
+
+  // The page of an account shows its side, signed and named after the other account.
+  await page.goto(`/w/${workspaceId}/accounts/${courant.id}`);
+  await page.waitForLoadState("networkidle");
+  const side = page.locator(`[data-op="${t.sourceOperationId}"]`);
+  await expect(side).toContainText("Transfer to Livret");
+  await expect(side.locator(".jr-amt")).toContainText("−");
+  await page.goto(`/w/${workspaceId}/accounts/${livret.id}`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(`[data-op="${t.targetOperationId}"]`)).toContainText("Transfer from Courant");
+  await expect(page.locator(`[data-op="${t.targetOperationId}"] .jr-amt`)).not.toContainText("−");
+  await context.close();
+});
+
+test("deleting a transfer from the list removes both sides, and Undo brings the whole transfer back", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Rubis", "rubis-ops@example.com");
+  const { courant, livret } = await seedPortfolio(page, workspaceId);
+  const t = await transfer(page, workspaceId, { sourceAccountId: courant.id, targetAccountId: livret.id, amount: 20000, date: "2026-03-07", description: "Épargne mars" });
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(7);
+  await page.locator(`[data-op="${t.sourceOperationId}"]`).focus();
+  await page.keyboard.press("Delete");
+  await expect(page.getByText("Transfer deleted.")).toBeVisible();
+  await expect(page.locator("[data-op]")).toHaveCount(6);
+  const count = async (id: string) => (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?accountId=${id}&type=transfer`)).json()).total;
+  expect([await count(courant.id), await count(livret.id)]).toEqual([0, 0]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Transfer restored.")).toBeVisible();
+  await expect(page.locator("[data-op]")).toHaveCount(7);
+  expect([await count(courant.id), await count(livret.id)]).toEqual([1, 1]);
+  await expect(page.locator("[data-op]").filter({ hasText: "Épargne mars" }).locator(".jr-acc")).toContainText("Courant → Livret");
+  await context.close();
+});
+
+test("the Type filter is in the address, a category filter never lists a transfer, and the page fits 390 px", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Agate", "agate-ops@example.com", 390);
+  const { courant, livret } = await seedPortfolio(page, workspaceId);
+  await transfer(page, workspaceId, { sourceAccountId: courant.id, targetAccountId: livret.id, amount: 20000, date: "2026-03-07", description: "Un virement avec un libellé vraiment très très long pour la largeur du téléphone" });
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(7);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Type", { exact: true }).selectOption("transfer");
+  await expect(page).toHaveURL(/\?type=transfer$/);
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  await page.getByLabel("Type", { exact: true }).selectOption("operation");
+  await expect(page).toHaveURL(/\?type=operation$/);
+  await expect(page.locator("[data-op]")).toHaveCount(6);
+  await page.goBack();
+  await expect(page).toHaveURL(/\?type=transfer$/);
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // "No category" lists the operations without one, never the transfer.
+  await page.goto(`/w/${workspaceId}/operations?category=none`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(4);
+  await expect(page.locator("[data-op]").filter({ hasText: "Un virement" })).toHaveCount(0);
+  await context.close();
+});
