@@ -174,3 +174,44 @@ test("the Summary counts the selected accounts only; the selection is in the add
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
+
+test("the Summary shows the transfers crossing the selection as signed net rows, never the inside ones; a cell opens the transfers of that month", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Tess Transfers", "tess-transfers@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (path: string, data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json()).id as string;
+  const main = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 });
+  const savings = await make("accounts", { name: "Savings", currency: "EUR", openingBalance: 0 });
+  const cash = await make("accounts", { name: "Cash", currency: "EUR", openingBalance: 0 });
+  const transfer = (sourceAccountId: string, targetAccountId: string, amount: number, date: string) =>
+    page.request.post(`/api/workspaces/${workspaceId}/transfers`, { data: { sourceAccountId, targetAccountId, amount, date }, headers: from });
+  expect((await page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId: main, amount: -1000, date: `${year}-01-05`, description: "x" }, headers: from })).status()).toBe(201);
+  expect((await transfer(main, savings, 30000, `${year}-01-10`)).status()).toBe(201);
+  expect((await transfer(cash, main, 5000, `${year}-01-12`)).status()).toBe(201);
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const table = summary.locator("[data-summary-table]");
+  // Every account: no transfer counts, no Transfers section.
+  await expect(table.locator('[data-total="out"]')).toContainText("€10");
+  await expect(table.locator('[data-total="balance"]')).toContainText("−€10");
+  await expect(table.locator('[data-direction="transfer"]')).toHaveCount(0);
+
+  // Main alone: money left towards Savings and came in from Cash; the Balance counts both.
+  await page.goto(`/w/${workspaceId}?account=${main}`);
+  const section = table.locator('[data-direction="transfer"]');
+  await expect(section.locator("tr[data-row]")).toHaveText([/← Cash.*€50/, /→ Savings.*−€300/]); // the order of the accounts list
+  await expect(section.locator('[data-total="transfer"]')).toContainText("−€250");
+  await expect(table.locator('[data-total="balance"]')).toContainText("−€260");
+  // Main and Savings: only the transfer with Cash crosses the border.
+  await page.goto(`/w/${workspaceId}?account=${main}&account=${savings}`);
+  await expect(section.locator("tr[data-row]")).toHaveText([/← Cash.*€50/]);
+
+  // A cell leads to the transfers touching the selection that month.
+  await page.goto(`/w/${workspaceId}?account=${main}`);
+  await section.locator('[data-total="transfer"]').getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/operations\\?.*type=transfer.*account=${main}|/operations\\?.*account=${main}.*type=transfer`));
+  await expect(page.locator("[data-op]")).toHaveCount(2);
+  await context.close();
+});
