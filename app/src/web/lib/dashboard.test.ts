@@ -71,8 +71,8 @@ test("recently cleared: cleared, from today - 7 days to today", () => {
 });
 
 test("the queries ask the list for each section", () => {
-  expect(todoQuery(today)).toBe("cleared=no&to=2026-12-08&sort=date&dir=asc&page=1&pageSize=20&merge=no");
-  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&to=2026-12-01&sort=date&dir=desc&page=1&pageSize=20&merge=no");
+  expect(todoQuery(today)).toBe("cleared=no&to=2026-12-08&sort=date&dir=asc&page=1&pageSize=20");
+  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&to=2026-12-01&sort=date&dir=desc&page=1&pageSize=20");
 });
 
 test("late: only a not cleared operation before today, with its number of days", () => {
@@ -101,6 +101,12 @@ test("rows are grouped by day, the total only when one account", () => {
   expect(groups.map((g) => g.date)).toEqual(["2026-11-28", "2026-11-30"]);
   expect(groups[0].total).toBe(-750);
   expect(groups[1].total).toBeNull();
+});
+
+test("a merged transfer is neutral: it does not count in the total of its day, and a day of transfers only has none", () => {
+  const merged = { merged: true, transfer: { id: "t", counterpartAccountId: "a2" }, amount: -20000 };
+  const groups = groupByDay([op("a", "2026-11-28", false, { amount: -500 }), op("t", "2026-11-28", false, merged), op("u", "2026-11-30", false, merged)]);
+  expect(groups.map((g) => g.total)).toEqual([-500, null]);
 });
 
 test("a section cut at its limit hides the total of its last day, which may go on beyond the rows", () => {

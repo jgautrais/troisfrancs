@@ -34,6 +34,7 @@
   import { fetchPayees, type Payee } from "../lib/payees-api";
   import { recentPayeeIds } from "../lib/payee-picker";
   import { operationText, threadOf } from "../lib/operation-form";
+  import { rowKind, transferSentence } from "../lib/transfer-row";
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
@@ -182,6 +183,14 @@
     }
   }
 
+  const sentenceTexts = {
+    merged: (p: { from: string; to: string }) => m.xfer_row_merged(p),
+    to: (p: { account: string }) => m.xfer_row_to(p),
+    from: (p: { account: string }) => m.xfer_row_from(p),
+  };
+  /** What a row is called in a sentence (pointing, announcements): a transfer by its description or its accounts. */
+  const rowText = (row: HomeOperation) => (row.transfer ? transferSentence({ ...row, transfer: row.transfer }, sentenceTexts) : operationText(row));
+
   const destinationOf = (op: HomeOperation): "recent" | "todo" | "out" =>
     inRecent(op, today) ? "recent" : inTodo(op, today) ? "todo" : "out";
 
@@ -211,7 +220,7 @@
     flushHold();
     const op: HomeOperation = { ...row, ...saved, cleared: saved.cleared };
     held = { op, destination: destinationOf(op) };
-    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: operationText(row) });
+    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
     loadAccounts(id, today);
     holdTimer = setTimeout(flushHold, HOLD_MS);
   }
@@ -225,7 +234,7 @@
       toast = { message: m.home_clear_error() };
       return;
     }
-    announcement = m.home_cleared_undone({ description: operationText(op) });
+    announcement = m.home_cleared_undone({ description: rowText(op) });
     loadAccounts(id, today);
     loadSections(id, today);
   }
@@ -344,30 +353,46 @@
           {@const checked = isHeld ? held!.op.cleared : row.cleared}
           {@const days = lateDays(row, today)}
           {@const thread = threadOf(row)}
+          {@const kind = rowKind(row)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div role="row" class="op-row" tabindex="-1" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id} onclick={(e) => openRow(e, row)}>
             <div role="cell" class="op-chk">
               <PointingBox
                 {checked}
                 busy={!!pending[row.id]}
-                label={m.home_operation_cleared_label({ description: operationText(row), date: dayShort(row.date, locale) })}
+                label={m.home_operation_cleared_label({ description: rowText(row), date: dayShort(row.date, locale) })}
                 onchange={(next) => toggle(row, next)}
               />
             </div>
             <div role="cell" class="op-desc">
-              <button type="button" class="op-link op-text" class:thread={!!thread.payee} title={thread.title} onclick={() => edit(row)}><OperationText {thread} /></button>
+              {#if kind.kind === "operation"}
+                <button type="button" class="op-link op-text" class:thread={!!thread.payee} title={thread.title} onclick={() => edit(row)}><OperationText {thread} /></button>
+              {:else}
+                <!-- A merged row is the source side: its account is the source, the counterpart the target. A transfer: its description (or "Virement") for the merged row; "Virement vers X" / "depuis X" for a side alone. -->
+                {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (row.description?.trim() || m.xfer_row_label())}
+                <button type="button" class="op-link op-text thread" title={rowText(row)} onclick={() => edit(row)}><span class="thread-p" data-solo={kind.kind === "side" && row.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && row.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{row.description}</span>{/if}</button>
+              {/if}
               {#if days > 0}
                 <span class="op-tag op-tag-late">{m.home_late_tag({ days })}</span><span class="sr-only">{m.home_late_sr()}</span>
               {/if}
-              <a class="op-acct" href={accountPath(workspace.id, row.accountId)}>
-                <span class="dot" style:background-color={swatchColor(row.accountColor)} aria-hidden="true"></span>{row.accountName}
-              </a>
+              {#if kind.kind === "merged"}
+                <span class="op-acct op-acct-merged">
+                  <a href={accountPath(workspace.id, row.accountId)} class="op-acct-link"><span class="dot" style:background-color={swatchColor(kind.from.color)} aria-hidden="true"></span>{kind.from.name}</a>
+                  <span aria-hidden="true">→</span>
+                  <a href={accountPath(workspace.id, row.transfer!.counterpartAccountId)} class="op-acct-link"><span class="dot" style:background-color={swatchColor(kind.to.color)} aria-hidden="true"></span>{kind.to.name}</a>
+                  <span class="sr-only">{m.xfer_row_merged_sr({ from: kind.from.name, to: kind.to.name })}</span>
+                </span>
+              {:else}
+                <a class="op-acct" href={accountPath(workspace.id, row.accountId)}>
+                  <span class="dot" style:background-color={swatchColor(row.accountColor)} aria-hidden="true"></span>{row.accountName}
+                </a>
+              {/if}
               {#if isHeld}<span class="op-note" role="status">{noteOf(held!.destination)}</span>{/if}
             </div>
             <div role="cell" class="op-cat">
               {#if markOfRow(row)}<CategoryMark mark={markOfRow(row)!} framed />{/if}
             </div>
-            <div role="cell" class="op-amt"><Amount value={row.amount} currency={row.currency} size="small" /></div>
+            <div role="cell" class="op-amt"><Amount value={row.amount} currency={row.currency} size="small" neutral={kind.kind === "merged"} /></div>
           </div>
         {/each}
       </div>

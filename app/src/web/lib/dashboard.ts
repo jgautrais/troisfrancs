@@ -21,6 +21,10 @@ export interface HomeOperation extends CategoryLabel {
   cleared: boolean;
   /** Set on each side of a transfer, null for an ordinary operation. */
   transfer?: { id: string; counterpartAccountId: string } | null;
+  /** True for the one row standing for both sides of a transfer (the source side, `counterpartAccount*` is the target). */
+  merged?: boolean;
+  counterpartAccountName?: string | null;
+  counterpartAccountColor?: string | null;
   accountName: string;
   accountColor: string;
   currency: string;
@@ -61,11 +65,11 @@ export const inRecent = (o: HomeOperation, today: string): boolean =>
 
 /** Query string of the list for "to clear": oldest first. */
 export const todoQuery = (today: string): string =>
-  `cleared=no&to=${addDays(today, WINDOW_DAYS)}&sort=date&dir=asc&page=1&pageSize=${SECTION_LIMIT}&merge=no`;
+  `cleared=no&to=${addDays(today, WINDOW_DAYS)}&sort=date&dir=asc&page=1&pageSize=${SECTION_LIMIT}`;
 
-/** Query string of the list for "recently cleared": newest first. Both sides of a transfer are listed (`merge=no`): the home shows accounts. */
+/** Query string of the list for "recently cleared": newest first. A transfer is one merged row ("A → B"), as on the Operations page. */
 export const recentQuery = (today: string): string =>
-  `cleared=yes&from=${addDays(today, -WINDOW_DAYS)}&to=${today}&sort=date&dir=desc&page=1&pageSize=${SECTION_LIMIT}&merge=no`;
+  `cleared=yes&from=${addDays(today, -WINDOW_DAYS)}&to=${today}&sort=date&dir=desc&page=1&pageSize=${SECTION_LIMIT}`;
 
 /** Days of delay of a not cleared operation dated before today; 0 when it is not late. */
 export function lateDays(o: HomeOperation, today: string): number {
@@ -85,7 +89,7 @@ export function relativeDay(day: string, today: string): RelativeDay | null {
 export interface DayGroup {
   date: string;
   rows: HomeOperation[];
-  /** Sum of the day, only when every row is in the same account (one currency); null otherwise. */
+  /** Sum of the day, only when every row is in the same account (one currency); null otherwise. A merged transfer is neutral: it does not count. */
   total: number | null;
 }
 
@@ -101,7 +105,8 @@ export function groupByDay(rows: HomeOperation[], truncated = false): DayGroup[]
     else groups.push({ date: row.date, rows: [row], total: null });
   }
   for (const g of groups) {
-    g.total = g.rows.every((r) => r.accountId === g.rows[0].accountId) ? g.rows.reduce((s, r) => s + r.amount, 0) : null;
+    const counted = g.rows.filter((r) => !r.merged);
+    g.total = counted.length > 0 && counted.every((r) => r.accountId === counted[0].accountId) ? counted.reduce((s, r) => s + r.amount, 0) : null;
   }
   if (truncated && groups.length > 0) groups[groups.length - 1].total = null;
   return groups;

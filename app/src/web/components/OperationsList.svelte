@@ -560,8 +560,8 @@
           </div>
           {#if portfolio}
             {#if kind.kind === "merged"}
-              <div role="cell" class="jr-acc" title={m.xfer_row_merged({ from: kind.from.name, to: kind.to.name })}>
-                <span class="truncate" aria-hidden="true">{m.xfer_row_merged({ from: kind.from.name, to: kind.to.name })}</span>
+              <div role="cell" class="jr-acc jr-acc-merged" title={m.xfer_row_merged({ from: kind.from.name, to: kind.to.name })}>
+                <span aria-hidden="true">{kind.from.name}</span> <span aria-hidden="true">→ {kind.to.name}</span>
                 <span class="sr-only">{m.xfer_row_merged_sr({ from: kind.from.name, to: kind.to.name })}</span>
               </div>
             {:else}

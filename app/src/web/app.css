@@ -452,9 +452,12 @@
   .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
   .jr-table[data-balance="false"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) 8rem; }
-  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 12rem) minmax(0, 9rem) 8rem; }
+  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 11rem) minmax(0, 11rem) 8rem; }
   .jr-head .col-account { text-align: left; }
   .jr-acc { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); }
+  /* A merged transfer: the source, then "→ target" below it, each on its own line so the target is never cut off first. */
+  .jr-acc-merged { display: block; padding: var(--space-1) 0; line-height: 1.3; }
+  .jr-acc-merged > span:not(.sr-only) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); font-size: var(--text-sm); color: var(--ink-muted); }
   .pager-buttons { display: flex; align-items: center; gap: var(--space-3); }
   @media (max-width: 760px) {
@@ -469,6 +472,10 @@
     .jr-bal { grid-area: bal; }
     .jr-table[data-scope="all"] .jr-row { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "chk desc amt" "chk cat amt" "chk acc amt"; }
     .jr-acc { grid-area: acc; padding-bottom: var(--space-2); }
+    .jr-acc-merged { padding-top: 0; }
+    .jr-acc-merged > span:not(.sr-only) { display: inline; }
+    .jr-acc-merged > span + span { margin-left: 0.3em; }
+    .jr-acc-merged { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .jr-link { max-width: 100%; font-size: var(--text-base); }
     .jr-date { width: auto; }
     .jr-tag { margin-left: 0; }
@@ -621,6 +628,9 @@
   .op-link { padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; background: transparent; border: 0; }
   .op-acct { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); text-decoration: none; }
   .op-acct:hover { color: var(--ink); text-decoration: underline; }
+  .op-acct-merged:hover { text-decoration: none; }
+  .op-acct-link { display: inline-flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
+  .op-acct-link:hover { color: var(--ink); text-decoration: underline; }
   .op-note { width: 100%; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-body); }
   .op-amt { text-align: right; font-size: var(--text-sm); }
   .op-none { padding: var(--space-4) 0; color: var(--ink-muted); }

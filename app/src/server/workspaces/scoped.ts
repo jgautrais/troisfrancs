@@ -314,8 +314,6 @@ export interface OperationListQuery {
   currency?: string;
   /** `transfer`: only the sides of transfers; `operation`: none of them. A transfer matches no category filter (it has none). */
   type?: "operation" | "transfer";
-  /** False: both sides of a transfer are listed as rows of their own (the home lists show accounts). Default: merged. */
-  merge?: boolean;
   /**
    * A payee of the workspace, or `NO_PAYEE` for the operations without one. An unknown or foreign identifier is
    * ignored (the filter is dropped, as if it was not given).
@@ -885,7 +883,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       // for the pair and the target side is left out. With a direction filter only one side can match, so nothing is merged;
       // with one account, the other side is never in the filter. Everything else (date, currency, search...) is the same on
       // both sides. The sums of a day keep both sides (they cancel), so they use `where`.
-      const mergeable = q.merge !== false && q.direction === undefined && q.type !== "operation" && single === undefined;
+      const mergeable = q.direction === undefined && q.type !== "operation" && single === undefined;
       const hidden =
         wanted === undefined
           ? sql`${operation.transferId} is not null and ${operation.amount} > 0`

@@ -365,3 +365,36 @@ test("the Type filter is in the address, a category filter never lists a transfe
   await expect(page.locator("[data-op]").filter({ hasText: "Un virement" })).toHaveCount(0);
   await context.close();
 });
+
+test("a transfer is one row with one pointing box in the home lists, and its accounts read in full on a desktop table", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Beryl", "beryl-ops@example.com");
+  const api = `/api/workspaces/${workspaceId}`;
+  const courant = await post(page, `${api}/accounts`, { name: "Compte courant", currency: "EUR", openingBalance: 0 });
+  const livret = await post(page, `${api}/accounts`, { name: "Livret A de Jérémy", currency: "EUR", openingBalance: 0 });
+  const t = await transfer(page, workspaceId, { sourceAccountId: courant.id, targetAccountId: livret.id, amount: 20000, date: "2026-03-07", description: "Épargne mars" });
+
+  // Operations page, 1280 px: the target is whole, on its own line under the source.
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+  const target = page.locator(`[data-op="${t.sourceOperationId}"] .jr-acc > span`).nth(1);
+  await expect(target).toHaveText("→ Livret A de Jérémy");
+  expect(await target.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  // Home: one merged row in "À pointer", counted once, neutral, and pointing it points both sides.
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const todo = page.locator('[data-section="todo"]');
+  await expect(todo.locator("[data-op]")).toHaveCount(1);
+  await expect(page.locator(`[data-op="${t.targetOperationId}"]`)).toHaveCount(0);
+  const row = todo.locator(`[data-op="${t.sourceOperationId}"]`);
+  await expect(row).toContainText("Épargne mars");
+  await expect(row.locator(".op-acct")).toContainText("Compte courant → Livret A de Jérémy");
+  await expect(row.locator(".op-amt .amount")).toHaveAttribute("data-tone", "neutral");
+  await expect(row.getByRole("checkbox")).toHaveCount(1);
+  await row.getByRole("checkbox").click();
+  const pointed = async (id: string) => (await (await page.request.get(`${api}/operations?accountId=${id}&type=transfer&cleared=yes`)).json()).total;
+  await expect.poll(async () => [await pointed(courant.id), await pointed(livret.id)]).toEqual([1, 1]);
+  await expect(page.locator('[data-section="recent"] [data-op]')).toHaveCount(0); // March is older than 7 days: it leaves the page
+  await context.close();
+});

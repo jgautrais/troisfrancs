@@ -37,7 +37,6 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const from = get("from");
   const to = get("to");
   const q = get("q");
-  const merge = get("merge");
   const accountIds = parseAccountIds(params);
   const categoryId = get("categoryId");
   const subcategoryId = get("subcategoryId");
@@ -47,7 +46,6 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
   if (accountIds === "invalid") return undefined;
-  if (merge !== undefined && merge !== "no") return undefined;
   if (payeeId === "" || (payeeId?.length ?? 0) > ID_MAX) return undefined;
   if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) return undefined;
   if (categoryId === "" || subcategoryId === "") return undefined;
@@ -63,7 +61,6 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
     cleared: cleared === "all" ? undefined : cleared === "yes",
     direction: direction ?? undefined,
     type: type ?? undefined,
-    merge: merge === undefined,
     q: q ? q : undefined,
     sort,
     dir,

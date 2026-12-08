@@ -243,12 +243,3 @@ test("transfers: a foreign workspace gets 404 for the account and sees none of t
   const theirs = await list("type=transfer", f.b, f.b.workspaceId);
   expect(theirs.body.total).toBe(0);
 });
-
-test("transfers: merge=no lists both sides as rows of their own, anything else than `no` is refused", async () => {
-  const { list, t } = await withTransfer();
-  const res = await list("merge=no");
-  expect(res.body.total).toBe(3);
-  expect(ids(res.body)).toEqual(expect.arrayContaining([t.sourceOperationId, t.targetOperationId]));
-  expect(res.body.operations.every((o: any) => o.merged === false)).toBe(true);
-  expect((await list("merge=yes")).status).toBe(400);
-});

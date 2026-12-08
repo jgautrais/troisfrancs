@@ -129,8 +129,8 @@ test("a transfer is created from the Operations page and from an account page, e
     await expect(balance(page, "Reserve")).toContainText("€500.00");
 
     // Delete: both sides go and the balances come back.
-    const rows = (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?sort=date&dir=asc&page=1&pageSize=50&merge=no`)).json()).operations as { description: string | null; transfer: { id: string } | null }[];
-    expect(rows.filter((r) => r.transfer).length).toBe(4);
+    const rows = (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?sort=date&dir=asc&page=1&pageSize=50`)).json()).operations as { description: string | null; transfer: { id: string } | null }[];
+    expect(rows.filter((r) => r.transfer).length).toBe(2); // one merged row per transfer
     await page.goto(`/w/${workspaceId}/operations`);
     await page.waitForLoadState("networkidle");
     await page.locator("[data-op]").filter({ hasText: "Monthly saving" }).first().getByRole("button", { name: "Monthly saving" }).click();
