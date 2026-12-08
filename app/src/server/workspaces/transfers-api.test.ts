@@ -250,15 +250,16 @@ test("the operations list gives each side its transfer field, null for an ordina
   const plain = (await api(f.a, "POST", `${w(f.a)}/operations`, { accountId: a, amount: -1, date: "2026-12-01", description: "x" })).body;
   expect(plain.transfer).toBeNull();
   const body = await list(f.a);
-  expect(body.total).toBe(3);
+  // Both accounts are in the (empty) account filter: the transfer is one row, the source side.
+  expect(body.total).toBe(2);
   const byId = Object.fromEntries(body.operations.map((o: any) => [o.id, o]));
-  expect(byId[created.sourceOperationId]).toMatchObject({ accountId: a, amount: -5000, transfer: { id: created.id, counterpartAccountId: b } });
-  expect(byId[created.targetOperationId]).toMatchObject({ accountId: b, amount: 5000, transfer: { id: created.id, counterpartAccountId: a } });
+  expect(byId[created.sourceOperationId]).toMatchObject({ accountId: a, amount: -5000, merged: true, transfer: { id: created.id, counterpartAccountId: b } });
+  expect(byId[created.targetOperationId]).toBeUndefined();
   expect(byId[plain.id].transfer).toBeNull();
-  // Each side stays a row: the filter of one account shows its side only, with the same field.
+  // The filter of one account shows its side only, signed, with the same field.
   const one = await list(f.a, `?accountId=${b}`);
   expect(one.total).toBe(1);
-  expect(one.operations[0].transfer).toEqual({ id: created.id, counterpartAccountId: a });
+  expect(one.operations[0]).toMatchObject({ id: created.targetOperationId, amount: 5000, merged: false, transfer: { id: created.id, counterpartAccountId: a } });
 });
 
 test("balances count both sides, the current one and the projected one, a future transfer included", async () => {

@@ -14,6 +14,7 @@ const SORTS = ["date", "amount", "description"] as const;
 const DIRS = ["asc", "desc"] as const;
 const CLEARED = ["all", "yes", "no"] as const;
 const DIRECTIONS = ["in", "out"] as const;
+const TYPES = ["operation", "transfer"] as const;
 
 const invalid = { error: "invalid_query" } as const;
 
@@ -29,21 +30,24 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const dir = get("dir") === undefined ? "desc" : oneOf(DIRS, get("dir")!);
   const cleared = get("cleared") === undefined ? "all" : oneOf(CLEARED, get("cleared")!);
   const direction = get("direction") === undefined ? null : (oneOf(DIRECTIONS, get("direction")!) ?? undefined);
+  const type = get("type") === undefined ? null : (oneOf(TYPES, get("type")!) ?? undefined);
   const page = get("page") === undefined ? 1 : integer(get("page")!, 1, PAGE_MAX);
   const pageSize =
     get("pageSize") === undefined ? OPERATIONS_PAGE_SIZE_DEFAULT : integer(get("pageSize")!, 1, OPERATIONS_PAGE_SIZE_MAX);
   const from = get("from");
   const to = get("to");
   const q = get("q");
+  const merge = get("merge");
   const accountIds = parseAccountIds(params);
   const categoryId = get("categoryId");
   const subcategoryId = get("subcategoryId");
   const payeeId = get("payeeId");
   const currency = get("currency");
-  if (!sort || !dir || !cleared || direction === undefined || !page || !pageSize) return undefined;
+  if (!sort || !dir || !cleared || direction === undefined || type === undefined || !page || !pageSize) return undefined;
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
   if (accountIds === "invalid") return undefined;
+  if (merge !== undefined && merge !== "no") return undefined;
   if (payeeId === "" || (payeeId?.length ?? 0) > ID_MAX) return undefined;
   if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) return undefined;
   if (categoryId === "" || subcategoryId === "") return undefined;
@@ -58,6 +62,8 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
     to,
     cleared: cleared === "all" ? undefined : cleared === "yes",
     direction: direction ?? undefined,
+    type: type ?? undefined,
+    merge: merge === undefined,
     q: q ? q : undefined,
     sort,
     dir,
@@ -91,6 +97,7 @@ export function operationsListRoutes() {
       query.q === undefined &&
       query.categoryId === undefined &&
       query.subcategoryId === undefined &&
+      query.type === undefined &&
       query.currency === undefined;
     const { rows, total, dayTotals, hasRunningBalance } = await scope.operations.list({ ...query, runningBalance: wantsRunningBalance });
     return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });

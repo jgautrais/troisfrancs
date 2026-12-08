@@ -312,6 +312,10 @@ export interface OperationListQuery {
   subcategoryId?: string;
   /** Three capital letters: only the operations of the accounts in that currency (combines with `accountIds`). */
   currency?: string;
+  /** `transfer`: only the sides of transfers; `operation`: none of them. A transfer matches no category filter (it has none). */
+  type?: "operation" | "transfer";
+  /** False: both sides of a transfer are listed as rows of their own (the home lists show accounts). Default: merged. */
+  merge?: boolean;
   /**
    * A payee of the workspace, or `NO_PAYEE` for the operations without one. An unknown or foreign identifier is
    * ignored (the filter is dropped, as if it was not given).
@@ -333,6 +337,15 @@ export interface OperationListRow extends OperationView {
   accountName: string;
   accountColor: string;
   currency: string;
+  /** Name and swatch of the account of the other side of a transfer; null for an ordinary operation. */
+  counterpartAccountName: string | null;
+  counterpartAccountColor: string | null;
+  /**
+   * True on the single row that stands for both sides of a transfer: the source side (negative amount, the account of the
+   * source), whose counterpart account is the target. The target side is not listed then. False on an ordinary operation
+   * and on a side listed alone (the other side is outside the filters).
+   */
+  merged: boolean;
   /** Balance of the account after this operation in the stable order, when asked for. */
   runningBalance: number | null;
 }
@@ -557,6 +570,7 @@ const operationColumns = {
 };
 /** `operationColumns` plus the names to draw the badge; needs the two left joins of the category and subcategory. */
 const counterpart = alias(operation, "counterpart");
+const counterpartAccount = alias(financialAccount, "counterpart_account");
 /** The join that finds the other side of a transfer (no match for an ordinary operation). */
 const counterpartOn = and(eq(counterpart.transferId, operation.transferId), ne(counterpart.id, operation.id));
 const viewColumns = {
@@ -736,7 +750,8 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       const rows = await db
         .select({ categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, n: count() })
         .from(operation)
-        .where(categoryId === undefined ? eq(operation.workspaceId, workspaceId) : and(eq(operation.workspaceId, workspaceId), eq(operation.categoryId, categoryId)))
+        // A transfer has no category and never matches a category filter: it is not an "uncategorized" operation.
+        .where(categoryId === undefined ? and(eq(operation.workspaceId, workspaceId), isNull(operation.transferId)) : and(eq(operation.workspaceId, workspaceId), eq(operation.categoryId, categoryId)))
         .groupBy(operation.categoryId, operation.subcategoryId);
       const byCategory = new Map<string, number>();
       const bySubcategory = new Map<string, number>();
@@ -841,8 +856,11 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           payeeApplied = true;
         }
       }
-      if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId));
+      // A transfer has no category: "no category" must not list it either.
+      if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId), isNull(operation.transferId));
       else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
+      if (q.type === "transfer") conditions.push(isNotNull(operation.transferId));
+      if (q.type === "operation") conditions.push(isNull(operation.transferId));
       if (q.subcategoryId === NO_SUBCATEGORY) {
         // Only meaningful inside a category: the filter is dropped otherwise, like an inconsistent pair.
         if (q.categoryId !== undefined && q.categoryId !== NO_CATEGORY) conditions.push(isNull(operation.subcategoryId));
@@ -863,6 +881,16 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         if (consistent) conditions.push(eq(operation.subcategoryId, q.subcategoryId));
       }
       const where = and(...conditions);
+      // Both sides of a transfer inside the account filter (all accounts without one) make one row: the source side stands
+      // for the pair and the target side is left out. With a direction filter only one side can match, so nothing is merged;
+      // with one account, the other side is never in the filter. Everything else (date, currency, search...) is the same on
+      // both sides. The sums of a day keep both sides (they cancel), so they use `where`.
+      const mergeable = q.merge !== false && q.direction === undefined && q.type !== "operation" && single === undefined;
+      const hidden =
+        wanted === undefined
+          ? sql`${operation.transferId} is not null and ${operation.amount} > 0`
+          : sql`${operation.transferId} is not null and ${operation.amount} > 0 and exists (select 1 from operation as merge_side where merge_side.transfer_id = ${operation.transferId} and merge_side.account_id in (${sql.join(ownedIds.map((id) => sql`${id}`), sql`, `)}))`;
+      const listed = mergeable && (wanted === undefined || ownedIds.length > 0) ? and(where, sql`not (${hidden})`) : where;
       // Column names come from this table, never from the request.
       const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
       const order = q.dir === "asc" ? asc : desc;
@@ -874,10 +902,18 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       // A search matches thousands of rows that the count would read a second time (the heap, not an index, answers
       // it): the page carries the total as a window count instead, one pass over the matches.
       const countInPage = Boolean(q.q);
+      // The count of the rows is the count of the sides minus the hidden sides: the first stays an index-only count, the second
+      // reads the (few) sides of transfers; a count with the test on `transfer_id` in its filter would read the heap of every row.
+      const countListed = async () => {
+        const [{ n: all }] = await db.select({ n: count() }).from(operation).where(where);
+        if (listed === where) return all;
+        const [{ n: merged }] = await db.select({ n: count() }).from(operation).where(and(where, hidden));
+        return all - merged;
+      };
       const page = db
         .select({ id: operation.id, matches: countInPage ? sql<number>`(count(*) over ())::int`.as("matches") : sql<number>`0`.as("matches") })
         .from(operation)
-        .where(where)
+        .where(listed)
         .orderBy(...ordering)
         .limit(q.pageSize)
         .offset((q.page - 1) * q.pageSize)
@@ -891,19 +927,22 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           accountColor: financialAccount.color,
           currency: financialAccount.currency,
           openingBalance: financialAccount.openingBalance,
+          counterpartAccountName: counterpartAccount.name,
+          counterpartAccountColor: counterpartAccount.color,
           matches: page.matches,
         })
         .from(page)
         .innerJoin(operation, eq(operation.id, page.id))
         .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
         .leftJoin(counterpart, counterpartOn)
+        .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
         .leftJoin(category, eq(category.id, operation.categoryId))
         .leftJoin(subcategory, eq(subcategory.id, operation.subcategoryId))
         .leftJoin(payee, eq(payee.id, operation.payeeId))
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
       // Past the last page there is no row to carry the window count: count then.
-      const n = countInPage && rows.length > 0 ? rows[0].matches : (await db.select({ n: count() }).from(operation).where(where))[0].n;
+      const n = countInPage && rows.length > 0 ? rows[0].matches : await countListed();
       const dayTotals: Record<string, number | null> = {};
       if (q.sort === "date" && rows.length > 0) {
         const days = await db
@@ -941,7 +980,12 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
         total: n,
         dayTotals,
         hasRunningBalance,
-        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => ({ ...toView(r), runningBalance: balances[i] })),
+        rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => {
+          const view = toView(r);
+          // The source side is listed for the pair only when its counterpart (the target) is in the account filter too.
+          const merged = mergeable && r.amount < 0 && r.counterpartAccountId !== null && (wanted === undefined || ownedIds.includes(r.counterpartAccountId));
+          return { ...view, merged, runningBalance: balances[i] };
+        }),
       };
     },
   };

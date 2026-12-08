@@ -106,6 +106,9 @@ test("rows carry the account, the date and the cleared flag", async () => {
       categorySwatch: null,
       subcategoryName: null,
       transfer: null,
+      merged: false,
+      counterpartAccountName: null,
+      counterpartAccountColor: null,
       runningBalance: null,
     },
   ]);
