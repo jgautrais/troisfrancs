@@ -501,5 +501,19 @@
   "transfer_error_currency": "This account is not in the currency of the source account.",
   "transfer_error_gone": "This transfer no longer exists.",
   "transfer_saved": "Transfer saved.",
-  "transfer_deleted": "Transfer deleted."
+  "transfer_deleted": "Transfer deleted.",
+  "xfer_filter_type": "Type",
+  "xfer_type_all": "All",
+  "xfer_type_operation": "Transactions",
+  "xfer_type_transfer": "Transfers",
+  "xfer_row_label": "Transfer",
+  "xfer_row_merged": "{from} → {to}",
+  "xfer_row_merged_sr": "Transfer from {from} to {to}",
+  "xfer_row_to": "Transfer to {account}",
+  "xfer_row_from": "Transfer from {account}",
+  "xfer_row_no_category": "A transfer has no category and no payee",
+  "xfer_list_deleted": "Transfer deleted.",
+  "xfer_list_restored": "Transfer restored.",
+  "xfer_list_delete_error": "The deletion failed. Try again.",
+  "xfer_list_restore_error": "The transfer could not be restored. Try again."
 }

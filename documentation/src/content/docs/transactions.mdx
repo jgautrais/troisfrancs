@@ -78,6 +78,16 @@ The **Operations** entry of the workspace menu (the one you use to switch worksp
 
 Without a filter and sorted by date, the list is grouped by day like the table of an account; the total of a day appears only when all its transactions belong to one account. The page, the sort and the filters are kept in the address of the page, so a link to it can be shared with yourself and the back button works. The **Category** filter also offers **No subcategory** under a category that has subcategories.
 
+### Transfers in the lists
+
+A transfer between two accounts is listed according to what the list shows of it:
+
+- When both accounts are in the list (the Operations page without an **Account** filter, or with both accounts chosen), the transfer is **one row**, "Courant → Livret": its amount has no sign and no colour, it has no category, and one pointing box points both sides at once.
+- When only one account shows (the page of an account, or an **Account** filter that leaves the other one out), the row is **signed** like any transaction and reads "Transfer to Livret" or "Transfer from Courant".
+- A **Direction** filter applies to each side: "Expenses" keeps the side that leaves the source account, and that row is then listed alone and signed.
+- The **Type** filter (Operations page) keeps the transactions only, or the transfers only. A transfer never matches a category filter, "No category" included. The search looks at the description of the transfer.
+- Opening either kind of row opens the whole transfer. Deleting it removes both sides, and **Undo** creates the transfer again.
+
 ## The home page
 
 Under the balances of the accounts, the home page of a workspace shows two lists that gather the transactions of all its accounts. Each list holds 20 rows at most, and when there are more it says "20 of 134".

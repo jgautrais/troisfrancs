@@ -17,7 +17,7 @@ import {
 describe("the view in the address", () => {
   test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
-    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "" });
+    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" });
   });
 
   test("the default view writes nothing", () => {
@@ -25,7 +25,7 @@ describe("the view in the address", () => {
   });
 
   test("a view survives a round trip", () => {
-    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "", accounts: [], currency: "" };
+    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" as const };
     expect(parseView(viewSearch(view))).toEqual(view);
   });
 
@@ -236,5 +236,29 @@ describe("the account and currency facets (page of all the operations)", () => {
     const one = new URLSearchParams(apiQuery("acc", { ...view, accounts: ["Ac12"] }));
     expect(one.get("accountId")).toBe("acc");
     expect(one.has("currency")).toBe(false);
+  });
+});
+
+describe("the Type filter", () => {
+  test("it is in the address as `type`, only for the page of all the operations", () => {
+    expect(parseView("?type=transfer", { portfolio: true }).type).toBe("transfer");
+    expect(parseView("?type=operation", { portfolio: true }).type).toBe("operation");
+    expect(viewSearch({ ...DEFAULT_VIEW, type: "transfer" })).toBe("?type=transfer");
+    expect(parseView("?type=transfer").type).toBe("all");
+    expect(parseView("?type=other", { portfolio: true }).type).toBe("all");
+  });
+
+  test("it is sent to the API as `type`, and counts as an active filter", () => {
+    const view = { ...DEFAULT_VIEW, type: "transfer" as const };
+    expect(new URLSearchParams(apiQuery(undefined, view)).get("type")).toBe("transfer");
+    expect(new URLSearchParams(apiQuery(undefined, DEFAULT_VIEW)).has("type")).toBe(false);
+    expect(new URLSearchParams(apiQuery("acc1", view)).has("type")).toBe(false);
+    expect(activeFilterCount(view)).toBe(1);
+    expect(showsRunningBalance(view)).toBe(false);
+  });
+
+  test("changing it goes back to page 1, clearing the filters resets it", () => {
+    expect(changeFilter({ ...DEFAULT_VIEW, page: 4 }, { type: "operation" })).toEqual({ ...DEFAULT_VIEW, type: "operation", page: 1 });
+    expect(clearFilters({ ...DEFAULT_VIEW, type: "transfer" }).type).toBe("all");
   });
 });

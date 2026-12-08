@@ -71,8 +71,8 @@ test("recently cleared: cleared, from today - 7 days to today", () => {
 });
 
 test("the queries ask the list for each section", () => {
-  expect(todoQuery(today)).toBe("cleared=no&to=2026-12-08&sort=date&dir=asc&page=1&pageSize=20");
-  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&to=2026-12-01&sort=date&dir=desc&page=1&pageSize=20");
+  expect(todoQuery(today)).toBe("cleared=no&to=2026-12-08&sort=date&dir=asc&page=1&pageSize=20&merge=no");
+  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&to=2026-12-01&sort=date&dir=desc&page=1&pageSize=20&merge=no");
 });
 
 test("late: only a not cleared operation before today, with its number of days", () => {

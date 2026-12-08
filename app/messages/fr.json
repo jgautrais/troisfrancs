@@ -501,5 +501,19 @@
   "transfer_error_currency": "Ce compte n'a pas la même monnaie que le compte source.",
   "transfer_error_gone": "Ce virement n'existe plus.",
   "transfer_saved": "Virement enregistré.",
-  "transfer_deleted": "Virement supprimé."
+  "transfer_deleted": "Virement supprimé.",
+  "xfer_filter_type": "Type",
+  "xfer_type_all": "Tous",
+  "xfer_type_operation": "Transactions",
+  "xfer_type_transfer": "Virements",
+  "xfer_row_label": "Virement",
+  "xfer_row_merged": "{from} → {to}",
+  "xfer_row_merged_sr": "Virement de {from} vers {to}",
+  "xfer_row_to": "Virement vers {account}",
+  "xfer_row_from": "Virement depuis {account}",
+  "xfer_row_no_category": "Un virement n'a ni catégorie ni bénéficiaire",
+  "xfer_list_deleted": "Virement supprimé.",
+  "xfer_list_restored": "Virement rétabli.",
+  "xfer_list_delete_error": "La suppression a échoué. Réessayez.",
+  "xfer_list_restore_error": "Le virement n'a pas pu être rétabli. Réessayez."
 }

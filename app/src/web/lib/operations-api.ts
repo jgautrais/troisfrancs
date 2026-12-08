@@ -11,6 +11,11 @@ export interface OperationRow extends OperationValues, CategoryLabel {
   runningBalance: number | null;
   /** Set on each side of a transfer (its id and the account of the other side), null for an ordinary operation. */
   transfer?: { id: string; counterpartAccountId: string } | null;
+  /** True on the one row that stands for both sides of a transfer (the source side; the account of the other side is the target). */
+  merged?: boolean;
+  /** Name and swatch of the account of the other side of a transfer; null for an ordinary operation. */
+  counterpartAccountName?: string | null;
+  counterpartAccountColor?: string | null;
 }
 
 export interface OperationPage {

@@ -214,6 +214,7 @@
   }
   .amount[data-tone="pos"] { color: var(--amount-pos); }
   .amount[data-tone="zero"] { color: var(--ink-muted); }
+  .amount[data-tone="neutral"] { color: var(--ink); }
   .amount-large {
     font-family: var(--font-display);
     font-size: var(--text-3xl);
@@ -416,6 +417,7 @@
   .jr-head [aria-sort] { text-align: left; }
   .jr-head .col-amount, .jr-head .col-balance, .jr-amt, .jr-bal { text-align: right; }
   .jr-cat, .op-cat { min-width: 0; }
+  .jr-dash { color: var(--ink-faint); }
   .jr-head button[data-sorted="asc"]::after { content: " ↑"; }
   .jr-head button[data-sorted="desc"]::after { content: " ↓"; }
   .jr-day {
@@ -460,7 +462,7 @@
     .jr-row { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "chk desc amt" "chk cat bal"; }
     .jr-table[data-balance="false"] .jr-row { grid-template-areas: "chk desc amt" "chk cat amt"; }
     .jr-cat { grid-area: cat; padding-bottom: var(--space-2); }
-    .jr-cat:empty { display: none; }
+    .jr-cat:empty, .jr-cat[data-transfer] { display: none; }
     .jr-chk { grid-area: chk; }
     .jr-desc { grid-area: desc; flex-wrap: wrap; padding: var(--space-2) 0; row-gap: 0; }
     .jr-amt { grid-area: amt; }

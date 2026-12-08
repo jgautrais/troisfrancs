@@ -61,11 +61,11 @@ export const inRecent = (o: HomeOperation, today: string): boolean =>
 
 /** Query string of the list for "to clear": oldest first. */
 export const todoQuery = (today: string): string =>
-  `cleared=no&to=${addDays(today, WINDOW_DAYS)}&sort=date&dir=asc&page=1&pageSize=${SECTION_LIMIT}`;
+  `cleared=no&to=${addDays(today, WINDOW_DAYS)}&sort=date&dir=asc&page=1&pageSize=${SECTION_LIMIT}&merge=no`;
 
-/** Query string of the list for "recently cleared": newest first. */
+/** Query string of the list for "recently cleared": newest first. Both sides of a transfer are listed (`merge=no`): the home shows accounts. */
 export const recentQuery = (today: string): string =>
-  `cleared=yes&from=${addDays(today, -WINDOW_DAYS)}&to=${today}&sort=date&dir=desc&page=1&pageSize=${SECTION_LIMIT}`;
+  `cleared=yes&from=${addDays(today, -WINDOW_DAYS)}&to=${today}&sort=date&dir=desc&page=1&pageSize=${SECTION_LIMIT}&merge=no`;
 
 /** Days of delay of a not cleared operation dated before today; 0 when it is not late. */
 export function lateDays(o: HomeOperation, today: string): number {

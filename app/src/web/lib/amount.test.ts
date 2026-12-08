@@ -22,6 +22,12 @@ describe("amount display model", () => {
     expect(amountView(-123456, "EUR", "en").spoken).toBe("minus 1,234.56 euros");
     expect(amountView(123456, "EUR", "fr").spoken).toBe("1\u202f234,56 euros");
   });
+  test("a neutral amount (a transfer shown once) has no sign and its own tone, whatever the sign it is given", () => {
+    for (const minor of [-5000, 5000]) {
+      const v = amountView(minor, "EUR", "fr", { neutral: true });
+      expect(v).toEqual({ text: "50,00\u00a0€", spoken: "50,00 euros", tone: "neutral" });
+    }
+  });
   test("JPY has no decimals", () => {
     expect(amountView(1234, "JPY", "fr").text).toBe("1\u202f234\u00a0JPY");
   });

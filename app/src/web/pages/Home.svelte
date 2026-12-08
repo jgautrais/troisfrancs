@@ -42,6 +42,7 @@
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { transferFromRow, type TransferValues } from "../lib/transfer-form";
+  import { updateTransfer } from "../lib/transfers-api";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import type { ToastData } from "../lib/toast";
@@ -78,6 +79,8 @@
   let toast = $state<{ message: string; action?: { label: string; run: () => void }; duration?: number } | null>(null);
   /** The transaction being edited in the dialog (the same dialog as on the account page). */
   let dialog = $state<{ operation?: HomeOperation; transfer?: TransferValues } | null>(null);
+  /** The row the dialog was opened from (an operation or a side of a transfer): the focus goes back to it on closing. */
+  let dialogRowId: string | null = null;
   let categories = $state<CategoryNode[] | null>(null);
   let payees = $state<Payee[] | null>(null);
   /** Bumped when an operation was saved or deleted: the Summary is fetched again. */
@@ -182,12 +185,19 @@
   const destinationOf = (op: HomeOperation): "recent" | "todo" | "out" =>
     inRecent(op, today) ? "recent" : inTodo(op, today) ? "todo" : "out";
 
+  /** Points a row: a transfer has one pointing for both sides, written on the transfer (its sides refuse a change of their own). */
+  async function setRowCleared(id: string, row: HomeOperation, next: boolean): Promise<HomeOperation | null> {
+    if (!row.transfer) return setCleared(id, row.id, next);
+    const out = await updateTransfer(id, row.transfer.id, { cleared: next });
+    return "code" in out ? null : { ...row, cleared: next };
+  }
+
   async function toggle(row: HomeOperation, next: boolean) {
     if (pending[row.id]) return;
     const id = workspace.id;
     pending = { ...pending, [row.id]: true };
     announcement = m.home_clearing();
-    const saved = await setCleared(id, row.id, next);
+    const saved = await setRowCleared(id, row, next);
     const { [row.id]: _done, ...rest } = pending;
     pending = rest;
     if (workspace.id !== id) return;
@@ -209,7 +219,7 @@
   /** The "Cleared" toast's action: puts the operation back among the ones to clear. */
   async function undo(op: HomeOperation) {
     const id = workspace.id;
-    const saved = await setCleared(id, op.id, false);
+    const saved = await setRowCleared(id, op, false);
     if (workspace.id !== id) return;
     if (!saved) {
       toast = { message: m.home_clear_error() };
@@ -273,6 +283,7 @@
   function edit(row: HomeOperation) {
     if (!loaded || loaded === "error") return;
     if (held) flushHold();
+    dialogRowId = row.id;
     dialog = row.transfer ? { transfer: transferFromRow({ ...row, transfer: row.transfer }) } : { operation: row };
   }
 
@@ -280,6 +291,7 @@
   function add() {
     if (!accounts.length || dialog) return;
     if (held) flushHold();
+    dialogRowId = null;
     dialog = {};
   }
 
@@ -297,8 +309,9 @@
 
   /** The dialog goes away: the focus goes back to the description button of the row, when it is still listed. */
   async function closeDialog() {
-    const id = dialog?.operation?.id;
+    const id = dialogRowId;
     dialog = null;
+    dialogRowId = null;
     await tick();
     if (id) document.querySelector<HTMLElement>(`[data-op="${id}"] .op-link`)?.focus();
   }

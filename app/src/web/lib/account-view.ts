@@ -13,6 +13,8 @@ export type SortKey = "date" | "amount" | "description";
 export type SortDir = "asc" | "desc";
 export type ClearedFilter = "all" | "yes" | "no";
 export type DirectionFilter = "all" | "in" | "out";
+/** The Type filter: every row, the ordinary operations only, or the transfers only. */
+export type TypeFilter = "all" | "operation" | "transfer";
 
 export interface View {
   page: number;
@@ -34,6 +36,8 @@ export interface View {
   accounts: string[];
   /** Page of all the operations only: "" (all) or a currency code ("EUR"). */
   currency: string;
+  /** Page of all the operations only: all rows, the ordinary operations or the transfers. */
+  type: TypeFilter;
 }
 
 /** The value of the payee facet (and of the API's `payeeId`) for the operations with no payee. */
@@ -48,7 +52,7 @@ export const NO_SUBCATEGORY = "none";
 /** Most accounts the address (and the API) holds. */
 export const ACCOUNTS_MAX = 100;
 
-export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "" };
+export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" };
 
 const ID_SHAPE = /^[0-9A-Za-z]{1,40}$/;
 
@@ -56,6 +60,7 @@ const SORTS: SortKey[] = ["date", "amount", "description"];
 const DIRS: SortDir[] = ["asc", "desc"];
 const CLEARED: ClearedFilter[] = ["all", "yes", "no"];
 const DIRECTIONS: DirectionFilter[] = ["all", "in", "out"];
+const TYPES: TypeFilter[] = ["all", "operation", "transfer"];
 
 const oneOf = <T extends string>(list: T[], value: string | null, fallback: T): T => list.find((x) => x === value) ?? fallback;
 
@@ -68,7 +73,7 @@ export function parseAccounts(params: URLSearchParams): string[] {
 
 /**
  * The view an address (`location.search`) stands for; any value the API would refuse is replaced by the default.
- * The account and currency facets exist only on the page of all the operations (`portfolio`): the page of one account ignores them.
+ * The account, currency and type facets exist only on the page of all the operations (`portfolio`): the page of one account ignores them.
  */
 export function parseView(search: string, { portfolio = false }: { portfolio?: boolean } = {}): View {
   const params = new URLSearchParams(search);
@@ -97,13 +102,14 @@ export function parseView(search: string, { portfolio = false }: { portfolio?: b
     payee,
     accounts: portfolio ? parseAccounts(params) : [],
     currency: portfolio && CURRENCY_SHAPE.test(rawCurrency) ? rawCurrency : "",
+    type: portfolio ? oneOf(TYPES, params.get("type"), "all") : "all",
   };
 }
 
 /** The address query of a view: `""` for the default view, else `?` and only the fields that differ. */
 export function viewSearch(view: View): string {
   const params = new URLSearchParams();
-  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee", "accounts", "currency"] as const) {
+  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee", "accounts", "currency", "type"] as const) {
     if (key === "accounts") for (const id of view.accounts) params.append("account", id);
     else if (view[key] !== DEFAULT_VIEW[key]) params.set(key, String(view[key]));
   }
@@ -112,7 +118,7 @@ export function viewSearch(view: View): string {
 }
 
 /** A filter changed: the page numbers of the old result mean nothing, so go back to page 1. */
-export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee" | "accounts" | "currency">>): View {
+export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee" | "accounts" | "currency" | "type">>): View {
   return { ...view, ...change, page: 1 };
 }
 
@@ -136,7 +142,7 @@ export function sortBy(view: View, sort: SortKey): View {
 export const clearFilters = (view: View): View => ({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
 
 export function activeFilterCount(view: View): number {
-  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0);
+  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0) + (view.type !== "all" ? 1 : 0);
 }
 
 /** The API computes the balance of each row only by date and unfiltered: the column exists only then. */
@@ -162,5 +168,6 @@ export function apiQuery(accountId: string | undefined, view: View): string {
   if (view.category) params.set("categoryId", view.category);
   if (view.subcategory) params.set("subcategoryId", view.subcategory);
   if (view.payee) params.set("payeeId", view.payee);
+  if (accountId === undefined && view.type !== "all") params.set("type", view.type);
   return params.toString();
 }

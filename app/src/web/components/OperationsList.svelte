@@ -36,6 +36,9 @@
   import { payeeOptions, payeeToken, reconcilePayeeFilter } from "../lib/payee-filter";
   import { recentPayeeIds } from "../lib/payee-picker";
   import { operationText, threadOf } from "../lib/operation-form";
+  import { rowKind, transferSentence } from "../lib/transfer-row";
+  import { transferListFlow } from "../lib/transfer-flow";
+  import { updateTransfer } from "../lib/transfers-api";
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
   import { fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
@@ -259,6 +262,25 @@
     }),
   );
   const { saved, remove } = flow;
+  const transferFlow = transferListFlow(
+    { workspaceId: () => workspace.id, toast: (t) => (toast = t), flash, refresh },
+    () => ({
+      deleted: m.xfer_list_deleted(),
+      undo: m.toast_undo(),
+      deleteError: m.xfer_list_delete_error(),
+      restored: m.xfer_list_restored(),
+      restoreError: m.xfer_list_restore_error(),
+    }),
+  );
+  const sentenceTexts = {
+    merged: (p: { from: string; to: string }) => m.xfer_row_merged(p),
+    to: (p: { account: string }) => m.xfer_row_to(p),
+    from: (p: { account: string }) => m.xfer_row_from(p),
+  };
+  /** What a row is called in a sentence (pointing, announcements). */
+  const rowText = (row: OperationRow) => (row.transfer ? transferSentence(row, sentenceTexts) : operationText(row));
+  /** Deletes a row: a transfer goes whole (both sides), an operation alone. */
+  const removeRow = (row: OperationRow) => (row.transfer ? transferFlow.remove({ ...row, transfer: row.transfer }) : remove(row));
 
   async function point(row: OperationRow, next: boolean) {
     // A second click while the first request is out would send a second PATCH and mix the two answers.
@@ -270,7 +292,8 @@
     announce = m.operation_pointing_busy();
     let code: string | null = null;
     try {
-      const out = await updateOperation(workspace.id, row.id, { cleared: next });
+      // A transfer has one pointing for both sides, written on the transfer (its sides refuse a change of their own).
+      const out = row.transfer ? await updateTransfer(workspace.id, row.transfer.id, { cleared: next }) : await updateOperation(workspace.id, row.id, { cleared: next });
       if ("code" in out) code = out.code;
     } catch {
       code = "network";
@@ -283,7 +306,7 @@
       toast = plainToast(m.operation_pointing_error());
       return;
     }
-    announce = next ? m.operation_pointed({ description: operationText(row) }) : m.operation_unpointed({ description: operationText(row) });
+    announce = next ? m.operation_pointed({ description: rowText(row) }) : m.operation_unpointed({ description: rowText(row) });
     onchanged();
   }
 
@@ -335,7 +358,7 @@
         if (operation) {
           event.preventDefault();
           const next = rowElements()[rowElements().indexOf(row!) + 1];
-          await remove(operation);
+          await removeRow(operation);
           await tick();
           next?.focus();
         }
@@ -421,6 +444,16 @@
             <option value="out">{m.direction_out()}</option>
           </select>
         </div>
+        {#if portfolio}
+          <div class="field-small">
+            <label class="label" for="filter-type">{m.xfer_filter_type()}</label>
+            <select id="filter-type" class="input" value={view.type} onchange={(e) => go(changeFilter(view, { type: e.currentTarget.value as View["type"] }))}>
+              <option value="all">{m.xfer_type_all()}</option>
+              <option value="operation">{m.xfer_type_operation()}</option>
+              <option value="transfer">{m.xfer_type_transfer()}</option>
+            </select>
+          </div>
+        {/if}
         {#if categories && (categories.length > 0 || view.category)}
           {@const tree = categories}
           <div class="field-small">
@@ -499,29 +532,46 @@
       {#snippet row(r: OperationRow)}
         {@const late = lateDays(r, today)}
         {@const thread = threadOf(r)}
+        {@const kind = rowKind(r)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div role="row" class="jr-row" tabindex="-1" data-op={r.id} data-future={r.date > today ? "" : undefined}
           data-pending={pending[r.id] ? "" : undefined} data-flash={flashId === r.id ? "" : undefined}
           onclick={(e) => openRow(e, r)}>
           <div role="cell" class="jr-chk">
-            <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: operationText(r) })} onchange={(next) => point(r, next)} />
+            <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: rowText(r) })} onchange={(next) => point(r, next)} />
           </div>
           <div role="cell" class="jr-desc">
             {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
-            <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = dialogFor(r))}><OperationText {thread} /></button>
+            {#if kind.kind === "operation"}
+              <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = dialogFor(r))}><OperationText {thread} /></button>
+            {:else}
+              <!-- A transfer: "Virement vers X" / "Virement depuis X" for a side alone, its description (or "Virement") for the merged row, whose accounts are in the account cell. -->
+              {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (r.description?.trim() || m.xfer_row_label())}
+              <button type="button" class="jr-link thread" title={transferSentence(r, sentenceTexts)} onclick={() => (dialog = dialogFor(r))}>
+                <span class="thread-p" data-solo={kind.kind === "side" && r.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && r.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{r.description}</span>{/if}
+              </button>
+            {/if}
             {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}
             {#if late > 0}<span class="jr-tag" data-late="true"><span aria-hidden="true">{m.operation_late({ days: late })}</span><span class="sr-only">{m.operation_late_sr()}</span></span>{/if}
           </div>
-          <div role="cell" class="jr-cat">
-            {#if markOfRow(r)}<CategoryMark mark={markOfRow(r)!} framed />{/if}
+          <div role="cell" class="jr-cat" data-transfer={r.transfer ? "" : undefined}>
+            {#if r.transfer}<span class="jr-dash" aria-hidden="true" title={m.xfer_row_no_category()}>–</span>
+            {:else if markOfRow(r)}<CategoryMark mark={markOfRow(r)!} framed />{/if}
           </div>
           {#if portfolio}
-        <div role="cell" class="jr-acc" title={r.accountName}>
-          <span class="dot" style:background-color={swatchColor(r.accountColor)} aria-hidden="true"></span>
-          <span class="truncate">{r.accountName}</span>
-        </div>
-      {/if}
-      <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" /></div>
+            {#if kind.kind === "merged"}
+              <div role="cell" class="jr-acc" title={m.xfer_row_merged({ from: kind.from.name, to: kind.to.name })}>
+                <span class="truncate" aria-hidden="true">{m.xfer_row_merged({ from: kind.from.name, to: kind.to.name })}</span>
+                <span class="sr-only">{m.xfer_row_merged_sr({ from: kind.from.name, to: kind.to.name })}</span>
+              </div>
+            {:else}
+              <div role="cell" class="jr-acc" title={r.accountName}>
+                <span class="dot" style:background-color={swatchColor(r.accountColor)} aria-hidden="true"></span>
+                <span class="truncate">{r.accountName}</span>
+              </div>
+            {/if}
+          {/if}
+          <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" neutral={kind.kind === "merged"} /></div>
           {#if hasBalance && r.runningBalance !== null}
             <div role="cell" class="jr-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" /></div>
           {/if}
