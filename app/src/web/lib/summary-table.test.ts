@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -159,4 +159,51 @@ test("defaultWindow: rolling 12 months show the last three", () => {
 test("defaultWindow: a past year shows October, November, December; a future year the first three months", () => {
   expect(windowOf(monthsOfYear(2025), "2026-06-15")).toEqual(["2025-10", "2025-11", "2025-12"]);
   expect(windowOf(monthsOfYear(2027), "2026-06-15")).toEqual(["2027-01", "2027-02", "2027-03"]);
+});
+
+const accounts = [
+  { id: "a1", name: "Courant", color: "blue" },
+  { id: "a2", name: "Livret", color: "green" },
+  { id: "a3", name: "Espèces", color: "red" },
+];
+const move = (month: number, accountId: string, total: number): SummaryTransferRow => ({ month: `2026-${String(month).padStart(2, "0")}`, accountId, total });
+
+test("no transfer, no Transfers section", () => {
+  expect(buildSummary([row(1, "c1", null, "out", 5)], tree, months, [], accounts).transfers).toBeNull();
+});
+
+test("the Transfers section has one signed net row per outside account, in the order of the accounts list, labelled by the sign of the net", () => {
+  const t = buildSummary([], tree, months, [move(2, "a3", -300), move(1, "a2", 500), move(3, "a2", -200), move(1, "a3", 100)], accounts);
+  expect(t.isEmpty).toBe(false);
+  expect(t.transfers!.rows.map((r) => [r.accountId, r.name, r.direction, r.total])).toEqual([
+    ["a2", "Livret", "in", 300],
+    ["a3", "Espèces", "out", -200],
+  ]);
+  expect(t.transfers!.rows[0].cells.slice(0, 4)).toEqual([500, 0, -200, 0]);
+  expect(t.transfers!.totals.cells.slice(0, 4)).toEqual([600, -300, -200, 0]);
+  expect(t.transfers!.totals.total).toBe(100);
+});
+
+test("the Balance row counts the transfers: income - expenses + net transfers; the Average is the total over the months", () => {
+  const t = buildSummary([row(1, null, null, "in", 1000), row(1, null, null, "out", 400)], tree, months, [move(1, "a2", -250), move(2, "a2", 100)], accounts);
+  expect(t.balance.cells.slice(0, 3)).toEqual([350, 100, 0]);
+  expect(t.balance.total).toBe(450);
+  expect(t.transfers!.totals.average).toBe(averageMinor(-150, 12));
+  expect(t.transfers!.rows[0].average).toBe(averageMinor(-150, 12));
+});
+
+test("a table with transfers only is not empty; an account unknown to the list keeps its figures (and sorts last)", () => {
+  const t = buildSummary([], tree, months, [move(1, "gone", 10), move(1, "a1", 5)], accounts);
+  expect(t.isEmpty).toBe(false);
+  expect(t.transfers!.rows.map((r) => r.accountId)).toEqual(["a1", "gone"]);
+  expect(t.balance.total).toBe(15);
+});
+
+test("a row whose net is zero over the year but not each month keeps both signs in its cells", () => {
+  const t = buildSummary([], tree, months, [move(1, "a2", 100), move(2, "a2", -100)], accounts);
+  expect(t.transfers!.rows[0]).toMatchObject({ total: 0, direction: "even", cells: [100, -100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+});
+
+test("transfer sums refuse to leave the safe integer range", () => {
+  expect(() => buildSummary([], tree, months, [move(1, "a2", Number.MAX_SAFE_INTEGER), move(1, "a3", 1)], accounts)).toThrow(RangeError);
 });

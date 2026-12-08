@@ -8,7 +8,7 @@ const MAX_DAYS = 3660;
 
 const invalid = { error: "invalid_query" } as const;
 
-/** `GET /:id/summary?from&to[&currency][&accountId=…]`: aggregated series of the workspace (of the accounts named by the repeated `accountId`, else of all) (see `OperationQueries.summary`), with the years and currencies it has operations in. */
+/** `GET /:id/summary?from&to[&currency][&accountId=…]`: aggregated series of the workspace (of the accounts named by the repeated `accountId`, else of all) (see `OperationQueries.summary`), and, when a selection is named, the net of the transfers crossing its border (`transfers`), with the years and currencies it has operations in. */
 export function summaryRoutes() {
   const routes = new Hono<WorkspaceEnv>();
   routes.get("/:id/summary", async (c) => {
@@ -25,15 +25,16 @@ export function summaryRoutes() {
     if (accountIds !== undefined && !(await ownsAccounts(scope.accounts, accountIds))) return c.json({ error: "account_not_found" }, 404);
     const operations = scope.operations;
     // Without a currency: the one with the most operations (none in an empty workspace).
-    const [facets, rows] = await (async () => {
+    const empty = { rows: [], transfers: [] };
+    const [facets, series] = await (async () => {
       if (asked !== undefined) return Promise.all([operations.summaryFacets(), operations.summary({ from, to, currency: asked, accountIds })]);
       const facets = await operations.summaryFacets();
       const first = facets.currencies[0]?.currency;
-      return [facets, first === undefined ? [] : await operations.summary({ from, to, currency: first, accountIds })] as const;
+      return [facets, first === undefined ? empty : await operations.summary({ from, to, currency: first, accountIds })] as const;
     })();
     const currency = asked ?? facets.currencies[0]?.currency ?? null;
     // `accountIds`: the selection as applied (null: every account). `years` and `currencies` always cover the whole workspace.
-    return c.json({ from, to, currency, accountIds: accountIds ?? null, rows, ...facets });
+    return c.json({ from, to, currency, accountIds: accountIds ?? null, ...series, ...facets });
   });
   return routes;
 }

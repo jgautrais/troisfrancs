@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { category, financialAccount, operation, payee, subcategory, transfer, workspace } from "../db/schema";
@@ -237,11 +237,29 @@ export interface OperationQueries {
    * Exact sums of the operations of one currency dated from `from` to `to` (both included, "YYYY-MM-DD" validated by the
    * caller), per month, category, subcategory and direction. Every operation counts (cleared or not, past or future).
    * With `accountIds` (accounts of the workspace, checked by the caller), only the operations of those accounts count.
+   * The sides of transfers are never in `rows`: a transfer is neither income nor expense. Those that cross the border of
+   * the selection (one side in, the other out) come back as `transfers`; without `accountIds` none does.
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
-  summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[] }): Promise<SummaryRow[]>;
+  summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[] }): Promise<SummaryAnswerRows>;
   /** The years with at least one operation (any currency, ascending) and the operation count of each currency (most frequent first). */
   summaryFacets(): Promise<{ years: number[]; currencies: { currency: string; count: number }[] }>;
+}
+
+/** What `summary` returns: the category series and the transfers crossing the selection. */
+export interface SummaryAnswerRows {
+  rows: SummaryRow[];
+  transfers: SummaryTransferRow[];
+}
+
+/** The net of the transfers between the selection and one account outside it, in one month. */
+export interface SummaryTransferRow {
+  /** "YYYY-MM". */
+  month: string;
+  /** The account outside the selection. */
+  accountId: string;
+  /** Signed, in minor units, never 0: positive when money came into the selection, negative when it left. */
+  total: number;
 }
 
 /** One cell of the summary: the absolute sum, in minor units, of the operations of one direction. */
@@ -682,7 +700,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     },
     summary: async ({ from, to, currency, accountIds }) => {
       // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.
-      const month = sql`date_trunc('month', ${operation.date})`;
+      const month = sql`date_trunc('month', ${operation.date}::timestamp)`;
       const positive = sql`(${operation.amount} > 0)`;
       const rows = await db
         .select({
@@ -698,19 +716,45 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           and(
             eq(operation.workspaceId, workspaceId),
             eq(financialAccount.currency, currency),
+            isNull(operation.transferId),
             accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
             gte(operation.date, from),
             lte(operation.date, to),
           ),
         )
         .groupBy(month, operation.categoryId, operation.subcategoryId, positive);
-      return rows.map((r) => ({
-        month: r.month.slice(0, 7),
-        categoryId: r.categoryId,
-        subcategoryId: r.subcategoryId,
-        direction: r.positive ? ("in" as const) : ("out" as const),
-        total: Math.abs(sumToInteger(r.total)),
-      }));
+      // Transfers: the sides in the selection whose other side is outside it (with every account selected, none is).
+      const crossing =
+        accountIds === undefined
+          ? []
+          : await db
+              .select({ month: sql<string>`${month}::date::text`, accountId: counterpart.accountId, total: sql<string>`sum(${operation.amount})::text` })
+              .from(operation)
+              .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
+              .innerJoin(counterpart, counterpartOn)
+              .where(
+                and(
+                  eq(operation.workspaceId, workspaceId),
+                  eq(financialAccount.currency, currency),
+                  isNotNull(operation.transferId),
+                  inArray(operation.accountId, [...accountIds]),
+                  notInArray(counterpart.accountId, [...accountIds]),
+                  gte(operation.date, from),
+                  lte(operation.date, to),
+                ),
+              )
+              .groupBy(month, counterpart.accountId)
+              .having(sql`sum(${operation.amount}) <> 0`);
+      return {
+        rows: rows.map((r) => ({
+          month: r.month.slice(0, 7),
+          categoryId: r.categoryId,
+          subcategoryId: r.subcategoryId,
+          direction: r.positive ? ("in" as const) : ("out" as const),
+          total: Math.abs(sumToInteger(r.total)),
+        })),
+        transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total) })),
+      };
     },
     summaryFacets: async () => {
       // Years: one index probe per year present (a loose scan of the date index), not a read of every operation.

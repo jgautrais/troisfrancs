@@ -1,5 +1,5 @@
 import { workspaceCall } from "./api";
-import type { SummaryApiRow } from "./summary-table";
+import type { SummaryApiRow, SummaryTransferRow } from "./summary-table";
 import type { SummaryFacets } from "./summary-nav";
 
 export interface SummaryAnswer extends SummaryFacets {
@@ -8,6 +8,8 @@ export interface SummaryAnswer extends SummaryFacets {
   /** The currency of the rows: the one asked for, else the most frequent; null in a workspace with no operation. */
   currency: string | null;
   rows: SummaryApiRow[];
+  /** The nets of the transfers crossing the border of the selection (empty without a selection). */
+  transfers: SummaryTransferRow[];
 }
 
 /** The aggregated rows of a period (in `currency`, else in the most frequent one, of `accountIds`, else of every account) with the years and currencies of the workspace; null when the request fails. */

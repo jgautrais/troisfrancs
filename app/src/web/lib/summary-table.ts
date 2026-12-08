@@ -10,6 +10,16 @@ export interface SummaryApiRow {
   total: number;
 }
 
+/** One cell of the API answer for transfers: the signed net, in minor units, with one account outside the selection in one month. */
+export interface SummaryTransferRow {
+  /** "YYYY-MM". */
+  month: string;
+  /** The account outside the selection. */
+  accountId: string;
+  /** Positive: money came into the selection; negative: it left. Never 0. */
+  total: number;
+}
+
 export type RowKind = "category" | "subcategory" | "none";
 
 /** Every amount of a line is an exact integer in minor units; `cells` has one entry per month (0: no operation). */
@@ -36,9 +46,25 @@ export interface SummarySection {
   totals: Line;
 }
 
+/** The net of the transfers with one account outside the selection (signed). */
+export interface TransferRowView extends Line {
+  accountId: string;
+  name: string;
+  /** The sign of the net of the period: "in" (money came in), "out", or "even". */
+  direction: "in" | "out" | "even";
+}
+
+/** The transfers crossing the border of the selection, signed because they are nets (the other sections are positive). */
+export interface TransferSection {
+  rows: TransferRowView[];
+  totals: Line;
+}
+
 export interface SummaryTable {
   sections: [SummarySection, SummarySection];
-  /** Income minus expenses, signed. */
+  /** Absent when no transfer crosses the border of the selection. */
+  transfers: TransferSection | null;
+  /** Income minus expenses plus the net transfers, signed: the change of the balance of the selected accounts. */
   balance: Line;
   isEmpty: boolean;
 }
@@ -96,7 +122,13 @@ const line = (cells: number[]): Line => {
 /**
  * The table of the Summary from the API rows. Throws a RangeError when a total leaves the safe integer range. `tree` is the categories in display order (the order is not redone here).
  */
-export function buildSummary(rows: SummaryApiRow[], tree: CategoryNode[], months: string[]): SummaryTable {
+export function buildSummary(
+  rows: SummaryApiRow[],
+  tree: CategoryNode[],
+  months: string[],
+  transfers: readonly SummaryTransferRow[] = [],
+  accounts: readonly { id: string; name: string }[] = [],
+): SummaryTable {
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const known = new Map(tree.map((c) => [c.id, c]));
   const zeros = () => months.map(() => 0);
@@ -143,12 +175,35 @@ export function buildSummary(rows: SummaryApiRow[], tree: CategoryNode[], months
     return { direction, rows: out, totals: line(sum(out.map((r) => r.cells))) };
   };
 
+  // Transfers: one net row per account outside the selection, in the order of the accounts list (an unknown one last).
+  const nets = new Map<string, number[]>();
+  for (const t of transfers) {
+    const i = monthIndex.get(t.month);
+    if (i === undefined) continue;
+    const cells = nets.get(t.accountId) ?? zeros();
+    cells[i] = add(cells[i], t.total);
+    nets.set(t.accountId, cells);
+  }
+  const order = (id: string) => {
+    const at = accounts.findIndex((a) => a.id === id);
+    return at < 0 ? accounts.length : at;
+  };
+  const transferRows: TransferRowView[] = [...nets]
+    .sort(([a], [b]) => order(a) - order(b))
+    .map(([accountId, cells]) => {
+      const l = line(cells);
+      return { accountId, name: accounts.find((a) => a.id === accountId)?.name ?? "", direction: l.total > 0 ? "in" : l.total < 0 ? "out" : "even", ...l };
+    });
+  const transferSection: TransferSection | null =
+    transferRows.length === 0 ? null : { rows: transferRows, totals: line(zeros().map((_, i) => transferRows.reduce((a, r) => add(a, r.cells[i]), 0))) };
+
   const income = sectionOf("in");
   const expenses = sectionOf("out");
   return {
     sections: [income, expenses],
-    balance: line(income.totals.cells.map((c, i) => add(c, -expenses.totals.cells[i]))),
-    isEmpty: rows.length === 0,
+    transfers: transferSection,
+    balance: line(income.totals.cells.map((c, i) => add(add(c, -expenses.totals.cells[i]), transferSection?.totals.cells[i] ?? 0))),
+    isEmpty: rows.length === 0 && transferSection === null,
   };
 }
 

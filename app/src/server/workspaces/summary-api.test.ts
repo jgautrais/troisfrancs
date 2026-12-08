@@ -59,7 +59,11 @@ async function fresh() {
     expect(res.status).toBe(201);
   };
   const summary = (u: IsolationUser, query: string) => api(u, "GET", `${base(u)}/summary?${query}`);
-  return { f, api, base, account, category, subcategory, op, summary };
+  const transfer = async (u: IsolationUser, sourceAccountId: string, targetAccountId: string, amount: number, date: string, extra: Record<string, unknown> = {}) => {
+    const res = await api(u, "POST", `${base(u)}/transfers`, { sourceAccountId, targetAccountId, amount, date, ...extra });
+    expect(res.status).toBe(201);
+  };
+  return { f, api, base, account, category, subcategory, op, summary, transfer };
 }
 
 test("sums exactly per month, category, subcategory and direction, for the asked currency", async () => {
@@ -132,6 +136,104 @@ test("accountId restricts the sums to the selected accounts (one, several, all),
   // The years and currencies are those of the whole workspace, whatever the selection.
   expect(only.body.currencies).toEqual(none.body.currencies);
   expect(only.body.years).toEqual(none.body.years);
+});
+
+test("a transfer inside the selection (or without selection) counts nowhere: not in a category, not in 'no category', not in the transfer series", async () => {
+  const { f, account, op, summary, transfer } = await fresh();
+  const one = await account(f.a, "Courant");
+  const two = await account(f.a, "Livret");
+  await op(f.a, one, -1000, "2026-01-05");
+  await transfer(f.a, one, two, 5000, "2026-01-10");
+  const jan = "from=2026-01-01&to=2026-12-31&currency=EUR";
+  const clean = [{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000 }];
+  for (const query of [jan, `${jan}&accountId=${one}&accountId=${two}`]) {
+    const res = await summary(f.a, query);
+    expect(res.body.rows).toEqual(clean);
+    expect(res.body.transfers).toEqual([]);
+  }
+});
+
+test("a transfer with one side in the selection is a signed net per month and counterpart account, the other side being outside", async () => {
+  const { f, account, op, summary, transfer } = await fresh();
+  const current = await account(f.a, "Courant");
+  const savings = await account(f.a, "Livret");
+  const cash = await account(f.a, "Espèces");
+  const usd = await account(f.a, "Dollars", "USD");
+  const usd2 = await account(f.a, "Dollars 2", "USD");
+  await op(f.a, current, -1000, "2026-01-05");
+  // Out to the savings, then back in the same month: one net (-5000 + 1200).
+  await transfer(f.a, current, savings, 5000, "2026-01-10");
+  await transfer(f.a, savings, current, 1200, "2026-01-20", { cleared: true });
+  // Another month, a future one, another counterpart; the cash comes in.
+  await transfer(f.a, current, savings, 700, "2026-03-31");
+  await transfer(f.a, cash, current, 300, "2026-01-02");
+  // The two sides are inside: nothing, even with a third account outside.
+  await transfer(f.a, current, cash, 111, "2026-02-02");
+  await transfer(f.a, usd, usd2, 900, "2026-01-10");
+  // Out of the period.
+  await transfer(f.a, current, savings, 42, "2025-12-31");
+  await transfer(f.a, current, savings, 43, "2027-01-01");
+  const period = "from=2026-01-01&to=2026-12-31&currency=EUR";
+  const key = (r: any) => `${r.month}|${r.accountId}`;
+  const sorted = (rows: any[]) => [...rows].sort((x, y) => key(x).localeCompare(key(y)));
+  const res = await summary(f.a, `${period}&accountId=${current}`);
+  expect(sorted(res.body.transfers)).toEqual(
+    sorted([
+      { month: "2026-01", accountId: savings, total: -3800 },
+      { month: "2026-01", accountId: cash, total: 300 },
+      { month: "2026-02", accountId: cash, total: -111 },
+      { month: "2026-03", accountId: savings, total: -700 },
+    ]),
+  );
+  expect(res.body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000 }]);
+  // The savings side: the mirror image, the other accounts being outside.
+  const mirror = await summary(f.a, `${period}&accountId=${savings}`);
+  expect(sorted(mirror.body.transfers)).toEqual(
+    sorted([
+      { month: "2026-01", accountId: current, total: 3800 },
+      { month: "2026-03", accountId: current, total: 700 },
+    ]),
+  );
+  expect(mirror.body.rows).toEqual([]);
+  // Two accounts selected: only what crosses the selection's border.
+  const two = await summary(f.a, `${period}&accountId=${current}&accountId=${cash}`);
+  expect(sorted(two.body.transfers)).toEqual(sorted([{ month: "2026-01", accountId: savings, total: -3800 }, { month: "2026-03", accountId: savings, total: -700 }]));
+  // A month whose flows cancel out has no row.
+  await transfer(f.a, savings, current, 700, "2026-03-15");
+  const net = await summary(f.a, `${period}&accountId=${current}`);
+  expect(net.body.transfers.filter((t: any) => t.month === "2026-03")).toEqual([]);
+  // The days are those of the period.
+  const day = await summary(f.a, `from=2026-01-10&to=2026-01-10&currency=EUR&accountId=${current}`);
+  expect(day.body.transfers).toEqual([{ month: "2026-01", accountId: savings, total: -5000 }]);
+  // Another currency: its own accounts only.
+  expect((await summary(f.a, `${period.replace("EUR", "USD")}&accountId=${usd}`)).body.transfers).toEqual([{ month: "2026-01", accountId: usd2, total: -900 }]);
+});
+
+test("income - expenses + crossing transfers is the change of the balance of the selection, for every selection of a mixed data set", async () => {
+  const { f, account, op, summary, transfer } = await fresh();
+  const ids = [await account(f.a, "A"), await account(f.a, "B"), await account(f.a, "C")];
+  const moves: { account: string; amount: number; date: string }[] = [];
+  let seed = 7;
+  const next = (n: number) => ((seed = (seed * 48271) % 2147483647) % n);
+  const date = () => `2026-${String(1 + next(12)).padStart(2, "0")}-${String(1 + next(28)).padStart(2, "0")}`;
+  for (let i = 0; i < 40; i++) {
+    const [account_, amount, day] = [ids[next(3)], (next(2) === 0 ? -1 : 1) * (1 + next(9000)), date()];
+    await op(f.a, account_, amount, day);
+    moves.push({ account: account_, amount, date: day });
+  }
+  for (let i = 0; i < 25; i++) {
+    const from = next(3);
+    const to = (from + 1 + next(2)) % 3;
+    const [amount, day] = [1 + next(9000), date()];
+    await transfer(f.a, ids[from], ids[to], amount, day);
+    moves.push({ account: ids[from], amount: -amount, date: day }, { account: ids[to], amount, date: day });
+  }
+  for (const selection of [[ids[0]], [ids[1]], [ids[0], ids[1]], [ids[1], ids[2]], ids]) {
+    const res = await summary(f.a, `from=2026-01-01&to=2026-12-31&currency=EUR${selection.map((id) => `&accountId=${id}`).join("")}`);
+    const sum = (rows: any[], pick: (r: any) => number) => rows.reduce((n, r) => n + pick(r), 0);
+    const balance = sum(res.body.rows, (r) => (r.direction === "in" ? r.total : -r.total)) + sum(res.body.transfers, (t) => t.total);
+    expect(balance).toBe(moves.filter((m) => selection.includes(m.account)).reduce((n, m) => n + m.amount, 0));
+  }
 });
 
 test("an account that is unknown or of another workspace is a 404, never a 403; an empty or oversized selection is a 400", async () => {

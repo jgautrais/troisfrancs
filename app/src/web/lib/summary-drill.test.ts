@@ -50,3 +50,18 @@ test("the accounts of the Summary go to the Operations page, and come back as th
   // No selection: no parameter.
   expect(new URL(drillHref(ws, { currency: "EUR", month: "2026-02", accounts: [] }), "http://x").searchParams.has("account")).toBe(false);
 });
+
+const viewOf = (href: string) => parseView(new URL(href, "http://x").search, { portfolio: true });
+
+test("a Transfers cell: transfers only, the selected accounts and the month, no category, no direction", () => {
+  const href = drillHref(ws, { currency: "EUR", month: "2026-02", accounts: ["a1", "a2"], type: "transfer" });
+  const params = new URL(href, "http://x").searchParams;
+  expect(params.get("type")).toBe("transfer");
+  expect(params.getAll("account")).toEqual(["a1", "a2"]);
+  expect(viewOf(href)).toMatchObject({ type: "transfer", accounts: ["a1", "a2"], from: "2026-02-01", to: "2026-02-28", category: "", direction: "all", currency: "EUR" });
+});
+
+test("a Transfers row or section total: the whole period; without the type, no type parameter", () => {
+  expect(viewOf(drillHref(ws, { currency: "EUR", from: "2026-01-01", to: "2026-12-31", accounts: ["a1"], type: "transfer" }))).toMatchObject({ type: "transfer", accounts: ["a1"], from: "2026-01-01", to: "2026-12-31" });
+  expect(new URL(drillHref(ws, { currency: "EUR", month: "2026-02" }), "http://x").searchParams.has("type")).toBe(false);
+});

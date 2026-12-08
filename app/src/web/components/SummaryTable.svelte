@@ -18,6 +18,7 @@
     toUnits,
     type Line,
     type SummaryRowView,
+    type TransferRowView,
     type SummaryTable,
   } from "../lib/summary-table";
 
@@ -77,7 +78,7 @@
         currency = answer.currency;
         months = list;
         try {
-          table = buildSummary(answer.rows, tree.categories, list);
+          table = buildSummary(answer.rows, tree.categories, list, answer.transfers, known ?? []);
         } catch {
           // A total out of the safe integer range: no figure rather than a wrong one.
           table = "error";
@@ -107,6 +108,10 @@
   /** The operations a figure of a row adds up: the month (or the whole period) of that row, in that direction. */
   const rowLink = (row: SummaryRowView, direction: "in" | "out", parent?: SummaryRowView) => (at: number | "total") =>
     href({ ...(at === "total" ? whole : { month: months[at] }), ...targetOf(row, parent), direction });
+  /** The transfers a figure of the Transfers section adds up: those touching the selection, in that month or over the whole period (no filter on the account across). */
+  const transferLink = (at: number | "total") => href({ ...(at === "total" ? whole : { month: months[at] }), type: "transfer" });
+  const transferName = (row: TransferRowView) =>
+    row.direction === "in" ? m.summary_transfer_in({ name: row.name }) : row.direction === "out" ? m.summary_transfer_out({ name: row.name }) : m.summary_transfer_even({ name: row.name });
   const sectionLink = (direction: "in" | "out") => (at: number | "total") => href({ ...(at === "total" ? whole : { month: months[at] }), direction });
   /** January and the first column of a window spanning two years carry the year. */
   const spansYears = $derived(months.length > 0 && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4));
@@ -259,6 +264,26 @@
             </tr>
           </tbody>
         {/each}
+        {#if table.transfers}
+          <tbody data-direction="transfer">
+            <tr class="sum-sechead">
+              <th scope="row" class="sum-name">{m.summary_transfers()}</th>
+              <td colspan={months.length + 2}></td>
+            </tr>
+            {#each table.transfers.rows as row (row.accountId)}
+              <tr data-row={`transfer:${row.accountId}`}>
+                <th scope="row" class="sum-name">
+                  <a class="sum-label sum-link sum-name-link sum-indent" title={transferName(row)} href={transferLink("total")}>{transferName(row)}</a>
+                </th>
+                {@render cells(row, transferLink)}
+              </tr>
+            {/each}
+            <tr class="sum-subtotal" data-total="transfer">
+              <th scope="row" class="sum-name"><a class="sum-link sum-name-link" href={transferLink("total")}>{m.summary_total()} {m.summary_transfers()}</a></th>
+              {@render cells(table.transfers.totals, transferLink)}
+            </tr>
+          </tbody>
+        {/if}
         <tfoot>
           <tr class="sum-balance" data-total="balance">
             <th scope="row" class="sum-name">{m.summary_balance()}</th>
