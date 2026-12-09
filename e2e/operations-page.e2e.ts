@@ -296,7 +296,8 @@ test("a transfer is one neutral row on the Operations page, one signed row on th
   await row.getByRole("checkbox").click();
   await expect(row.getByRole("checkbox")).toBeChecked();
   const sides = async () => (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?accountId=${courant.id}&accountId=${livret.id}&direction=in&type=transfer`)).json()).operations;
-  expect((await sides())[0].cleared).toBe(true);
+  // The box is ticked before the request ends: poll the server.
+  await expect.poll(async () => (await sides())[0]?.cleared).toBe(true);
   await page.reload();
   await page.waitForLoadState("networkidle");
   await expect(page.locator(`[data-op="${t.sourceOperationId}"]`).getByRole("checkbox")).toBeChecked();
