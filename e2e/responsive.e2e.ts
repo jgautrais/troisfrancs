@@ -215,7 +215,7 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   const seen = await visible();
   expect(seen.map((t) => t.slice(0, 3)), `visible columns: ${seen} ${JSON.stringify(await box.evaluate((e) => ({ left: e.scrollLeft, w: e.clientWidth, cols: [...e.querySelectorAll("thead th")].map((th) => Math.round(th.getBoundingClientRect().width)) })))}`).toEqual([...expected, "tot"]);
 
-  // The first column stays while the months scroll sideways; the month row stays while the rows scroll.
+  // The first column stays while the months scroll sideways. The box has no height of its own: it never scrolls vertically, the page does.
   const position = async () =>
     box.evaluate((e) => {
       const first = e.querySelector<HTMLElement>("tbody tr[data-row] th.sum-name")!.getBoundingClientRect();
@@ -223,13 +223,14 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
       return { x: Math.round(first.left), headY: Math.round(head.top) };
     });
   const before = await position();
-  await box.evaluate((e) => { e.scrollLeft = 0; e.scrollTop = 0; });
+  await box.evaluate((e) => { e.scrollLeft = 0; });
   const origin = await position();
-  await box.evaluate((e) => { e.scrollLeft = 200; e.scrollTop = 200; });
+  await box.evaluate((e) => { e.scrollLeft = 200; });
   const after = await position();
   expect(after.x, "first column x").toBe(origin.x);
   expect(after.headY, "month row y").toBe(origin.headY);
-  expect(await box.evaluate((e) => e.scrollTop), "the container scrolled vertically").toBeGreaterThan(0);
+  expect(await box.evaluate((e) => e.scrollHeight <= e.clientHeight), "no inner vertical scroll").toBe(true);
+  expect(await box.evaluate((e) => e.getBoundingClientRect().height > window.innerHeight), "the table is taller than the screen").toBe(true);
   expect(before.x).toBe(origin.x);
   // Months out of the window are reachable: scrolled to the start, January is visible.
   await box.evaluate((e) => { e.scrollLeft = 0; });
@@ -237,13 +238,13 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "page overflow after scrolling").toBeLessThanOrEqual(0);
 
   // Touch targets: 44 px at least, in both directions.
-  await box.evaluate((e) => { e.scrollTop = 0; });
   const sizes = await box.evaluate((e) => {
     const of = (el: Element) => { const r = el.getBoundingClientRect(); return { what: `${el.tagName}.${el.className}`, w: Math.round(r.width), h: Math.round(r.height) }; };
     return [...e.querySelectorAll("button, tbody th.sum-name, tbody tr")].map(of);
   });
   expect(sizes.length).toBeGreaterThan(20);
-  for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= 44 && s.h >= 44, JSON.stringify(s)).toBe(true);
+  // The expand arrow is 24 px wide (the names column is 6.5rem) and 44 px high (DESIGN.md, Summary on a phone).
+  for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= (s.what.includes("sum-chevron") ? 24 : 44) && s.h >= 44, JSON.stringify(s)).toBe(true);
   for (const s of sizes.filter((x) => !x.what.startsWith("BUTTON"))) expect(s.h >= 44, JSON.stringify(s)).toBe(true);
 
   // Above the breakpoint nothing moves: the table starts at the left edge.
