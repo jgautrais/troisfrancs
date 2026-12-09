@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, scrollEdges, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -206,4 +206,12 @@ test("a row whose net is zero over the year but not each month keeps both signs 
 
 test("transfer sums refuse to leave the safe integer range", () => {
   expect(() => buildSummary([], tree, months, [move(1, "a2", Number.MAX_SAFE_INTEGER), move(1, "a3", 1)], accounts)).toThrow(RangeError);
+});
+
+test("scrollEdges: nothing hidden when the table fits, the right edge at the start, both in the middle, the left at the end", () => {
+  expect(scrollEdges(0, 768, 768)).toEqual({ before: false, after: false });
+  expect(scrollEdges(0, 1241, 768)).toEqual({ before: false, after: true });
+  expect(scrollEdges(200, 1241, 768)).toEqual({ before: true, after: true });
+  expect(scrollEdges(473, 1241, 768)).toEqual({ before: true, after: false });
+  expect(scrollEdges(0, 769, 768)).toEqual({ before: false, after: false });
 });

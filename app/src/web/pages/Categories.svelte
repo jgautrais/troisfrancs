@@ -257,7 +257,7 @@
 {/if}
 
 <style>
-  .page { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+  .page { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: var(--space-5); align-items: start; max-width: 60rem; margin-inline: auto; }
   .list-pane { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
   .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); }
   .title { margin: 0; font-size: var(--text-xl); }

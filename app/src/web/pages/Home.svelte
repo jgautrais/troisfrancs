@@ -423,7 +423,7 @@
   </section>
 {/snippet}
 
-<section class="mx-auto flex max-w-3xl flex-col gap-8" data-workspace={workspace.id}>
+<section class="flex flex-col gap-8" data-workspace={workspace.id}>
   <div class="flex flex-wrap items-end gap-3">
     <div class="min-w-0">
       <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>

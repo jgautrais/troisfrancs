@@ -20,7 +20,7 @@
   });
 </script>
 
-<section class="mx-auto flex max-w-5xl flex-col gap-5" data-workspace={workspace.id} data-page="operations">
+<section class="flex flex-col gap-5" data-workspace={workspace.id} data-page="operations">
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="m-0 min-w-0 text-2xl">{m.operations_page_title()}</h1>
     {#if accounts && accounts !== "error" && accounts.length > 0}<AddOperationButton onclick={() => operations?.add()} />{/if}

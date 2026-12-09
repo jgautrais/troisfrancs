@@ -26,6 +26,13 @@ Five greys, pure (no tint), one to three points of lightness apart:
 
 Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`, and `--overlay`, the veil behind a modal dialog (it only dims the page; the dialog is told apart by its ink border).
 
+### Page widths
+
+- **The paper** is `--paper-width` (74rem), centred, with `--space-5` of padding on each side. It is as wide as the Summary table needs: the names column, twelve months, Total and Average, with a five-digit negative amount ("−€12,480"), fit in the content width without sideways scrolling from a 1280px screen up.
+- **Pages with a table** (home page, an account, the Operations page) use the whole content width of the paper: one shared width, no narrower cap on any of them.
+- **Configuration pages** (Categories, Payees) keep a centred reading column of 60rem inside the paper, so that lines do not stretch on a wide screen. The profile and authentication pages keep their narrow form column; the list of workspaces keeps its own width.
+- Below the width the Summary needs (a tablet, a narrow window) the table scrolls sideways inside its box, with the names column pinned. The cut is shown without shadow or gradient: a 3px `--ink` rule on the right edge while more months lie beyond it, a rule on the right of the names column once the months moved, and a mono `--text-xs` hint line under the table ("Faire défiler le tableau pour voir la suite").
+
 ## Ink and rules
 
 - One ink, in opacities: `--ink` (titles, strong values), `--ink-body` (text, about 80%), `--ink-muted` (secondary text, labels, about 65%), `--ink-faint` (decoration only, never informative text).
@@ -174,6 +181,10 @@ Below the accounts, two lists made of the table rows above (grouped by day, with
 - **Editing from the home page**: the description of a row is a button (in the tab order) that opens the edit dialog of the account page, category included; a click anywhere on the row outside its controls does the same, and the pointing box and the account link never open it. There is no row navigation by keyboard on the home page; the "Récentes" group of the category selector stays empty there. Opening the dialog first ends the 1.2 seconds of a pointing still held, as if they were over.
 - **After the dialog**: a save shows the toast "Transaction enregistrée.", loads both lists and the balances again at once (no 1.2 second hold, even when the pointing or the date changed), and flashes the saved row if it is still listed; a row that no longer belongs to either list simply goes, with the saved toast only (the "Pointée" toast is for the pointing box). A deletion loads them again and offers "Annuler" as on the account page; the undo flashes the restored row. Closing the dialog returns the focus to the description button of the row that opened it, when the row is still listed.
 
+### Summary on a phone (home page, 760px and under)
+
+The box of the Summary scrolls sideways, never the page, and has no height of its own: the Total and Balance rows are on the page, not under a fold inside the box. The names column (6.5rem) is pinned on the left and the Total column (4rem) on the right; the three months between them share what is left (about 60px each), opening on the month before the current one, the current one and the next one. Figures, names and the "current" / "upcoming" tag are `--text-xs`; the figures are tightened (letter spacing, 1px of side padding) so that a negative five-digit amount fits its column without touching its neighbour. A name wraps onto several lines and is never cut; the expand arrow of a category is 24px wide and 44px high.
+
 ### Pointing box
 
 - A native `input type="checkbox"` restyled with `appearance: none`: 22px square, 1.5px `--line-input` border (3:1 against `--bg-input`, `--bg-paper` and `--bg-band` in both themes), `--radius`, `--bg-input` fill. Checked: `--ink` fill and border, with a tick drawn in `--bg-paper`.
@@ -241,7 +252,7 @@ The link inside the category selector ("Gérer les catégories") is the second e
 
 ### Management page (`/w/<id>/categories`)
 
-A **master-detail** page: the list of categories on the left, the selected category on the right. The page keeps the width of the paper.
+A **master-detail** page: the list of categories on the left, the selected category on the right. The page is a centred reading column of 60rem inside the paper.
 
 - **Wide screen**: grid `20rem | minmax(0, 1fr)`, `--space-5` apart, aligned at the top. The left pane is a frame (1px `--line-strong`, `--radius-card`, `--bg-card`), sticky under the header (`top: --space-3`, at most the viewport height minus 2rem, scrolling inside); the right pane is free of any frame, made of sections separated by 1px `--line-strong` rules. The first category is selected on arrival; the selection is kept in the address (`?c=<id>`) so that a reload or a link returns to it.
 - **Left pane**: 1. a header: the page title "Catégories" (h1, Space Grotesk `--text-xl`) and the counter "12/200" (mono `--text-xs`; `--alert-danger` and bold at 200); 2. under a 1px `--line-strong` rule, the creation row: a name field (40px, label "Nouvelle catégorie" visually hidden, placeholder "Nouvelle catégorie…", up to 50 characters) and the button "Ajouter" (40px), then a hint line with the dot of the **next free swatch** and "couleur suivante : bleu" (next colour: blue), `--text-xs`, `--ink-muted`; at 200 the form is replaced by the limit note "Limite de 200 catégories atteinte : supprimez-en une avant d'en créer une autre." (`role="status"`); 3. the list: one button per category (44px, `--text-sm`, 1px `--line` rule under it, a 3px transparent bar at the start): dot, name truncated with an ellipsis (`title` with the full name), and at the end the **operation count** in mono (`--text-xs`, `--ink-muted`, tabular, named "<n> transactions"). The selected row has `aria-current="true"`, `--bg-active`, semibold and a 3px `--ink` bar. The last row, not a button, on `--bg-band`: a dashed-outline dot, "Sans catégorie" in `--ink-muted` and the count of operations with no category (information only, nothing to select).
@@ -316,7 +327,7 @@ In the workspace menu (`WorkspaceSwitcher`), after the list of workspaces, a gro
 
 ### Management page (`/w/<id>/payees`)
 
-An **A–Z directory**: the page keeps the width of the paper, one column, with an edit sheet.
+An **A–Z directory**: the page is a centred reading column of 60rem inside the paper, one column, with an edit sheet.
 
 - **Head**: the title "Bénéficiaires" (h1, Space Grotesk `--text-xl`) and the counter "15/1000" (mono `--text-xs`; `--alert-danger` and bold at the limit). Under it a bar of two fields side by side (26rem, then 18rem; stacked on mobile): the **creation form** (name field 44px, placeholder "Nouveau bénéficiaire…", up to 100 characters, and the primary button "Ajouter") and, when there is at least one payee, a **search field** ("Rechercher un bénéficiaire", substring, case and accents ignored, filtering the directory as you type).
 - **Directory**: the payees sorted by name without accents, **grouped by initial**. A group is a sticky header (32px, `--bg-sunken`, mono capital letter on the left, the number of payees of the group on the right, 1px `--line` rule under it) then its rows; the letters are A to Z and every other initial is gathered in "Autres" (Other) at the end (its letter on the rail is "#"). 1px `--line-strong` rule above the list. A row is a **button** (48px, `--text-sm`, 1px `--line` rule under it) holding the name (truncated with an ellipsis, full name in `title`), the **operation count** (mono `--text-xs`, `--ink-muted`, named "<n> transactions") and a drawn "›". Hover uses `--bg-active`; keyboard focus adds the 2px focus ring, inset. A payee with no operation shows 0.

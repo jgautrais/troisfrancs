@@ -241,7 +241,7 @@
 {/if}
 
 <style>
-  .page { min-width: 0; }
+  .page { min-width: 0; max-width: 60rem; margin-inline: auto; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
   .title { margin: 0; font-size: var(--text-xl); }
   .total { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }

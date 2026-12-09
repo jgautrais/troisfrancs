@@ -46,7 +46,7 @@
 {#if accounts && accounts !== "error" && !account}
   <AccountNotFound workspaceId={workspace.id} />
 {:else}
-  <section class="mx-auto flex max-w-5xl flex-col gap-5" data-workspace={workspace.id} data-account={account?.name}>
+  <section class="flex flex-col gap-5" data-workspace={workspace.id} data-account={account?.name}>
     {#if accounts === "error"}
       <p role="alert" class="alert alert-danger">{m.accounts_error()}</p>
     {:else if !account}

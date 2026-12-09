@@ -190,6 +190,7 @@
   "summary_collapse": "Collapse {name}",
   "summary_current": "current",
   "summary_future": "upcoming",
+  "summary_scroll_hint": "Scroll the table sideways to see the rest",
   "summary_period_label": "Period",
   "summary_period_rolling": "Last 12 months",
   "summary_currency_label": "Currency",

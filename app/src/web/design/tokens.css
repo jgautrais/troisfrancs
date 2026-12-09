@@ -77,7 +77,7 @@
   --space-8: 4rem;
   --space-9: 5rem;
   --space-10: 6rem;
-  --paper-width: 72rem;
+  --paper-width: 74rem;
 }
 
 @media (prefers-color-scheme: dark) {

@@ -84,6 +84,14 @@ export function defaultWindow(months: readonly string[], today: string, size = 3
   return Math.min(Math.max(at - 1, 0), last);
 }
 
+/**
+ * Which edges of a horizontally scrolling box hide content: `before` when it was scrolled away from the start,
+ * `after` when more lies beyond the right edge (a pixel of slack absorbs sub-pixel rounding). Both false when everything fits.
+ */
+export function scrollEdges(scrollLeft: number, scrollWidth: number, clientWidth: number): { before: boolean; after: boolean } {
+  return { before: scrollLeft > 1, after: scrollWidth - clientWidth - scrollLeft > 1 };
+}
+
 /** Past, current or future month, from the day of the browser (never the server's). */
 export function monthState(month: string, today: string): "past" | "current" | "future" {
   const now = today.slice(0, 7);

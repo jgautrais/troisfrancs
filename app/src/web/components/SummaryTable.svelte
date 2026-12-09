@@ -15,6 +15,7 @@
     defaultWindow,
     formatUnits,
     monthState,
+    scrollEdges,
     toUnits,
     type Line,
     type SummaryRowView,
@@ -134,7 +135,7 @@
   }
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
 
-  /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all. */
+  /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all when the page is wide enough, else it scrolls and says so (`data-before`, `data-after`). */
   let scroller = $state<HTMLElement>();
   const windowStart = $derived(defaultWindow(months, today));
   $effect(() => {
@@ -150,9 +151,22 @@
       const phone = matchMedia("(max-width: 760px)").matches;
       box.scrollLeft = phone ? first.getBoundingClientRect().left - name.getBoundingClientRect().right + box.scrollLeft : 0;
     };
-    const watch = new ResizeObserver(place);
+    const mark = () => {
+      const edges = scrollEdges(box.scrollLeft, box.scrollWidth, box.clientWidth);
+      box.toggleAttribute("data-before", edges.before);
+      box.toggleAttribute("data-after", edges.after);
+    };
+    const watch = new ResizeObserver(() => {
+      place();
+      mark();
+    });
     watch.observe(box);
-    return () => watch.disconnect();
+    watch.observe(box.firstElementChild!);
+    box.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      watch.disconnect();
+      box.removeEventListener("scroll", mark);
+    };
   });
 </script>
 
@@ -215,6 +229,7 @@
   {:else if table.isEmpty}
     <p class="op-none" data-empty="summary">{m.summary_empty()}</p>
   {:else}
+    <div class="sum-frame">
     <div class="sum-scroll" data-summary-table bind:this={scroller}>
       <table class="sum-table">
         <caption class="sr-only">{m.summary_title()} {months[0]} – {months[months.length - 1]}, {cur}</caption>
@@ -291,6 +306,8 @@
           </tr>
         </tfoot>
       </table>
+    </div>
+    <p class="sum-hint" aria-hidden="true">{m.summary_scroll_hint()}</p>
     </div>
   {/if}
 </section>
