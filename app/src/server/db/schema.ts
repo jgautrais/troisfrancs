@@ -262,9 +262,9 @@ export const operation = pgTable(
     // Search in the description: trigrams of the folded text (see `description_search` above).
     index("operation_description_trgm").using("gin", sql`${table.descriptionSearch} gin_trgm_ops`),
     // Dashboard sections (to clear, recently cleared) and workspace balances.
-    // The summary (months by category over a period): every column it reads sits in the index, so a year is one
-    // index-only scan of the workspace's dates.
-    index("operation_workspace_summary").on(table.workspaceId, table.date, table.accountId, table.categoryId, table.subcategoryId, table.amount),
+    // The summary (months by category over a period): every column it reads sits in the index, and the index leaves
+    // the transfer sides out (the summary reads the other operations only), so a year is one index-only scan.
+    index("operation_workspace_summary").on(table.workspaceId, table.date, table.accountId, table.categoryId, table.subcategoryId, table.amount).where(sql`${table.transferId} is null`),
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
     // The total of an account list filtered on cleared (yes or no): `count(*) where account_id = ? and cleared = ?` is one
     // index-only scan of the account's matching entries. Without it the planner reads the whole table (the

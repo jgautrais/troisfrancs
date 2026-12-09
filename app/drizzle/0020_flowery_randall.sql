@@ -1,0 +1,2 @@
+DROP INDEX "operation_workspace_summary";--> statement-breakpoint
+CREATE INDEX "operation_workspace_summary" ON "operation" USING btree ("workspace_id","date","account_id","category_id","subcategory_id","amount") WHERE "operation"."transfer_id" is null;

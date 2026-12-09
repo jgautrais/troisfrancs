@@ -711,11 +711,12 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           total: sql<string>`sum(${operation.amount})::text`,
         })
         .from(operation)
-        .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
         .where(
           and(
             eq(operation.workspaceId, workspaceId),
-            eq(financialAccount.currency, currency),
+            // The accounts of the currency, as an array rather than a join: the planner then estimates the group count
+            // sanely even when the few accounts were never analysed, and hashes the groups instead of sorting 36,000 rows.
+            eq(operation.accountId, sql`any(array(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.workspaceId} = ${workspaceId} and ${financialAccount.currency} = ${currency}))`),
             isNull(operation.transferId),
             accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
             gte(operation.date, from),
