@@ -50,6 +50,8 @@ export interface OperationView {
   /** Null when the operation has a payee and no description. */
   description: string | null;
   cleared: boolean;
+  /** The amount is approximate; clearing the operation drops the flag. */
+  estimated: boolean;
   /** Null when the operation has no payee. */
   payeeId: string | null;
   /** The name of the payee, to draw the row without a second request; null when the operation has no payee. */
@@ -74,6 +76,7 @@ export interface OperationInput {
   /** At least one of `description` and `payeeId` must be set (the database refuses an operation with neither). */
   description: string | null;
   cleared?: boolean;
+  estimated?: boolean;
   /** A payee of this workspace; one of another workspace is as unknown as a missing one. */
   payeeId?: string | null;
   categoryId?: string | null;
@@ -90,6 +93,7 @@ export interface TransferView {
   date: string;
   description: string | null;
   cleared: boolean;
+  estimated: boolean;
   sourceOperationId: string;
   targetOperationId: string;
 }
@@ -102,6 +106,8 @@ export interface TransferInput {
   date: string;
   description: string | null;
   cleared: boolean;
+  /** Absent means false. */
+  estimated?: boolean;
 }
 
 /**
@@ -341,6 +347,8 @@ export interface OperationSums {
   cleared: number;
   /** Operations dated up to and including `until`; 0 when `until` is not given. */
   upToUntil: number;
+  /** True when an estimated operation dated up to and including `until` is among `upToUntil`. */
+  estimatedUpToUntil: boolean;
 }
 
 /** Reserved `categoryId` of the list filter: operations without category. Never an identifier (12 base62 characters). */
@@ -360,6 +368,8 @@ export interface OperationListQuery {
   from?: string;
   to?: string;
   cleared?: boolean;
+  /** True keeps the estimated operations (a transfer is listed through its estimated sides). */
+  estimated?: boolean;
   direction?: "in" | "out";
   /** Raw text to search for in the description or the name of a payee (wildcards are escaped here). */
   q?: string;
@@ -690,6 +700,7 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
               amount: rule.amount,
               date: slot,
               description: rule.description,
+              estimated: rule.estimated,
               payeeId: rule.payeeId,
               categoryId: rule.categoryId,
               subcategoryId: rule.subcategoryId,
@@ -732,6 +743,7 @@ const operationColumns = {
   date: operation.date,
   description: operation.description,
   cleared: operation.cleared,
+  estimated: operation.estimated,
   payeeId: operation.payeeId,
   categoryId: operation.categoryId,
   subcategoryId: operation.subcategoryId,
@@ -838,6 +850,12 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       (await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId))))[0].n,
     sums: async ({ today, until }) => {
       const total = (condition: SQL) => sql<string | null>`sum(${operation.amount}) filter (where ${condition})::text`;
+      // The estimated operations are few: their own partial index answers which accounts they belong to.
+      const estimatedAccounts = new Set(
+        until === undefined
+          ? []
+          : (await db.select({ accountId: operation.accountId }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.estimated, true), lte(operation.date, until))).groupBy(operation.accountId)).map((r) => r.accountId),
+      );
       const rows = await db
         .select({
           accountId: operation.accountId,
@@ -851,7 +869,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       return new Map(
         rows.map((r) => [
           r.accountId,
-          { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil) },
+          { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil), estimatedUpToUntil: estimatedAccounts.has(r.accountId) },
         ]),
       );
     },
@@ -1030,6 +1048,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
       if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
       if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
+      if (q.estimated) conditions.push(eq(operation.estimated, true));
       if (q.direction === "in") conditions.push(gt(operation.amount, 0));
       if (q.direction === "out") conditions.push(lt(operation.amount, 0));
       if (q.q) {
@@ -1193,7 +1212,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
 
 function transferQueries(db: Handle, workspaceId: string): TransferQueries {
   const mine = (id: string) => and(eq(transfer.workspaceId, workspaceId), eq(transfer.id, id));
-  const sides = { id: operation.id, accountId: operation.accountId, amount: operation.amount, date: operation.date, description: operation.description, cleared: operation.cleared };
+  const sides = { id: operation.id, accountId: operation.accountId, amount: operation.amount, date: operation.date, description: operation.description, cleared: operation.cleared, estimated: operation.estimated };
   const get = async (id: string): Promise<TransferView | undefined> => {
     const rows = await db
       .select(sides)
@@ -1210,13 +1229,14 @@ function transferQueries(db: Handle, workspaceId: string): TransferQueries {
       date: target.date,
       description: target.description,
       cleared: target.cleared,
+      estimated: target.estimated,
       sourceOperationId: source.id,
       targetOperationId: target.id,
     };
   };
   const ownsAccounts = async (ids: string[]) =>
     (await db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), inArray(financialAccount.id, ids)))).length === new Set(ids).size;
-  const common = (input: TransferInput) => ({ date: input.date, description: input.description, cleared: input.cleared });
+  const common = (input: TransferInput) => ({ date: input.date, description: input.description, cleared: input.cleared, estimated: input.estimated ?? false });
   return {
     get,
     insert: async (input) => {

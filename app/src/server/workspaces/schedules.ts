@@ -226,7 +226,7 @@ export function createRepeatedOperation(scope: WorkspaceScope, input: OperationF
     if (!made.ok) return made;
     const first = await operations.getOccurrence(made.value.schedule.id, startDate);
     if (!first) return fail("operation_not_found", 404);
-    if (cleared) return { ok: true, value: (await operations.update(first.id, { cleared: true })) ?? first };
+    if (cleared) return { ok: true, value: (await operations.update(first.id, { cleared: true, estimated: false })) ?? first };
     return { ok: true, value: first };
   });
 }

@@ -8,8 +8,21 @@ export const DESCRIPTION_MAX = 200;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-export type OperationFields = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; payeeId?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
-type Input = OperationFields;
+export type OperationFields = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; payeeId?: unknown; cleared?: unknown; estimated?: unknown; categoryId?: unknown; subcategoryId?: unknown };
+
+/** Validates the `cleared` and `estimated` fields shared by operations and transfers; the absent ones stay out of the result. */
+export function parseFlags(input: { cleared?: unknown; estimated?: unknown }): Outcome<{ cleared?: boolean; estimated?: boolean }> {
+  const flags: { cleared?: boolean; estimated?: boolean } = {};
+  if (input.cleared !== undefined) {
+    if (typeof input.cleared !== "boolean") return fail("invalid_cleared", 400);
+    flags.cleared = input.cleared;
+  }
+  if (input.estimated !== undefined) {
+    if (typeof input.estimated !== "boolean") return fail("invalid_estimated", 400);
+    flags.estimated = input.estimated;
+  }
+  return { ok: true, value: flags };
+}
 
 /** Validates the fields that are present; the others stay out of the result. */
 export function parseOperationFields(input: OperationFields): Outcome<Partial<OperationInput>> {
@@ -37,10 +50,9 @@ export function parseOperationFields(input: OperationFields): Outcome<Partial<Op
     if (input.payeeId !== null && (typeof input.payeeId !== "string" || input.payeeId === "")) return fail("invalid_payee", 400);
     changes.payeeId = input.payeeId;
   }
-  if (input.cleared !== undefined) {
-    if (typeof input.cleared !== "boolean") return fail("invalid_cleared", 400);
-    changes.cleared = input.cleared;
-  }
+  const flags = parseFlags(input);
+  if (!flags.ok) return flags;
+  Object.assign(changes, flags.value);
   for (const key of ["categoryId", "subcategoryId"] as const) {
     const value = input[key];
     if (value === undefined) continue;
@@ -59,6 +71,9 @@ export async function checkPayee(payees: PayeeQueries, payeeId: string | null | 
   if (typeof payeeId === "string" && !(await payees.get(payeeId))) return { error: "payee_gone", status: 422 };
   return undefined;
 }
+
+/** Clearing (`cleared: true`) confirms an estimated amount: the flag never survives the write that clears. */
+export const confirmed = (cleared: boolean | undefined): boolean => cleared === true;
 
 /** What the operation is filed under once the request is applied. */
 export type Filing = { categoryId: string | null; subcategoryId: string | null };
@@ -93,10 +108,10 @@ export async function settleFiling(
 }
 
 /** Creates an operation on an account of the workspace (an unknown account, or another workspace's, is a 404). */
-export function createOperation(scope: WorkspaceScope, input: Input): Promise<Outcome<OperationView>> {
+export function createOperation(scope: WorkspaceScope, input: OperationFields): Promise<Outcome<OperationView>> {
   const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { accountId, amount, date, description, payeeId, cleared, categoryId, subcategoryId } = parsed.value;
+  const { accountId, amount, date, description, payeeId, cleared, estimated, categoryId, subcategoryId } = parsed.value;
   if (accountId === undefined || amount === undefined || date === undefined) {
     // The first missing field names the error, in the order of the form.
     const missing = amount === undefined ? "invalid_amount" : date === undefined ? "invalid_date" : null;
@@ -110,13 +125,13 @@ export function createOperation(scope: WorkspaceScope, input: Input): Promise<Ou
     const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, { categoryId: null, subcategoryId: null });
     if (!filing.ok) return filing;
     if (!(await staysInRange(accounts, operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
-    const row = await operations.insert({ accountId, amount, date, description: description ?? null, payeeId: payeeId ?? null, cleared: cleared ?? false, ...filing.value });
+    const row = await operations.insert({ accountId, amount, date, description: description ?? null, payeeId: payeeId ?? null, cleared: cleared ?? false, estimated: confirmed(cleared) ? false : (estimated ?? false), ...filing.value });
     return row ? { ok: true, value: row } : fail("account_not_found", 404);
   });
 }
 
 /** Changes the given fields (409 `transfer_side` for one side of a transfer). Moving to another account is allowed within one currency only (409 `currency_mismatch`). */
-export function updateOperation(scope: WorkspaceScope, id: string, input: Input): Promise<Outcome<OperationView>> {
+export function updateOperation(scope: WorkspaceScope, id: string, input: OperationFields): Promise<Outcome<OperationView>> {
   const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   const { categoryId, subcategoryId, ...changes } = parsed.value;
@@ -142,6 +157,8 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Input)
     if (changes.amount !== undefined && !(await staysInRange(accounts, operations, Math.abs(changes.amount) - Math.abs(current.amount)))) {
       return fail("balance_out_of_range", 409);
     }
+    // Clearing confirms the amount: the same write drops the flag.
+    if (confirmed(changes.cleared)) changes.estimated = false;
     const row = await operations.update(id, changes);
     return row ? { ok: true, value: row } : fail("operation_not_found", 404);
   });

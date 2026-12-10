@@ -105,7 +105,7 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
       ), dated as (
         select *, (${PERF_TODAY}::date - ${DAYS_BEFORE}::int + (h3 % ${DAYS_SPREAD})::int) as day from rows
       )
-      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, created_at, updated_at, category_id, subcategory_id, payee_id)
+      insert into operation (id, workspace_id, account_id, amount, date, description, cleared, estimated, created_at, updated_at, category_id, subcategory_id, payee_id)
       select
         ${id} || '_' || lpad(g::text, 7, '0'),
         ${workspaceId}, ${id},
@@ -118,6 +118,8 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
           when day <= ${PERF_TODAY}::date then h4 % 100 < 30
           else h4 % 100 < 2
         end,
+        -- A few uncleared operations of the last two weeks and the future are estimated (never a cleared one).
+        day > ${PERF_TODAY}::date - 14::int and h4 % 100 >= 30 and h9 % 100 < 4,
         timestamp '2020-01-01' + g * interval '1 second',
         timestamp '2020-01-01' + g * interval '1 second',
         case when h6 % 10 < ${CATEGORIES} then ${workspaceId} || '_c' || (1 + h6 % 10) end,
@@ -127,7 +129,7 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
     accounts.push({ id, name, operations: size });
   }
   // Transfers: the first operations of the first two accounts, paired by row number (5% of the smaller account), become
-  // the two sides of a transfer of the same date, absolute amount, description and cleared flag, with no category or payee.
+  // the two sides of a transfer of the same date, absolute amount, description, cleared and estimated flags, with no category or payee.
   const [first, second] = accounts;
   const pairs = first && second ? Math.floor(Math.min(first.operations, second.operations) / TRANSFER_DIVISOR) : 0;
   if (pairs > 0) {
@@ -135,13 +137,13 @@ export async function generateOperations(db: Database["db"], options: GenerateOp
     for (const [account, sign] of [[first, -1], [second, 1]] as const) {
       await db.execute(sql`
         with source as (
-          select g, o.date, abs(o.amount) as amount, o.cleared, coalesce(o.description, 'Virement épargne ' || g) as description
+          select g, o.date, abs(o.amount) as amount, o.cleared, o.estimated, coalesce(o.description, 'Virement épargne ' || g) as description
           from generate_series(1, ${pairs}) as g
           join operation o on o.id = ${first.id} || '_' || lpad(g::text, 7, '0')
         )
         update operation t
         set transfer_id = ${workspaceId} || '_t' || source.g, amount = ${sign} * source.amount, date = source.date,
-          description = source.description, cleared = source.cleared, category_id = null, subcategory_id = null, payee_id = null
+          description = source.description, cleared = source.cleared, estimated = source.estimated, category_id = null, subcategory_id = null, payee_id = null
         from source
         where t.id = ${account.id} || '_' || lpad(source.g::text, 7, '0')`);
     }

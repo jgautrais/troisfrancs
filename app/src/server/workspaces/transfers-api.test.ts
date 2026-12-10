@@ -81,6 +81,7 @@ test("creates both sides in one request: source negative, target positive, same 
     date: "2026-12-01",
     description: "Épargne",
     cleared: true,
+    estimated: false,
     sourceOperationId: expect.any(String),
     targetOperationId: expect.any(String),
   });
@@ -272,7 +273,7 @@ test("balances count both sides, the current one and the projected one, a future
   const by = Object.fromEntries(res.body.accounts.map((x: any) => [x.id, x]));
   expect([by[a].balance, by[a].projectedBalance]).toEqual([100_000 - 3000, 100_000 - 7000]);
   expect([by[b].balance, by[b].projectedBalance]).toEqual([50_000 + 3000, 50_000 + 7000]);
-  expect(res.body.totals).toEqual([{ currency: "EUR", balance: 150_000, projectedBalance: 150_000 }]);
+  expect(res.body.totals).toEqual([{ currency: "EUR", balance: 150_000, projectedBalance: 150_000, projectedEstimated: false }]);
 });
 
 test("deleting an account turns the other side of its transfers into plain operations, in one transaction", async () => {

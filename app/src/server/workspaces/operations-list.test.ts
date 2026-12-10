@@ -98,6 +98,7 @@ test("rows carry the account, the date and the cleared flag", async () => {
       description: "Salaire",
       amount: 4200,
       cleared: true,
+      estimated: false,
       categoryId: null,
       subcategoryId: null,
       payeeId: null,

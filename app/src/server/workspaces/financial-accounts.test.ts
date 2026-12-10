@@ -95,7 +95,7 @@ test("an account of A reached through B's workspace is a 404, and stays untouche
     expect(res.body).toEqual(missing.body);
   }
   const list = await api(f.a, "GET", base(f.a) + TODAY_QUERY);
-  expect(list.body.accounts).toEqual([{ ...made, balance: 500, clearedBalance: 500, projectedBalance: null, transferCount: 0 }]);
+  expect(list.body.accounts).toEqual([{ ...made, balance: 500, clearedBalance: 500, projectedBalance: null, projectedEstimated: null, transferCount: 0 }]);
   expect((await api(f.b, "GET", base(f.b) + TODAY_QUERY)).body.accounts).toEqual([]);
 });
 
@@ -106,7 +106,7 @@ test("creates an account and lists it with integer amounts", async () => {
   expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), name: "Courant", color: "plum", currency: "USD", openingBalance: -1500 });
   const list = await api(f.a, "GET", base(f.a) + TODAY_QUERY);
   expect(list.status).toBe(200);
-  expect(list.body.accounts).toEqual([{ ...res.body, balance: -1500, clearedBalance: -1500, projectedBalance: null, transferCount: 0 }]);
+  expect(list.body.accounts).toEqual([{ ...res.body, balance: -1500, clearedBalance: -1500, projectedBalance: null, projectedEstimated: null, transferCount: 0 }]);
 });
 
 test("the list is sorted by name, ignoring case and accents", async () => {

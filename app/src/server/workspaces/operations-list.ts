@@ -13,6 +13,7 @@ const ID_MAX = 64;
 const SORTS = ["date", "amount", "description"] as const;
 const DIRS = ["asc", "desc"] as const;
 const CLEARED = ["all", "yes", "no"] as const;
+const ESTIMATED = ["all", "true"] as const;
 const DIRECTIONS = ["in", "out"] as const;
 const TYPES = ["operation", "transfer"] as const;
 
@@ -29,6 +30,7 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const sort = get("sort") === undefined ? "date" : oneOf(SORTS, get("sort")!);
   const dir = get("dir") === undefined ? "desc" : oneOf(DIRS, get("dir")!);
   const cleared = get("cleared") === undefined ? "all" : oneOf(CLEARED, get("cleared")!);
+  const estimated = get("estimated") === undefined ? "all" : oneOf(ESTIMATED, get("estimated")!);
   const direction = get("direction") === undefined ? null : (oneOf(DIRECTIONS, get("direction")!) ?? undefined);
   const type = get("type") === undefined ? null : (oneOf(TYPES, get("type")!) ?? undefined);
   const page = get("page") === undefined ? 1 : integer(get("page")!, 1, PAGE_MAX);
@@ -42,7 +44,7 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
   const subcategoryId = get("subcategoryId");
   const payeeId = get("payeeId");
   const currency = get("currency");
-  if (!sort || !dir || !cleared || direction === undefined || type === undefined || !page || !pageSize) return undefined;
+  if (!sort || !dir || !cleared || !estimated || direction === undefined || type === undefined || !page || !pageSize) return undefined;
   if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) return undefined;
   if (q !== undefined && q.length > SEARCH_MAX) return undefined;
   if (accountIds === "invalid") return undefined;
@@ -59,6 +61,7 @@ export function parseOperationsQuery(params: URLSearchParams): Omit<OperationLis
     from,
     to,
     cleared: cleared === "all" ? undefined : cleared === "yes",
+    estimated: estimated === "true" ? true : undefined,
     direction: direction ?? undefined,
     type: type ?? undefined,
     q: q ? q : undefined,
@@ -90,6 +93,7 @@ export function operationsListRoutes() {
       query.from === undefined &&
       query.to === undefined &&
       query.cleared === undefined &&
+      query.estimated === undefined &&
       query.direction === undefined &&
       query.q === undefined &&
       query.categoryId === undefined &&

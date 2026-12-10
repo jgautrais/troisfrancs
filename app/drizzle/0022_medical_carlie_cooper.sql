@@ -1,0 +1,3 @@
+ALTER TABLE "operation" ADD COLUMN "estimated" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "operation_workspace_estimated" ON "operation" USING btree ("workspace_id","date" DESC NULLS LAST) WHERE "operation"."estimated";--> statement-breakpoint
+CREATE INDEX "operation_account_estimated" ON "operation" USING btree ("account_id","date" DESC NULLS LAST) WHERE "operation"."estimated";

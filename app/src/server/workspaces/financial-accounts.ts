@@ -31,6 +31,8 @@ export interface AccountWithBalances extends AccountView {
   clearedBalance: number;
   /** Opening balance plus the operations dated up to and including `until`; null without `until`. */
   projectedBalance: number | null;
+  /** True when an estimated operation is among those of the projected balance (null without `until`). */
+  projectedEstimated: boolean | null;
 }
 
 export interface CurrencyTotals {
@@ -38,6 +40,8 @@ export interface CurrencyTotals {
   balance: number;
   /** Only with `until`. */
   projectedBalance?: number;
+  /** Only with `until`: an estimated operation contributes to the projected balance. */
+  projectedEstimated?: boolean;
 }
 
 const safe = (n: number): number => {
@@ -66,13 +70,17 @@ export async function listAccountsWithBalances(
       balance: safe(a.openingBalance + (s?.upToToday ?? 0)),
       clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
       projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
+      projectedEstimated: until === undefined ? null : (s?.estimatedUpToUntil ?? false),
     };
   });
   const byCurrency = new Map<string, CurrencyTotals>();
   for (const a of withBalances) {
-    const t = byCurrency.get(a.currency) ?? { currency: a.currency, balance: 0, ...(until === undefined ? {} : { projectedBalance: 0 }) };
+    const t = byCurrency.get(a.currency) ?? { currency: a.currency, balance: 0, ...(until === undefined ? {} : { projectedBalance: 0, projectedEstimated: false }) };
     t.balance = safe(t.balance + a.balance);
-    if (t.projectedBalance !== undefined) t.projectedBalance = safe(t.projectedBalance + (a.projectedBalance ?? 0));
+    if (t.projectedBalance !== undefined) {
+      t.projectedBalance = safe(t.projectedBalance + (a.projectedBalance ?? 0));
+      t.projectedEstimated = t.projectedEstimated || a.projectedEstimated === true;
+    }
     byCurrency.set(a.currency, t);
   }
   const totals = [...byCurrency.values()].sort((x, y) => (x.currency < y.currency ? -1 : x.currency > y.currency ? 1 : 0));

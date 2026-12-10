@@ -77,7 +77,7 @@ test("balance counts the operations up to and including today, the projected bal
   await addOp(f.a, acc.id, "2026-06-16", 700);
   const { body } = await list(f.a, `?today=${TODAY}&until=2026-06-17`);
   expect(body.accounts[0]).toMatchObject({ balance: 103000, projectedBalance: 103700 });
-  expect(body.totals).toEqual([{ currency: "EUR", balance: 103000, projectedBalance: 103700 }]);
+  expect(body.totals).toEqual([{ currency: "EUR", balance: 103000, projectedBalance: 103700, projectedEstimated: false }]);
   // until is inclusive and may equal today
   expect((await list(f.a, `?today=${TODAY}&until=${TODAY}`)).body.accounts[0].projectedBalance).toBe(103000);
   expect((await list(f.a, `?today=${TODAY}&until=2026-06-16`)).body.accounts[0].projectedBalance).toBe(103700);
@@ -127,8 +127,8 @@ test("totals are per currency, sorted by code, never summed across currencies", 
   await addOp(f.a, usd.id, "2026-07-01", 40);
   const { body } = await list(f.a, `?today=${TODAY}&until=2026-12-31`);
   expect(body.totals).toEqual([
-    { currency: "EUR", balance: 1100, projectedBalance: 1100 },
-    { currency: "USD", balance: 500, projectedBalance: 540 },
+    { currency: "EUR", balance: 1100, projectedBalance: 1100, projectedEstimated: false },
+    { currency: "USD", balance: 500, projectedBalance: 540, projectedEstimated: false },
   ]);
 });
 

@@ -47,14 +47,16 @@ test("the data is varied: both signs, cleared or not, past and future, accents, 
   const [r] = await rows<Record<string, number | boolean>>(sql`
     select count(*) filter (where amount > 0)::int as pos, count(*) filter (where amount < 0)::int as neg,
       count(*) filter (where amount = 0)::int as zero,
-      count(*) filter (where cleared)::int as cleared, count(*) filter (where not cleared)::int as open,
+      count(*) filter (where cleared)::int as cleared, count(*) filter (where not cleared)::int as open, count(*) filter (where estimated)::int as estimated, count(*) filter (where estimated and cleared)::int as both,
       count(*) filter (where date < '2026-06-15')::int as past, count(*) filter (where date > '2026-06-15')::int as future,
       count(*) filter (where description ~ '[éèêàùçÉ]')::int as accents,
       count(distinct description)::int as labels,
       min(char_length(description))::int as shortest, max(char_length(description))::int as longest
     from operation where workspace_id = 'ws_perf_a'`);
   for (const k of ["pos", "neg", "cleared", "open", "past", "future", "accents"]) expect(r[k] as number).toBeGreaterThan(20);
+  expect(r.estimated as number).toBeGreaterThan(0);
   expect(r.zero).toBe(0);
+  expect(r.both).toBe(0);
   expect(r.labels as number).toBeGreaterThan(20);
   expect(r.shortest as number).toBeGreaterThanOrEqual(1);
   expect(r.longest as number).toBeLessThanOrEqual(200);
@@ -86,7 +88,7 @@ test("a share of the operations are the two consistent sides of transfers", asyn
   const [bad] = await rows<{ n: number }>(sql`
     select count(*)::int as n from operation s join operation t on t.transfer_id = s.transfer_id and t.amount > 0
     where s.workspace_id = 'ws_perf_a' and s.amount < 0
-      and (s.amount <> -t.amount or s.date <> t.date or s.cleared <> t.cleared or s.description is distinct from t.description or s.account_id = t.account_id)`);
+      and (s.amount <> -t.amount or s.date <> t.date or s.cleared <> t.cleared or s.estimated <> t.estimated or s.description is distinct from t.description or s.account_id = t.account_id)`);
   expect(bad.n).toBe(0);
 });
 

@@ -1,13 +1,13 @@
 import { isValidDay } from "../../shared/day";
 import { isValidMinor } from "../../shared/money";
 import { staysInRange } from "./balance-range";
-import { DESCRIPTION_MAX } from "./operations";
+import { confirmed, DESCRIPTION_MAX } from "./operations";
 import type { AccountQueries, TransferInput, TransferView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-type Input = { sourceAccountId?: unknown; targetAccountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown };
+type Input = { sourceAccountId?: unknown; targetAccountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; cleared?: unknown; estimated?: unknown };
 
 const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
 
@@ -38,6 +38,10 @@ function parse(input: Input): Outcome<Partial<TransferInput>> {
     if (typeof input.cleared !== "boolean") return fail("invalid_cleared", 400);
     changes.cleared = input.cleared;
   }
+  if (input.estimated !== undefined) {
+    if (typeof input.estimated !== "boolean") return fail("invalid_estimated", 400);
+    changes.estimated = input.estimated;
+  }
   return { ok: true, value: changes };
 }
 
@@ -60,13 +64,13 @@ async function checkAccounts(scope: AccountQueries, input: TransferInput): Promi
 export function createTransfer(scope: WorkspaceScope, input: Input): Promise<Outcome<TransferView>> {
   const parsed = parse(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { sourceAccountId, targetAccountId, amount, date, description, cleared } = parsed.value;
+  const { sourceAccountId, targetAccountId, amount, date, description, cleared, estimated } = parsed.value;
   // The first missing field names the error, in the order of the form.
   if (sourceAccountId === undefined) return Promise.resolve(fail("invalid_source", 400));
   if (targetAccountId === undefined) return Promise.resolve(fail("invalid_target", 400));
   if (amount === undefined) return Promise.resolve(fail("invalid_amount", 400));
   if (date === undefined) return Promise.resolve(fail("invalid_date", 400));
-  const full: TransferInput = { sourceAccountId, targetAccountId, amount, date, description: description ?? null, cleared: cleared ?? false };
+  const full: TransferInput = { sourceAccountId, targetAccountId, amount, date, description: description ?? null, cleared: cleared ?? false, estimated: confirmed(cleared) ? false : (estimated ?? false) };
   return scope.locked(async (accounts, operations, _categories, _subcategories, _payees, transfers): Promise<Outcome<TransferView>> => {
     const refused = await checkAccounts(accounts, full);
     if (refused) return { ok: false, ...refused };
@@ -92,8 +96,11 @@ export function updateTransfer(scope: WorkspaceScope, id: string, input: Input):
       date: current.date,
       description: current.description,
       cleared: current.cleared,
+      estimated: current.estimated,
       ...parsed.value,
     };
+    // Clearing confirms the amount: the same write drops the flag.
+    if (confirmed(parsed.value.cleared)) full.estimated = false;
     const refused = await checkAccounts(accounts, full);
     if (refused) return { ok: false, ...refused };
     if (!(await staysInRange(accounts, operations, 2 * (full.amount - current.amount)))) return fail("balance_out_of_range", 409);

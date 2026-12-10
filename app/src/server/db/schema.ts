@@ -292,6 +292,8 @@ export const operation = pgTable(
      */
     descriptionSearch: text("description_search").generatedAlwaysAs(sql`lower(unaccent_immutable(description))`),
     cleared: boolean("cleared").notNull().default(false),
+    /** The amount is approximate until the bank confirms it; clearing the operation confirms it (the flag is dropped). */
+    estimated: boolean("estimated").notNull().default(false),
     /** Set on the two sides of a transfer, null for an ordinary operation. Never depends on the order of a cascade: SET NULL. */
     transferId: text("transfer_id").references(() => transfer.id, { onDelete: "set null" }),
     categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
@@ -329,6 +331,9 @@ export const operation = pgTable(
     // The summary (months by category over a period): every column it reads sits in the index, and the index leaves
     // the transfer sides out (the summary reads the other operations only), so a year is one index-only scan.
     index("operation_workspace_summary").on(table.workspaceId, table.date, table.accountId, table.categoryId, table.subcategoryId, table.amount).where(sql`${table.transferId} is null`),
+    // The "Estimated" filter of the lists: few rows are estimated, so the partial indexes stay small.
+    index("operation_workspace_estimated").on(table.workspaceId, table.date.desc()).where(sql`${table.estimated}`),
+    index("operation_account_estimated").on(table.accountId, table.date.desc()).where(sql`${table.estimated}`),
     index("operation_workspace_cleared_date").on(table.workspaceId, table.cleared, table.date),
     // The total of an account list filtered on cleared (yes or no): `count(*) where account_id = ? and cleared = ?` is one
     // index-only scan of the account's matching entries. Without it the planner reads the whole table (the
