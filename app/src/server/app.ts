@@ -33,6 +33,8 @@ export interface AppOptions {
   access?: Partial<AccessSettings>;
   /** Identity provider (OIDC_*); null or absent: no OIDC. */
   oidc?: OidcSettings | null;
+  /** Today as "YYYY-MM-DD", to place the horizon of the recurrences; default: today in UTC. Injected in the tests. */
+  today?: () => string;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -148,7 +150,7 @@ export function createApp(options: AppOptions) {
     await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
     return c.json({ ok: true });
   });
-  app.route("/api/workspaces", workspaceRoutes({ database, auth }));
+  app.route("/api/workspaces", workspaceRoutes({ database, auth, today: options.today }));
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   // Page guard: a page is any path without a file extension.

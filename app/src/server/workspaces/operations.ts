@@ -8,10 +8,11 @@ export const DESCRIPTION_MAX = 200;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-type Input = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; payeeId?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
+export type OperationFields = { accountId?: unknown; amount?: unknown; date?: unknown; description?: unknown; payeeId?: unknown; cleared?: unknown; categoryId?: unknown; subcategoryId?: unknown };
+type Input = OperationFields;
 
 /** Validates the fields that are present; the others stay out of the result. */
-function parse(input: Input): Outcome<Partial<OperationInput>> {
+export function parseOperationFields(input: OperationFields): Outcome<Partial<OperationInput>> {
   const changes: Partial<OperationInput> = {};
   if (input.accountId !== undefined) {
     if (typeof input.accountId !== "string" || input.accountId === "") return fail("account_not_found", 404);
@@ -54,13 +55,13 @@ function parse(input: Input): Outcome<Partial<OperationInput>> {
  * operation itself exists, and nothing tells whether the payee lives elsewhere). Runs under the workspace lock, so a
  * payee cannot be deleted between this check and the write.
  */
-async function checkPayee(payees: PayeeQueries, payeeId: string | null | undefined): Promise<Failure | undefined> {
+export async function checkPayee(payees: PayeeQueries, payeeId: string | null | undefined): Promise<Failure | undefined> {
   if (typeof payeeId === "string" && !(await payees.get(payeeId))) return { error: "payee_gone", status: 422 };
   return undefined;
 }
 
 /** What the operation is filed under once the request is applied. */
-type Filing = { categoryId: string | null; subcategoryId: string | null };
+export type Filing = { categoryId: string | null; subcategoryId: string | null };
 
 /**
  * Settles the category and subcategory to store, or says why not (422, no write):
@@ -69,7 +70,7 @@ type Filing = { categoryId: string | null; subcategoryId: string | null };
  * A subcategory alone brings its category; a changed or cleared category clears the subcategory; nothing given keeps the current filing.
  * Returns undefined when the request does not touch the filing.
  */
-async function settleFiling(
+export async function settleFiling(
   categories: CategoryQueries,
   subcategories: SubcategoryQueries,
   asked: { categoryId?: string | null; subcategoryId?: string | null },
@@ -93,7 +94,7 @@ async function settleFiling(
 
 /** Creates an operation on an account of the workspace (an unknown account, or another workspace's, is a 404). */
 export function createOperation(scope: WorkspaceScope, input: Input): Promise<Outcome<OperationView>> {
-  const parsed = parse(input);
+  const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   const { accountId, amount, date, description, payeeId, cleared, categoryId, subcategoryId } = parsed.value;
   if (accountId === undefined || amount === undefined || date === undefined) {
@@ -116,7 +117,7 @@ export function createOperation(scope: WorkspaceScope, input: Input): Promise<Ou
 
 /** Changes the given fields (409 `transfer_side` for one side of a transfer). Moving to another account is allowed within one currency only (409 `currency_mismatch`). */
 export function updateOperation(scope: WorkspaceScope, id: string, input: Input): Promise<Outcome<OperationView>> {
-  const parsed = parse(input);
+  const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   const { categoryId, subcategoryId, ...changes } = parsed.value;
   if (Object.keys(changes).length === 0 && categoryId === undefined && subcategoryId === undefined) return Promise.resolve(fail("nothing_to_change", 400));

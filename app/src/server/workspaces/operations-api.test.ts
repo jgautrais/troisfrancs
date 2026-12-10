@@ -69,7 +69,7 @@ test("creates an operation with a trimmed description and the same integers back
   const acc = await account(f.a, "Courant");
   const res = await make(f.a, acc, { description: " Courses " });
   expect(res.status).toBe(201);
-  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, payeeId: null, payeeName: null, categoryId: null, subcategoryId: null, categoryName: null, categorySwatch: null, subcategoryName: null, transfer: null });
+  expect(res.body).toEqual({ id: expect.stringMatching(/^[0-9A-Za-z]{12}$/), accountId: acc, amount: -4250, date: "2026-12-01", description: "Courses", cleared: false, payeeId: null, payeeName: null, categoryId: null, subcategoryId: null, categoryName: null, categorySwatch: null, subcategoryName: null, transfer: null, scheduleId: null });
   expect(await count()).toBe(1);
 });
 

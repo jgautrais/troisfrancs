@@ -54,8 +54,10 @@ export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: u
 
 /** Deletes a payee for good; its operations stay without payee. Answers the counts the confirmation announced. */
 export function deletePayee(scope: WorkspaceScope, id: string): Promise<Outcome<PayeeCounts>> {
-  return scope.locked(async (_a, operations, _c, _s, payees): Promise<Outcome<PayeeCounts>> => {
+  return scope.locked(async (_a, operations, _c, _s, payees, _t, schedules): Promise<Outcome<PayeeCounts>> => {
     if (!(await payees.get(id))) return fail("payee_not_found", 404);
+    // A Schedule identified by this payee alone would be left with neither description nor payee (as an operation would).
+    if ((await schedules.countNamedByPayeeOnly(id)) > 0) return fail("payee_used_by_schedule", 422);
     const counts = (await operations.payeeCounts(id)).get(id) ?? NO_OPERATIONS;
     await payees.remove(id);
     return { ok: true, value: counts };

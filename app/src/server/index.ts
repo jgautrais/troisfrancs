@@ -9,6 +9,7 @@ import { runMigrations } from "./db/migrate";
 import { user } from "./db/schema";
 import { resolveSecret } from "./secret";
 import { generateSetupToken } from "./setup-token";
+import { refillAll, startRefillTimer, utcToday } from "./workspaces/schedules";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
@@ -42,6 +43,16 @@ const app = createApp({
   oidc,
   trustedProxies: parseTrustedProxies(process.env.TRUSTED_PROXIES),
 });
+
+// Recurring operations are created ahead of time: now, then once a day. Reading never creates rows.
+const refills = startRefillTimer({ refill: (today) => refillAll(database, today), today: utcToday });
+await refills.run();
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    refills.stop();
+    process.exit(0);
+  });
+}
 
 export default {
   port,

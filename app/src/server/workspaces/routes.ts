@@ -14,6 +14,7 @@ import {
 } from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation, deleteOperation, updateOperation } from "./operations";
+import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { summaryRoutes } from "./summary";
@@ -33,8 +34,9 @@ export const WORKSPACE_NOT_FOUND = { error: "workspace_not_found" } as const;
  * The middleware on `/:id/*` (the workspace itself included) is the isolation: session required (401), membership checked (404 otherwise,
  * whatever the role: an administrator gets no exception), then the workspace and its scope are put in the context.
  */
-export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth> }) {
+export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth>; today?: () => string }) {
   const { database, auth } = deps;
+  const today = deps.today ?? utcToday;
   const routes = new Hono<WorkspaceEnv>();
 
   routes.use("*", async (c, next) => {
@@ -122,7 +124,16 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   );
   routes.delete("/:id/payees/:payeeId", async (c) => respond(c, await deletePayee(c.get("scope"), c.req.param("payeeId"))));
 
-  routes.post("/:id/operations", async (c) => respond(c, await createOperation(c.get("scope"), await body(c)), 201));
+  routes.post("/:id/operations", async (c) => {
+    const input = await body(c);
+    return respond(c, await ("repeat" in input ? createRepeatedOperation(c.get("scope"), input, today()) : createOperation(c.get("scope"), input)), 201);
+  });
+  routes.post("/:id/operations/:operationId/repeat", async (c) =>
+    respond(c, await repeatOperation(c.get("scope"), c.req.param("operationId"), await body(c), today()), 201),
+  );
+  routes.get("/:id/schedules", async (c) => c.json(await listSchedules(c.get("scope"))));
+  routes.get("/:id/schedules/:scheduleId", async (c) => respond(c, await getSchedule(c.get("scope"), c.req.param("scheduleId"))));
+  routes.post("/:id/schedules", async (c) => respond(c, await createSchedule(c.get("scope"), await body(c), today()), 201));
   routes.patch("/:id/operations/:operationId", async (c) =>
     respond(c, await updateOperation(c.get("scope"), c.req.param("operationId"), await body(c))),
   );

@@ -194,6 +194,66 @@ export const payee = pgTable(
 );
 
 /**
+ * A Schedule: the rule of recurring operations. Its Occurrences are real `operation` rows, created ahead of
+ * time by the refill (`workspaces/schedules.ts`). Reads and writes go through `workspaces/scoped.ts` only.
+ *
+ * The foreign keys to payee, category and subcategory (and `operation.schedule_id`) are written by hand in the migration
+ * as NO ACTION DEFERRABLE INITIALLY DEFERRED, cleared by BEFORE DELETE triggers of the parents (0021): drizzle-kit
+ * cannot express either, and an ON DELETE SET NULL breaks the deletion of a workspace (see the migration).
+ */
+export const schedule = pgTable(
+  "schedule",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** Deleting the account deletes its Schedules. */
+    accountId: text("account_id")
+      .notNull()
+      .references(() => financialAccount.id, { onDelete: "cascade" }),
+    /** What each Occurrence receives: signed integer in minor units, as `operation.amount`. */
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    description: text("description"),
+    payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
+    categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
+    subcategoryId: text("subcategory_id"),
+    /** Default of the Occurrences, independent of the flag of each operation. */
+    estimated: boolean("estimated").notNull().default(false),
+    /** First slot, and anchor of the day of the month ("YYYY-MM-DD"). */
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    /** "day", "week", "month" or "year". */
+    frequency: text("frequency").notNull(),
+    /** "Every N frequency": at least 1. */
+    interval: integer("interval").notNull().default(1),
+    /** Last day a slot may fall on, included; null: no end. "After N occurrences" is stored as this date. */
+    endDate: date("end_date", { mode: "string" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("schedule_amount_range", sql`${table.amount} <> 0 and abs(${table.amount}) <= 1000000000000`),
+    check("schedule_description_length", sql`char_length(${table.description}) between 1 and 200`),
+    check("schedule_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null`),
+    check("schedule_frequency", sql`${table.frequency} in ('day', 'week', 'month', 'year')`),
+    check("schedule_interval", sql`${table.interval} between 1 and 1000`),
+    check("schedule_end_after_start", sql`${table.endDate} is null or ${table.endDate} >= ${table.startDate}`),
+    check("schedule_subcategory_needs_category", sql`${table.subcategoryId} is null or ${table.categoryId} is not null`),
+    // Hand-edited in the migration (deferred, cleared by triggers): see the comment of the table.
+    foreignKey({
+      name: "schedule_category_subcategory_fk",
+      columns: [table.categoryId, table.subcategoryId],
+      foreignColumns: [subcategory.categoryId, subcategory.id],
+    }).onDelete("set null"),
+    index("schedule_workspace").on(table.workspaceId, table.startDate),
+    index("schedule_account").on(table.accountId),
+    index("schedule_payee").on(table.payeeId),
+    index("schedule_category").on(table.categoryId),
+    index("schedule_subcategory").on(table.subcategoryId),
+  ],
+);
+
+/**
  * A bank operation on a financial account. The currency is the account's.
  * Reads and writes go through `workspaces/scoped.ts` only.
  */
@@ -237,6 +297,10 @@ export const operation = pgTable(
     categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
     subcategoryId: text("subcategory_id"),
     payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
+    /** The Schedule this operation is an Occurrence of, or null. The Schedule's deletion detaches its Occurrences. */
+    scheduleId: text("schedule_id").references(() => schedule.id, { onDelete: "set null" }),
+    /** Scheduled date of an Occurrence (its slot), distinct from `date`, which the user may move. Never changes. */
+    slot: date("slot", { mode: "string" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -295,6 +359,9 @@ export const operation = pgTable(
     // The same across the whole workspace (no account chosen): the page is an ordered index-only scan, the count too.
     index("operation_workspace_category_order").on(table.workspaceId, table.categoryId, table.date, table.createdAt, table.id),
     // A transfer may have neither (its description is optional); it never has a category or a payee.
+    // A slot exists once per Schedule: the refill is idempotent and a moved or deleted Occurrence is not created again.
+    // Partial: an ordinary operation (the other 99.9 %) adds no entry to this index.
+    uniqueIndex("operation_schedule_slot").on(table.scheduleId, table.slot).where(sql`${table.scheduleId} is not null`),
     check("operation_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null or ${table.transferId} is not null`),
     check("operation_transfer_plain", sql`${table.transferId} is null or (${table.categoryId} is null and ${table.payeeId} is null)`),
     // The two sides of a transfer, and the transfers of an account (index-only count for the deletion dialog).

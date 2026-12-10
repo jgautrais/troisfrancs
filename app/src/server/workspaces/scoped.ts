@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { category, financialAccount, operation, payee, subcategory, transfer, workspace } from "../db/schema";
+import { category, financialAccount, operation, payee, schedule, subcategory, transfer, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
@@ -63,6 +63,8 @@ export interface OperationView {
   subcategoryName: string | null;
   /** Set on each side of a transfer (its id and the account of the other side), null for an ordinary operation. */
   transfer: { id: string; counterpartAccountId: string } | null;
+  /** The Schedule this operation is an Occurrence of; null for an ordinary operation. */
+  scheduleId: string | null;
 }
 
 export interface OperationInput {
@@ -122,6 +124,48 @@ export interface TransferQueries {
    * Returns how many transfers were concerned.
    */
   detachAccount(accountId: string, accountName: string): Promise<number>;
+}
+
+/** A Schedule as the API shows it. */
+export interface ScheduleView {
+  id: string;
+  accountId: string;
+  /** Signed integer in minor units, what each Occurrence receives. */
+  amount: number;
+  /** Null when the Schedule has a payee and no description. */
+  description: string | null;
+  payeeId: string | null;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  /** Default of the Occurrences. */
+  estimated: boolean;
+  /** "YYYY-MM-DD": first slot and anchor of the day of the month. */
+  startDate: string;
+  frequency: "day" | "week" | "month" | "year";
+  interval: number;
+  /** Last day a slot may fall on, included; null: no end. */
+  endDate: string | null;
+}
+
+export type ScheduleInput = Omit<ScheduleView, "id">;
+
+export interface ScheduleQueries {
+  list(): Promise<ScheduleView[]>;
+  get(id: string): Promise<ScheduleView | undefined>;
+  /** Undefined when the account, payee, category or subcategory is not one of this workspace. */
+  insert(input: ScheduleInput): Promise<ScheduleView | undefined>;
+  /** The given slots of the Schedule that have no Occurrence yet (a moved Occurrence still holds its slot). One index range, no write. */
+  missingSlots(scheduleId: string, slots: readonly string[]): Promise<string[]>;
+  /**
+   * Creates the Occurrences of the given slots that do not exist yet ("YYYY-MM-DD" dates, the Schedule's own).
+   * A slot already taken, whether its Occurrence moved or not, is left alone: the unique (Schedule, slot) makes this
+   * idempotent and safe when two processes run it together. Answers how many rows it created.
+   */
+  materialize(scheduleId: string, slots: readonly string[]): Promise<number>;
+  /** Makes an operation of the workspace the Occurrence of `slot` (its own date) of the Schedule; false when it is none of them. */
+  adopt(scheduleId: string, operationId: string): Promise<boolean>;
+  /** Schedules whose only identification is this payee (no description): the payee's deletion would leave them empty. */
+  countNamedByPayeeOnly(payeeId: string): Promise<number>;
 }
 
 export interface CategoryView {
@@ -204,6 +248,8 @@ export interface SubcategoryQueries {
 export interface OperationQueries {
   insert(input: OperationInput): Promise<OperationView | undefined>;
   get(id: string): Promise<OperationView | undefined>;
+  /** The Occurrence of a Schedule created for a slot, if it still exists. */
+  getOccurrence(scheduleId: string, slot: string): Promise<OperationView | undefined>;
   update(id: string, changes: Partial<OperationInput>): Promise<OperationView | undefined>;
   remove(id: string): Promise<boolean>;
   count(): Promise<number>;
@@ -394,6 +440,8 @@ export interface WorkspaceScope {
   readonly payees: PayeeQueries;
   /** Transfer queries of the workspace. */
   readonly transfers: TransferQueries;
+  /** Schedule queries of the workspace. */
+  readonly schedules: ScheduleQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
    * a limit or a uniqueness check. The queries given to `fn` belong to that transaction.
@@ -406,6 +454,7 @@ export interface WorkspaceScope {
       subcategories: SubcategoryQueries,
       payees: PayeeQueries,
       transfers: TransferQueries,
+      schedules: ScheduleQueries,
     ) => Promise<T>,
   ): Promise<T>;
   /** Condition restricting a business table to this workspace: `and(scope.inWorkspace(t.workspaceId), ...)`. */
@@ -573,6 +622,109 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
   };
 }
 
+const scheduleColumns = {
+  id: schedule.id,
+  accountId: schedule.accountId,
+  amount: schedule.amount,
+  description: schedule.description,
+  payeeId: schedule.payeeId,
+  categoryId: schedule.categoryId,
+  subcategoryId: schedule.subcategoryId,
+  estimated: schedule.estimated,
+  startDate: schedule.startDate,
+  frequency: schedule.frequency,
+  interval: schedule.interval,
+  endDate: schedule.endDate,
+};
+
+/** Rows per INSERT of the Occurrences: well under the 65,535 parameters of one statement. */
+const MATERIALIZE_CHUNK = 500;
+
+function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update">, workspaceId: string): ScheduleQueries {
+  const mine = (id: string) => and(eq(schedule.workspaceId, workspaceId), eq(schedule.id, id));
+  const view = (row: Omit<ScheduleView, "frequency"> & { frequency: string }) => row as ScheduleView;
+  const get = async (id: string) => {
+    const [row] = await db.select(scheduleColumns).from(schedule).where(mine(id));
+    return row && view(row);
+  };
+  return {
+    list: async () =>
+      (await db.select(scheduleColumns).from(schedule).where(eq(schedule.workspaceId, workspaceId)).orderBy(asc(schedule.startDate), asc(schedule.id))).map(view),
+    get,
+    insert: async (input) => {
+      const has = async (rows: Promise<unknown[]>) => (await rows).length > 0;
+      if (!(await has(db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, input.accountId)))))) return undefined;
+      if (input.payeeId != null && !(await has(db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, input.payeeId)))))) return undefined;
+      if (input.categoryId != null) {
+        if (!(await has(db.select({ id: category.id }).from(category).where(and(eq(category.workspaceId, workspaceId), eq(category.id, input.categoryId)))))) return undefined;
+        if (input.subcategoryId != null) {
+          const owner = await db
+            .select({ id: subcategory.id })
+            .from(subcategory)
+            .where(and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.categoryId, input.categoryId), eq(subcategory.id, input.subcategoryId)));
+          if (owner.length === 0) return undefined;
+        }
+      } else if (input.subcategoryId != null) return undefined;
+      const [row] = await db
+        .insert(schedule)
+        .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+        .returning({ id: schedule.id });
+      return row && (await get(row.id));
+    },
+    missingSlots: async (scheduleId, slots) => {
+      const have = new Set((await db.select({ slot: operation.slot }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId)))).map((r) => r.slot));
+      return slots.filter((slot) => !have.has(slot));
+    },
+    materialize: async (scheduleId, missing) => {
+      const rule = await get(scheduleId);
+      if (!rule || missing.length === 0) return 0;
+      let created = 0;
+      for (let i = 0; i < missing.length; i += MATERIALIZE_CHUNK) {
+        const rows = await db
+          .insert(operation)
+          .values(
+            missing.slice(i, i + MATERIALIZE_CHUNK).map((slot) => ({
+              id: generateId(),
+              workspaceId,
+              accountId: rule.accountId,
+              amount: rule.amount,
+              date: slot,
+              description: rule.description,
+              payeeId: rule.payeeId,
+              categoryId: rule.categoryId,
+              subcategoryId: rule.subcategoryId,
+              scheduleId,
+              slot,
+              // clock_timestamp(): microseconds, so two operations never share a creation time.
+              createdAt: sql`clock_timestamp()`,
+              updatedAt: sql`clock_timestamp()`,
+            })),
+          )
+          .onConflictDoNothing({ target: [operation.scheduleId, operation.slot], where: sql`${operation.scheduleId} is not null` })
+          .returning({ id: operation.id });
+        created += rows.length;
+      }
+      return created;
+    },
+    adopt: async (scheduleId, operationId) => {
+      if (!(await get(scheduleId))) return false;
+      const rows = await db
+        .update(operation)
+        .set({ scheduleId, slot: operation.date, updatedAt: new Date() })
+        .where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId), isNull(operation.scheduleId), isNull(operation.transferId)))
+        .returning({ id: operation.id });
+      return rows.length > 0;
+    },
+    countNamedByPayeeOnly: async (payeeId) =>
+      (await db.select({ n: count() }).from(schedule).where(and(eq(schedule.workspaceId, workspaceId), eq(schedule.payeeId, payeeId), isNull(schedule.description))))[0].n,
+  };
+}
+
+/** The workspaces that have at least one Schedule: what the daily refill walks through (every workspace is refilled under its own lock). */
+export async function workspacesWithSchedules(database: Database): Promise<string[]> {
+  return (await database.db.selectDistinct({ workspaceId: schedule.workspaceId }).from(schedule)).map((r) => r.workspaceId);
+}
+
 const operationColumns = {
   id: operation.id,
   accountId: operation.accountId,
@@ -583,6 +735,7 @@ const operationColumns = {
   payeeId: operation.payeeId,
   categoryId: operation.categoryId,
   subcategoryId: operation.subcategoryId,
+  scheduleId: operation.scheduleId,
 };
 /** `operationColumns` plus the names to draw the badge; needs the two left joins of the category and subcategory. */
 const counterpart = alias(operation, "counterpart");
@@ -656,6 +809,10 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       return row && (await get(row.id));
     },
     get,
+    getOccurrence: async (scheduleId, slot) => {
+      const [row] = await db.select({ id: operation.id }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId), eq(operation.slot, slot)));
+      return row && (await get(row.id));
+    },
     update: async (id, changes) => {
       if (changes.accountId !== undefined && !(await ownsAccount(changes.accountId))) return undefined;
       if (changes.payeeId != null && !(await ownsPayee(changes.payeeId))) return undefined;
@@ -1143,10 +1300,11 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     subcategories: subcategoryQueries(database.db, workspaceId),
     payees: payeeQueries(database.db, workspaceId),
     transfers: transferQueries(database.db, workspaceId),
+    schedules: scheduleQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
-        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId), payeeQueries(tx, workspaceId), transferQueries(tx, workspaceId));
+        return fn(accountQueries(tx, workspaceId), operationQueries(tx, workspaceId), categoryQueries(tx, workspaceId), subcategoryQueries(tx, workspaceId), payeeQueries(tx, workspaceId), transferQueries(tx, workspaceId), scheduleQueries(tx, workspaceId));
       }),
   };
 }

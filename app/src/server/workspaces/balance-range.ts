@@ -7,7 +7,11 @@ import type { AccountQueries, OperationQueries } from "./scoped";
  * Called under the workspace lock, so no concurrent write slips in between the check and the write.
  */
 export async function staysInRange(accounts: AccountQueries, operations: OperationQueries, growth: number): Promise<boolean> {
+  return BigInt(growth) <= (await headroom(accounts, operations));
+}
+
+/** How much the total of absolute values can still grow before leaving the safe range (what `staysInRange` compares `growth` to). */
+export async function headroom(accounts: AccountQueries, operations: OperationQueries): Promise<bigint> {
   const openings = (await accounts.list()).reduce((sum, a) => sum + BigInt(Math.abs(a.openingBalance)), 0n);
-  const total = (await operations.absoluteTotal()) + openings + BigInt(growth);
-  return total <= BigInt(Number.MAX_SAFE_INTEGER);
+  return BigInt(Number.MAX_SAFE_INTEGER) - (await operations.absoluteTotal()) - openings;
 }
