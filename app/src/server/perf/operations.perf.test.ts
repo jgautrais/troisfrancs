@@ -7,6 +7,7 @@ import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
+import { createSchedule, refillWorkspace } from "../workspaces/schedules";
 import { createScope, NO_CATEGORY, NO_PAYEE, NO_SUBCATEGORY, type OperationListQuery } from "../workspaces/scoped";
 import { generateOperations, PERF_TODAY } from "./generate-operations";
 import { formatTable, median, type Measure } from "./measure";
@@ -86,6 +87,15 @@ perf(
         if (!out.ok) throw new Error("delete refused");
         return out;
       };
+      // Recurring operations: 20 Schedules (a few hundred Occurrences) over the loaded workspace, for the refill below.
+      for (let i = 0; i < 20; i++) {
+        const made = await createSchedule(
+          scope,
+          { accountId: big, amount: -(1000 + i), startDate: day(-100 + i), description: `Recurrence ${i}`, frequency: i % 4 === 0 ? "week" : "month" },
+          PERF_TODAY,
+        );
+        if (!made.ok) throw new Error(`schedule refused: ${made.error}`);
+      }
       // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the deletion of 20,000 operations. The unfiltered list of the
       // whole workspace (page 1 and the total of its 300,000 rows) and its searches are budgeted:
       // "café" matches 20,000 rows (descriptions and payee names), the heaviest case there is.
@@ -153,6 +163,10 @@ perf(
         ["table sort amount desc, three accounts", workspaceList({ accountIds: selection, sort: "amount" }), true],
         ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],
         ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
+        // The daily refill when nothing is missing (the usual case): reads the slots of each Schedule and the workspace total once.
+        ["refill: nothing to create (20 Schedules)", () => refillWorkspace(scope, PERF_TODAY), true],
+        // Creating a daily Schedule writes its ~570 Occurrences (to the end of next year) in one transaction: reported only.
+        ["create a daily Schedule (about 570 Occurrences)", () => createSchedule(scope, { accountId: big, amount: -5, startDate: day(0), description: "Daily", frequency: "day" }, PERF_TODAY), false],
         // The cost of the deletion itself, whatever the size of the workspace: the count must not read it all.
         ["delete category (100 operations)", removeSpare, true, prepareDelete(100)],
         // Detaching 20,000 operations rewrites each row and its indexes (trigger of the migration): reported only.
