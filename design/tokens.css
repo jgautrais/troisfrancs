@@ -35,6 +35,7 @@
   --alert-danger-bg: #fbeceb;
   --alert-ok: #1d6b3a;
   --alert-ok-bg: #e8f4ec;
+  --estimated: #6236b0;
 
   --swatch-blue: #4f7aa6;
   --swatch-teal: #4f9a86;
@@ -115,6 +116,7 @@
     --alert-danger-bg: #3a1d1b;
     --alert-ok: #8fd3a5;
     --alert-ok-bg: #17301f;
+    --estimated: #bba4f2;
 
     --swatch-blue: #6f9bc8;
     --swatch-teal: #66b8a2;
