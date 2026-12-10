@@ -26,7 +26,7 @@ export interface RuleFields {
   estimated?: unknown;
 }
 
-interface Rule {
+export interface Rule {
   frequency: Frequency;
   interval: number;
   endDate: string | null;
@@ -34,7 +34,7 @@ interface Rule {
 }
 
 /** Validates the rule fields; `start` is the first slot, needed to turn "N occurrences" into an end date. */
-function parseRule(input: RuleFields, start: string): Outcome<Rule> {
+export function parseRule(input: RuleFields, start: string): Outcome<Rule> {
   const { frequency, interval = 1, endDate, occurrences, estimated = false } = input;
   if (typeof frequency !== "string" || !(FREQUENCIES as readonly string[]).includes(frequency)) return fail("invalid_frequency", 400);
   if (typeof interval !== "number" || !Number.isInteger(interval) || interval < 1 || interval > INTERVAL_MAX) return fail("invalid_interval", 400);
@@ -53,8 +53,8 @@ function parseRule(input: RuleFields, start: string): Outcome<Rule> {
   return { ok: true, value: { frequency: rule.frequency, interval, endDate: end, estimated } };
 }
 
-const slotsOf = (s: Pick<ScheduleView, "startDate" | "frequency" | "interval" | "endDate">, today: string) =>
-  slotsUntil({ start: s.startDate, frequency: s.frequency, interval: s.interval, end: s.endDate }, horizonOf(today));
+export const slotsOf = (s: Pick<ScheduleView, "startDate" | "frequency" | "interval" | "endDate"> & { anchorDay?: number }, today: string) =>
+  slotsUntil({ start: s.startDate, frequency: s.frequency, interval: s.interval, end: s.endDate, anchorDay: s.anchorDay }, horizonOf(today));
 
 /**
  * Refills every Schedule of one workspace up to the horizon, under its lock, and answers how many Occurrences it created.
@@ -166,7 +166,7 @@ export function createSchedule(scope: WorkspaceScope, input: ScheduleBody, today
 }
 
 /** The operation fields a Schedule takes, as validated (not yet checked against the workspace). */
-interface Content {
+export interface Content {
   accountId: string;
   amount: number;
   description?: string | null;
@@ -190,7 +190,7 @@ function prepare(input: ScheduleBody): Outcome<{ fields: Content; startDate: str
 }
 
 /** The content checks of an operation: account, payee, label, filing (all under the workspace lock). */
-async function check(
+export async function check(
   accounts: AccountQueries,
   categories: Parameters<typeof settleFiling>[0],
   subcategories: Parameters<typeof settleFiling>[1],

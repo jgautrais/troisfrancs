@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { endAfterOccurrences, horizonOf, slotAt, slotsUntil, type RecurrenceRule } from "./recurrence";
+import { dayBefore, endAfterOccurrences, firstOpenSlot, horizonOf, isSettled, slotAt, slotsUntil, type RecurrenceRule } from "./recurrence";
 
 const rule = (r: Partial<RecurrenceRule> & Pick<RecurrenceRule, "start" | "frequency">): RecurrenceRule => ({ interval: 1, end: null, ...r });
 
@@ -53,4 +53,36 @@ test("the horizon is the end of the next calendar year", () => {
 test("a yearly rule runs to the horizon, a daily one fills two years", () => {
   expect(slotsUntil(rule({ start: "2026-12-10", frequency: "year" }), horizonOf("2026-12-10"))).toEqual(["2026-12-10", "2027-12-10"]);
   expect(slotsUntil(rule({ start: "2026-12-10", frequency: "day" }), horizonOf("2026-12-10"))).toHaveLength(387);
+});
+
+test("a rule that keeps an anchor day past its start still aims at it (a split on 28 February of a rule anchored on the 31st)", () => {
+  const rule = { start: "2027-02-28", frequency: "month", interval: 1, end: null, anchorDay: 31 } as const;
+  expect(slotsUntil(rule, "2027-05-31")).toEqual(["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+  expect(slotAt({ start: "2027-02-28", frequency: "year", interval: 1, anchorDay: 29 }, 1)).toBe("2028-02-29");
+  expect(slotAt({ start: "2027-02-28", frequency: "week", interval: 1, anchorDay: 29 }, 1)).toBe("2027-03-07");
+});
+
+test("Settled means dated before today or Cleared; today itself is open", () => {
+  expect(isSettled({ date: "2026-12-09", cleared: false }, "2026-12-10")).toBe(true);
+  expect(isSettled({ date: "2026-12-10", cleared: false }, "2026-12-10")).toBe(false);
+  expect(isSettled({ date: "2027-03-01", cleared: true }, "2026-12-10")).toBe(true);
+});
+
+test("the first open slot skips the Settled ones, a Cleared future one included, and follows dates", () => {
+  const o = (date: string, slot = date, cleared = false) => ({ date, slot, cleared });
+  expect(firstOpenSlot([o("2026-11-30"), o("2026-12-31"), o("2027-01-31")], "2026-12-10")).toBe("2026-12-31");
+  expect(firstOpenSlot([o("2026-12-10"), o("2027-01-10")], "2026-12-10")).toBe("2026-12-10");
+  expect(firstOpenSlot([o("2026-12-31", "2026-12-31", true), o("2027-01-31")], "2026-12-10")).toBe("2027-01-31");
+  // An Occurrence moved ahead of its neighbour is the first, and the split falls on its slot.
+  expect(firstOpenSlot([o("2027-01-31"), o("2026-12-20", "2027-02-28")], "2026-12-10")).toBe("2027-02-28");
+  expect(firstOpenSlot([o("2026-11-30")], "2026-12-10")).toBeUndefined();
+  expect(firstOpenSlot([], "2026-12-10")).toBeUndefined();
+  // A single Occurrence.
+  expect(firstOpenSlot([o("2027-01-31")], "2026-12-10")).toBe("2027-01-31");
+});
+
+test("the day before crosses months, years and leap days", () => {
+  expect(dayBefore("2027-03-01")).toBe("2027-02-28");
+  expect(dayBefore("2028-03-01")).toBe("2028-02-29");
+  expect(dayBefore("2027-01-01")).toBe("2026-12-31");
 });

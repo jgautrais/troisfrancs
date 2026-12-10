@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
-import { category, financialAccount, operation, payee, schedule, subcategory, transfer, workspace } from "../db/schema";
+import { category, financialAccount, operation, payee, schedule, scheduleSkippedSlot, subcategory, transfer, workspace } from "../db/schema";
 import { generateId } from "../ids";
 
 /**
@@ -67,6 +67,10 @@ export interface OperationView {
   transfer: { id: string; counterpartAccountId: string } | null;
   /** The Schedule this operation is an Occurrence of; null for an ordinary operation. */
   scheduleId: string | null;
+  /** Scheduled date of an Occurrence (never changes, whatever its `date`); null for an ordinary operation. */
+  slot: string | null;
+  /** An Occurrence changed on its own: it no longer follows its Schedule. False for an ordinary operation. */
+  exception: boolean;
 }
 
 export interface OperationInput {
@@ -145,15 +149,30 @@ export interface ScheduleView {
   subcategoryId: string | null;
   /** Default of the Occurrences. */
   estimated: boolean;
-  /** "YYYY-MM-DD": first slot and anchor of the day of the month. */
+  /** "YYYY-MM-DD": first slot. */
   startDate: string;
+  /** Day of the month the slots aim at: that of `startDate`, unless a split started the Schedule on a slot that fell short of it. */
+  anchorDay: number;
   frequency: "day" | "week" | "month" | "year";
   interval: number;
   /** Last day a slot may fall on, included; null: no end. */
   endDate: string | null;
 }
 
-export type ScheduleInput = Omit<ScheduleView, "id">;
+/** `anchorDay` is the day of `startDate` when absent. */
+export type ScheduleInput = Omit<ScheduleView, "id" | "anchorDay"> & { anchorDay?: number };
+
+/** What the edit and delete scopes need to know of an Occurrence. */
+export interface OccurrenceRow {
+  id: string;
+  date: string;
+  slot: string;
+  cleared: boolean;
+  exception: boolean;
+}
+
+/** The fields an Occurrence takes from its Schedule. */
+export type OccurrenceContent = Pick<ScheduleView, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId">;
 
 export interface ScheduleQueries {
   list(): Promise<ScheduleView[]>;
@@ -170,6 +189,30 @@ export interface ScheduleQueries {
   materialize(scheduleId: string, slots: readonly string[]): Promise<number>;
   /** Makes an operation of the workspace the Occurrence of `slot` (its own date) of the Schedule; false when it is none of them. */
   adopt(scheduleId: string, operationId: string): Promise<boolean>;
+  /** Changes the Schedule (workspace references are the caller's to check). Undefined when it does not exist. */
+  update(id: string, changes: Partial<ScheduleInput>): Promise<ScheduleView | undefined>;
+  /** Deletes the Schedule (its skipped slots go with it). The caller detaches or deletes its Occurrences first. */
+  remove(id: string): Promise<boolean>;
+  /** Every Occurrence still attached to the Schedule. */
+  occurrences(scheduleId: string): Promise<OccurrenceRow[]>;
+  /** Deletes the open Occurrences (neither dated before `today` nor Cleared) whose slot is `fromSlot` or later; the exceptions only with `exceptions`. Answers how many. */
+  removeOpen(scheduleId: string, query: { fromSlot: string; today: string; exceptions: boolean }): Promise<number>;
+  /** Detaches the open exceptions from `fromSlot` on: they become ordinary operations. Answers how many. */
+  detachOpenExceptions(scheduleId: string, query: { fromSlot: string; today: string }): Promise<number>;
+  /** Detaches every Occurrence still attached: they become ordinary operations. */
+  detachAll(scheduleId: string): Promise<number>;
+  /** Reattaches to `toId` every Occurrence and skipped slot of `fromId` from `fromSlot` on. */
+  move(fromId: string, toId: string, fromSlot: string): Promise<void>;
+  /** Gives the open Occurrences that are not exceptions, from `fromSlot` on, the content of a Schedule. Answers how many. */
+  applyContent(scheduleId: string, query: { fromSlot: string; today: string }, content: OccurrenceContent & { estimated: boolean }): Promise<number>;
+  /** Sets how an operation is attached: to a Schedule at a slot (or to none), exception or not. */
+  attach(operationId: string, to: { scheduleId: string; slot: string; exception: boolean } | null): Promise<boolean>;
+  /** Remembers a slot whose Occurrence was deleted: the refill leaves it alone. */
+  skip(scheduleId: string, slot: string): Promise<void>;
+  /** Forgets a skipped slot; false when it was not skipped. */
+  unskip(scheduleId: string, slot: string): Promise<boolean>;
+  /** Forgets the skipped slots from `fromSlot` on (a new rule makes them meaningless). */
+  dropSkipped(scheduleId: string, fromSlot: string): Promise<void>;
   /** Schedules whose only identification is this payee (no description): the payee's deletion would leave them empty. */
   countNamedByPayeeOnly(payeeId: string): Promise<number>;
 }
@@ -642,6 +685,7 @@ const scheduleColumns = {
   subcategoryId: schedule.subcategoryId,
   estimated: schedule.estimated,
   startDate: schedule.startDate,
+  anchorDay: schedule.anchorDay,
   frequency: schedule.frequency,
   interval: schedule.interval,
   endDate: schedule.endDate,
@@ -650,13 +694,16 @@ const scheduleColumns = {
 /** Rows per INSERT of the Occurrences: well under the 65,535 parameters of one statement. */
 const MATERIALIZE_CHUNK = 500;
 
-function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update">, workspaceId: string): ScheduleQueries {
+function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): ScheduleQueries {
   const mine = (id: string) => and(eq(schedule.workspaceId, workspaceId), eq(schedule.id, id));
   const view = (row: Omit<ScheduleView, "frequency"> & { frequency: string }) => row as ScheduleView;
   const get = async (id: string) => {
     const [row] = await db.select(scheduleColumns).from(schedule).where(mine(id));
     return row && view(row);
   };
+  const attached = (scheduleId: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId));
+  /** Open: not dated before `today`, not Cleared (the opposite of Settled), from a slot on. */
+  const openFrom = (fromSlot: string, today: string) => and(gte(operation.slot, fromSlot), gte(operation.date, today), eq(operation.cleared, false));
   return {
     list: async () =>
       (await db.select(scheduleColumns).from(schedule).where(eq(schedule.workspaceId, workspaceId)).orderBy(asc(schedule.startDate), asc(schedule.id))).map(view),
@@ -677,12 +724,14 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
       } else if (input.subcategoryId != null) return undefined;
       const [row] = await db
         .insert(schedule)
-        .values({ id: generateId(), workspaceId, ...input, createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
+        .values({ id: generateId(), workspaceId, ...input, anchorDay: input.anchorDay ?? Number(input.startDate.slice(8, 10)), createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
         .returning({ id: schedule.id });
       return row && (await get(row.id));
     },
     missingSlots: async (scheduleId, slots) => {
       const have = new Set((await db.select({ slot: operation.slot }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId)))).map((r) => r.slot));
+      // A deleted Occurrence is skipped, not created again.
+      for (const r of await db.select({ slot: scheduleSkippedSlot.slot }).from(scheduleSkippedSlot).where(eq(scheduleSkippedSlot.scheduleId, scheduleId))) have.add(r.slot);
       return slots.filter((slot) => !have.has(slot));
     },
     materialize: async (scheduleId, missing) => {
@@ -726,6 +775,76 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
         .returning({ id: operation.id });
       return rows.length > 0;
     },
+    update: async (id, changes) => {
+      const { id: _ignored, ...set } = changes as Partial<ScheduleInput> & { id?: string };
+      if (Object.keys(set).length > 0) await db.update(schedule).set({ ...set, updatedAt: new Date() }).where(mine(id));
+      return get(id);
+    },
+    remove: async (id) => {
+      if (!(await get(id))) return false;
+      await db.delete(schedule).where(mine(id));
+      return true;
+    },
+    occurrences: (scheduleId) =>
+      db
+        .select({ id: operation.id, date: operation.date, slot: sql<string>`${operation.slot}`, cleared: operation.cleared, exception: operation.exception })
+        .from(operation)
+        .where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId)))
+        .orderBy(asc(operation.slot)),
+    removeOpen: async (scheduleId, { fromSlot, today, exceptions }) =>
+      (
+        await db
+          .delete(operation)
+          .where(and(attached(scheduleId), openFrom(fromSlot, today), exceptions ? undefined : eq(operation.exception, false)))
+          .returning({ id: operation.id })
+      ).length,
+    detachOpenExceptions: async (scheduleId, { fromSlot, today }) =>
+      (
+        await db
+          .update(operation)
+          .set({ scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
+          .where(and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, true)))
+          .returning({ id: operation.id })
+      ).length,
+    detachAll: async (scheduleId) =>
+      (
+        await db
+          .update(operation)
+          .set({ scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
+          .where(attached(scheduleId))
+          .returning({ id: operation.id })
+      ).length,
+    move: async (fromId, toId, fromSlot) => {
+      await db.update(operation).set({ scheduleId: toId }).where(and(attached(fromId), gte(operation.slot, fromSlot)));
+      await db.update(scheduleSkippedSlot).set({ scheduleId: toId }).where(and(eq(scheduleSkippedSlot.scheduleId, fromId), gte(scheduleSkippedSlot.slot, fromSlot)));
+    },
+    applyContent: async (scheduleId, { fromSlot, today }, content) =>
+      (
+        await db
+          .update(operation)
+          .set({ ...content, updatedAt: new Date() })
+          .where(and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, false)))
+          .returning({ id: operation.id })
+      ).length,
+    attach: async (operationId, to) =>
+      (
+        await db
+          .update(operation)
+          .set(to ? { scheduleId: to.scheduleId, slot: to.slot, exception: to.exception, updatedAt: new Date() } : { scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
+          .where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId)))
+          .returning({ id: operation.id })
+      ).length > 0,
+    skip: async (scheduleId, slot) => {
+      if (!(await get(scheduleId))) return;
+      await db.insert(scheduleSkippedSlot).values({ scheduleId, slot }).onConflictDoNothing();
+    },
+    unskip: async (scheduleId, slot) => {
+      if (!(await get(scheduleId))) return false;
+      return (await db.delete(scheduleSkippedSlot).where(and(eq(scheduleSkippedSlot.scheduleId, scheduleId), eq(scheduleSkippedSlot.slot, slot))).returning({ slot: scheduleSkippedSlot.slot })).length > 0;
+    },
+    dropSkipped: async (scheduleId, fromSlot) => {
+      await db.delete(scheduleSkippedSlot).where(and(eq(scheduleSkippedSlot.scheduleId, scheduleId), gte(scheduleSkippedSlot.slot, fromSlot)));
+    },
     countNamedByPayeeOnly: async (payeeId) =>
       (await db.select({ n: count() }).from(schedule).where(and(eq(schedule.workspaceId, workspaceId), eq(schedule.payeeId, payeeId), isNull(schedule.description))))[0].n,
   };
@@ -748,6 +867,8 @@ const operationColumns = {
   categoryId: operation.categoryId,
   subcategoryId: operation.subcategoryId,
   scheduleId: operation.scheduleId,
+  slot: operation.slot,
+  exception: operation.exception,
 };
 /** `operationColumns` plus the names to draw the badge; needs the two left joins of the category and subcategory. */
 const counterpart = alias(operation, "counterpart");

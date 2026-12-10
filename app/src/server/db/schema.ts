@@ -222,6 +222,11 @@ export const schedule = pgTable(
     estimated: boolean("estimated").notNull().default(false),
     /** First slot, and anchor of the day of the month ("YYYY-MM-DD"). */
     startDate: date("start_date", { mode: "string" }).notNull(),
+    /**
+     * Day of the month the slots aim at. It is the day of `startDate`, except for a Schedule created by a split on a
+     * slot that fell short (31 brought back to 28): the new Schedule starts on the 28th and keeps aiming at the 31st.
+     */
+    anchorDay: integer("anchor_day").notNull(),
     /** "day", "week", "month" or "year". */
     frequency: text("frequency").notNull(),
     /** "Every N frequency": at least 1. */
@@ -237,6 +242,7 @@ export const schedule = pgTable(
     check("schedule_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null`),
     check("schedule_frequency", sql`${table.frequency} in ('day', 'week', 'month', 'year')`),
     check("schedule_interval", sql`${table.interval} between 1 and 1000`),
+    check("schedule_anchor_day", sql`${table.anchorDay} between 1 and 31`),
     check("schedule_end_after_start", sql`${table.endDate} is null or ${table.endDate} >= ${table.startDate}`),
     check("schedule_subcategory_needs_category", sql`${table.subcategoryId} is null or ${table.categoryId} is not null`),
     // Hand-edited in the migration (deferred, cleared by triggers): see the comment of the table.
@@ -251,6 +257,20 @@ export const schedule = pgTable(
     index("schedule_category").on(table.categoryId),
     index("schedule_subcategory").on(table.subcategoryId),
   ],
+);
+
+/**
+ * A slot of a Schedule whose Occurrence the user deleted: the refill leaves it alone. It goes with the Schedule.
+ */
+export const scheduleSkippedSlot = pgTable(
+  "schedule_skipped_slot",
+  {
+    scheduleId: text("schedule_id")
+      .notNull()
+      .references(() => schedule.id, { onDelete: "cascade" }),
+    slot: date("slot", { mode: "string" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.scheduleId, table.slot] })],
 );
 
 /**
@@ -303,6 +323,8 @@ export const operation = pgTable(
     scheduleId: text("schedule_id").references(() => schedule.id, { onDelete: "set null" }),
     /** Scheduled date of an Occurrence (its slot), distinct from `date`, which the user may move. Never changes. */
     slot: date("slot", { mode: "string" }),
+    /** An Occurrence changed on its own: attached to its Schedule, it no longer follows the Schedule's changes. */
+    exception: boolean("exception").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

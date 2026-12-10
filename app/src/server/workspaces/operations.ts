@@ -1,6 +1,6 @@
 import { isValidMinor } from "../../shared/money";
 import { staysInRange } from "./balance-range";
-import type { CategoryQueries, OperationInput, OperationView, PayeeQueries, SubcategoryQueries, WorkspaceScope } from "./scoped";
+import type { AccountQueries, CategoryQueries, OperationQueries, OperationInput, OperationView, PayeeQueries, SubcategoryQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 import { isValidDay } from "../../shared/day";
 
@@ -107,61 +107,81 @@ export async function settleFiling(
   return { ok: true, value: { categoryId: nextCategory, subcategoryId: keepSub ? current.subcategoryId : null } };
 }
 
+/** The queries an operation write runs with, from `scope.locked`. */
+export interface OperationWriteQueries {
+  accounts: AccountQueries;
+  operations: OperationQueries;
+  categories: CategoryQueries;
+  subcategories: SubcategoryQueries;
+  payees: PayeeQueries;
+}
+
+/** Creates an operation from validated fields, under the workspace lock. */
+export async function insertChecked(q: OperationWriteQueries, fields: Partial<OperationInput>): Promise<Outcome<OperationView>> {
+  const { accountId, amount, date, description, payeeId, cleared, estimated, categoryId, subcategoryId } = fields;
+  if (accountId === undefined || amount === undefined || date === undefined) return insertCheckedMissing(fields);
+  if (!(await q.accounts.get(accountId))) return fail("account_not_found", 404);
+  const gone = await checkPayee(q.payees, payeeId);
+  if (gone) return { ok: false, ...gone };
+  if (!description && !payeeId) return fail("description_or_payee_required", 422);
+  const filing = await settleFiling(q.categories, q.subcategories, { categoryId, subcategoryId }, { categoryId: null, subcategoryId: null });
+  if (!filing.ok) return filing;
+  if (!(await staysInRange(q.accounts, q.operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
+  const row = await q.operations.insert({ accountId, amount, date, description: description ?? null, payeeId: payeeId ?? null, cleared: cleared ?? false, estimated: confirmed(cleared) ? false : (estimated ?? false), ...filing.value });
+  return row ? { ok: true, value: row } : fail("account_not_found", 404);
+}
+
 /** Creates an operation on an account of the workspace (an unknown account, or another workspace's, is a 404). */
 export function createOperation(scope: WorkspaceScope, input: OperationFields): Promise<Outcome<OperationView>> {
   const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { accountId, amount, date, description, payeeId, cleared, estimated, categoryId, subcategoryId } = parsed.value;
-  if (accountId === undefined || amount === undefined || date === undefined) {
-    // The first missing field names the error, in the order of the form.
-    const missing = amount === undefined ? "invalid_amount" : date === undefined ? "invalid_date" : null;
-    return Promise.resolve(missing ? fail(missing, 400) : fail("account_not_found", 404));
+  const { accountId, amount, date } = parsed.value;
+  if (accountId === undefined || amount === undefined || date === undefined) return Promise.resolve(insertCheckedMissing(parsed.value));
+  return scope.locked((accounts, operations, categories, subcategories, payees) => insertChecked({ accounts, operations, categories, subcategories, payees }, parsed.value));
+}
+
+/** The first missing field names the error, in the order of the form. */
+const insertCheckedMissing = (f: Partial<OperationInput>): { ok: false } & Failure => {
+  const missing = f.amount === undefined ? "invalid_amount" : f.date === undefined ? "invalid_date" : null;
+  return missing ? fail(missing, 400) : fail("account_not_found", 404);
+};
+
+/** Applies validated changes to an operation, under the workspace lock (409 `transfer_side` for one side of a transfer). */
+export async function updateChecked(q: OperationWriteQueries, id: string, parsed: Partial<OperationInput>): Promise<Outcome<OperationView>> {
+  const { categoryId, subcategoryId, ...changes } = parsed;
+  const { accounts, operations, categories, subcategories, payees } = q;
+  const current = await operations.get(id);
+  if (!current) return fail("operation_not_found", 404);
+  if (current.transfer) return fail("transfer_side", 409);
+  const gone = await checkPayee(payees, changes.payeeId);
+  if (gone) return { ok: false, ...gone };
+  // The state after the change decides, not only the fields received.
+  const description = changes.description === undefined ? current.description : changes.description;
+  const payeeId = changes.payeeId === undefined ? current.payeeId : changes.payeeId;
+  if (!description && !payeeId) return fail("description_or_payee_required", 422);
+  const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, current);
+  if (!filing.ok) return filing;
+  if (filing.value) Object.assign(changes, filing.value);
+  if (changes.accountId !== undefined && changes.accountId !== current.accountId) {
+    const [from, to] = [await accounts.get(current.accountId), await accounts.get(changes.accountId)];
+    if (!to) return fail("account_not_found", 404);
+    if (from && from.currency !== to.currency) return fail("currency_mismatch", 409);
   }
-  return scope.locked(async (accounts, operations, categories, subcategories, payees): Promise<Outcome<OperationView>> => {
-    if (!(await accounts.get(accountId))) return fail("account_not_found", 404);
-    const gone = await checkPayee(payees, payeeId);
-    if (gone) return { ok: false, ...gone };
-    if (!description && !payeeId) return fail("description_or_payee_required", 422);
-    const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, { categoryId: null, subcategoryId: null });
-    if (!filing.ok) return filing;
-    if (!(await staysInRange(accounts, operations, Math.abs(amount)))) return fail("balance_out_of_range", 409);
-    const row = await operations.insert({ accountId, amount, date, description: description ?? null, payeeId: payeeId ?? null, cleared: cleared ?? false, estimated: confirmed(cleared) ? false : (estimated ?? false), ...filing.value });
-    return row ? { ok: true, value: row } : fail("account_not_found", 404);
-  });
+  if (changes.amount !== undefined && !(await staysInRange(accounts, operations, Math.abs(changes.amount) - Math.abs(current.amount)))) {
+    return fail("balance_out_of_range", 409);
+  }
+  // Clearing confirms the amount: the same write drops the flag.
+  if (confirmed(changes.cleared)) changes.estimated = false;
+  const row = await operations.update(id, changes);
+  return row ? { ok: true, value: row } : fail("operation_not_found", 404);
 }
 
 /** Changes the given fields (409 `transfer_side` for one side of a transfer). Moving to another account is allowed within one currency only (409 `currency_mismatch`). */
 export function updateOperation(scope: WorkspaceScope, id: string, input: OperationFields): Promise<Outcome<OperationView>> {
   const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { categoryId, subcategoryId, ...changes } = parsed.value;
-  if (Object.keys(changes).length === 0 && categoryId === undefined && subcategoryId === undefined) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (accounts, operations, categories, subcategories, payees): Promise<Outcome<OperationView>> => {
-    const current = await operations.get(id);
-    if (!current) return fail("operation_not_found", 404);
-    if (current.transfer) return fail("transfer_side", 409);
-    const gone = await checkPayee(payees, changes.payeeId);
-    if (gone) return { ok: false, ...gone };
-    // The state after the change decides, not only the fields received.
-    const description = changes.description === undefined ? current.description : changes.description;
-    const payeeId = changes.payeeId === undefined ? current.payeeId : changes.payeeId;
-    if (!description && !payeeId) return fail("description_or_payee_required", 422);
-    const filing = await settleFiling(categories, subcategories, { categoryId, subcategoryId }, current);
-    if (!filing.ok) return filing;
-    if (filing.value) Object.assign(changes, filing.value);
-    if (changes.accountId !== undefined && changes.accountId !== current.accountId) {
-      const [from, to] = [await accounts.get(current.accountId), await accounts.get(changes.accountId)];
-      if (!to) return fail("account_not_found", 404);
-      if (from && from.currency !== to.currency) return fail("currency_mismatch", 409);
-    }
-    if (changes.amount !== undefined && !(await staysInRange(accounts, operations, Math.abs(changes.amount) - Math.abs(current.amount)))) {
-      return fail("balance_out_of_range", 409);
-    }
-    // Clearing confirms the amount: the same write drops the flag.
-    if (confirmed(changes.cleared)) changes.estimated = false;
-    const row = await operations.update(id, changes);
-    return row ? { ok: true, value: row } : fail("operation_not_found", 404);
-  });
+  if (Object.keys(parsed.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
+  return scope.locked((accounts, operations, categories, subcategories, payees) => updateChecked({ accounts, operations, categories, subcategories, payees }, id, parsed.value));
 }
 
 /** Deletes an operation for good (409 `transfer_side` for one side of a transfer). */

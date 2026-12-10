@@ -13,7 +13,8 @@ import {
   updateSubcategory,
 } from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
-import { createOperation, deleteOperation, updateOperation } from "./operations";
+import { createOperation } from "./operations";
+import { editOperation, occurrenceScopes, removeOperation, removeSchedule, restoreOccurrence, scheduleScopes, updateSchedule } from "./schedule-edits";
 import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
@@ -126,7 +127,9 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
 
   routes.post("/:id/operations", async (c) => {
     const input = await body(c);
-    return respond(c, await ("repeat" in input ? createRepeatedOperation(c.get("scope"), input, today()) : createOperation(c.get("scope"), input)), 201);
+    const scope = c.get("scope");
+    if ("restore" in input) return respond(c, await restoreOccurrence(scope, input), 201);
+    return respond(c, await ("repeat" in input ? createRepeatedOperation(scope, input, today()) : createOperation(scope, input)), 201);
   });
   routes.post("/:id/operations/:operationId/repeat", async (c) =>
     respond(c, await repeatOperation(c.get("scope"), c.req.param("operationId"), await body(c), today()), 201),
@@ -134,11 +137,15 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.get("/:id/schedules", async (c) => c.json(await listSchedules(c.get("scope"))));
   routes.get("/:id/schedules/:scheduleId", async (c) => respond(c, await getSchedule(c.get("scope"), c.req.param("scheduleId"))));
   routes.post("/:id/schedules", async (c) => respond(c, await createSchedule(c.get("scope"), await body(c), today()), 201));
+  routes.patch("/:id/schedules/:scheduleId", async (c) => respond(c, await updateSchedule(c.get("scope"), c.req.param("scheduleId"), await body(c), today())));
+  routes.delete("/:id/schedules/:scheduleId", async (c) => respond(c, await removeSchedule(c.get("scope"), c.req.param("scheduleId"), c.req.query("today"))));
+  routes.get("/:id/schedules/:scheduleId/scopes", async (c) => respond(c, await scheduleScopes(c.get("scope"), c.req.param("scheduleId"), c.req.query("today"))));
+  routes.get("/:id/operations/:operationId/scopes", async (c) => respond(c, await occurrenceScopes(c.get("scope"), c.req.param("operationId"), c.req.query("today"))));
   routes.patch("/:id/operations/:operationId", async (c) =>
-    respond(c, await updateOperation(c.get("scope"), c.req.param("operationId"), await body(c))),
+    respond(c, await editOperation(c.get("scope"), c.req.param("operationId"), await body(c), today())),
   );
   routes.delete("/:id/operations/:operationId", async (c) =>
-    respond(c, await deleteOperation(c.get("scope"), c.req.param("operationId"))),
+    respond(c, await removeOperation(c.get("scope"), c.req.param("operationId"), { scope: c.req.query("scope"), today: c.req.query("today") })),
   );
   routes.post("/:id/transfers", async (c) => respond(c, await createTransfer(c.get("scope"), await body(c)), 201));
   routes.patch("/:id/transfers/:transferId", async (c) =>
