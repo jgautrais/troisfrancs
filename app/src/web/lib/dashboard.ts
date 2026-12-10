@@ -19,6 +19,8 @@ export interface HomeOperation extends CategoryLabel {
   payeeId: string | null;
   payeeName: string | null;
   cleared: boolean;
+  /** The amount is approximate; pointing the operation confirms it. */
+  estimated?: boolean;
   /** Set on each side of a transfer, null for an ordinary operation. */
   transfer?: { id: string; counterpartAccountId: string } | null;
   /** True for the one row standing for both sides of a transfer (the source side, `counterpartAccount*` is the target). */

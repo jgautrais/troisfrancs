@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PROJECTIONS, projectionDate } from "./account-balances";
+import { PROJECTIONS, projectedIsApproximate, projectionDate } from "./account-balances";
 
 describe("projection date", () => {
   test("end of month and end of year", () => {
@@ -13,5 +13,14 @@ describe("projection date", () => {
 
   test("the choices, month first", () => {
     expect(PROJECTIONS).toEqual(["month", "year"]);
+  });
+});
+
+describe("approximate projected balance", () => {
+  test("only an estimated contribution marks it", () => {
+    expect(projectedIsApproximate({ projectedEstimated: true })).toBe(true);
+    expect(projectedIsApproximate({ projectedEstimated: false })).toBe(false);
+    expect(projectedIsApproximate({ projectedEstimated: null })).toBe(false);
+    expect(projectedIsApproximate({})).toBe(false);
   });
 });

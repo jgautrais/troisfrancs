@@ -15,6 +15,7 @@ A transfer is **two linked [transactions](/transactions/)**: one that leaves the
 - The source and the target are different accounts.
 - It has one **amount**, always above zero and entered without a sign, one **date** and one **cleared** box for both sides ("Cleared": see [Clear a transaction](/transactions/#clear-a-transaction)). Transfers are treated as instant.
 - It has an optional **description**, up to 200 characters, and no category and no payee.
+- It can be **estimated**, as a whole: see [Estimated transfers](#estimated-transfers).
 - The date can be in the future: the transfer then counts in the projected balance of both accounts.
 
 The balance of each account follows its own side, like any other transaction.
@@ -27,17 +28,22 @@ Select **Add** (or press `n`), on the home page, on the Operations page or on an
 - a **description**, optional;
 - the **account to transfer from** (the source) and the **account to transfer to** (the target);
 - the **date**, today by default;
-- the **cleared** box, unticked by default.
+- the **cleared** box, unticked by default;
+- the **estimated** box, unticked by default.
 
 From the page of an account, that account is the source already. From the home page or the Operations page, no source is chosen until you choose one. The target list offers only the accounts in the currency of the source, and never the source itself. Changing the source updates that list, and empties the target if it is no longer offered. When the source has no possible target (it is your only account in that currency), a sentence says so, and saving is disabled until you create a second account in that currency.
 
 The amount takes the currency of the source. Press **Ctrl+Enter** (or Cmd+Enter) to save, and Escape to close the sheet. A message confirms "Transfer saved."
 
+## Estimated transfers
+
+Tick **Estimated** when the amount of a transfer is only approximate. The mark belongs to the transfer, not to one side: both sides are estimated, they are edited and deleted together, and clearing the transfer confirms the amount for both. Ticking the box of an estimated transfer opens the **Confirm the amount** dialog, as for any [estimated transaction](/transactions/#estimated-amounts); the amount you confirm is the one of both sides. The estimated sides count in the projected balance of both accounts, which then starts with **≈**.
+
 ## Edit and delete a transfer
 
 Select a transfer in any list, or press Enter on its row: it opens in transfer mode, with its own title ("Edit the transfer") and no **Type** switch. The switch exists at creation only: **a transaction is never converted into a transfer, nor a transfer into a transaction**. To change one into the other, delete it and enter it again.
 
-You can change the amount, the description, the date and the cleared box, and the source or the target, as long as they stay in the same currency.
+You can change the amount, the description, the date, the cleared box and the estimated box, and the source or the target, as long as they stay in the same currency.
 
 **Delete**, in the sheet or with the Delete key on a row, removes **both sides**. A message with an **Undo** button stays for 8 seconds, and **Undo** creates the transfer again. After that, a deletion is permanent.
 

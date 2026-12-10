@@ -94,7 +94,7 @@
     const fields = newOperationFields(today, accountId);
     if (!initialTransfer) return fields;
     const t = transferFields(initialTransfer);
-    return { ...fields, date: t.date, description: t.description, amount: t.amount, negative: false, cleared: t.cleared };
+    return { ...fields, date: t.date, description: t.description, amount: t.amount, negative: false, cleared: t.cleared, estimated: t.estimated };
   });
   const tstart = untrack(() => (initialTransfer ? transferFields(initialTransfer) : newTransferFields(today, transferSourceId)));
   let date = $state(start.date);
@@ -102,6 +102,9 @@
   let account = $state(start.accountId);
   let amount = $state<number | null>(start.amount);
   let cleared = $state(start.cleared);
+  let estimated = $state(start.estimated);
+  /** The item being edited is estimated: pointing it confirms the amount, so the dialog asks to check it. */
+  const storedEstimated = initial?.estimated === true || initialTransfer?.estimated === true;
   let filing = $state<Filing>(start.filing);
   let payeeId = $state<string | null>(start.payeeId);
   let source = $state(tstart.sourceId);
@@ -187,7 +190,7 @@
   }
 
   async function saveTransfer() {
-    const fields = { date, description, sourceId: source, targetId: target, amount, cleared };
+    const fields = { date, description, sourceId: source, targetId: target, amount, cleared, estimated };
     errors = validateTransferForm(fields, accounts);
     if (errors.length) return focusFirstError();
     const changes = initialTransfer ? transferChanges(fields, initialTransfer) : null;
@@ -235,7 +238,7 @@
     if (busy) return;
     formError = null;
     if (asTransfer) return saveTransfer();
-    const fields = { date, description, accountId: account, amount, negative: false, cleared, filing, payeeId };
+    const fields = { date, description, accountId: account, amount, negative: false, cleared, estimated, filing, payeeId };
     formError = null;
     errors = validateOperationForm(fields);
     if (errors.length) return focusFirstError();
@@ -243,7 +246,7 @@
     let out: Awaited<ReturnType<typeof createOperation>>;
     try {
       out = initial
-        ? await updateOperation(workspaceId, initial.id, operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description }))
+        ? await updateOperation(workspaceId, initial.id, operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description, estimated: initial.estimated }))
         : await createOperation(workspaceId, operationPayload(fields));
     } catch {
       out = { code: "network" };
@@ -261,6 +264,12 @@
     }
     onsaved(out.operation, !initial);
     dialog.close();
+  }
+
+  /** Ticking "Pointée" on an estimated item sends the person to the amount: saving confirms it as it stands. */
+  function pointedChanged(next: boolean) {
+    cleared = next;
+    if (next && storedEstimated) document.getElementById(fieldIds.amount)?.focus();
   }
 
   function remove() {
@@ -292,6 +301,9 @@
     </header>
 
     <div class="sheet-body">
+      {#if cleared && storedEstimated}
+        <p class="sheet-wide note-banner" role="note" data-testid="estimated-point-note">{m.estimated_dialog_point_note()}</p>
+      {/if}
       {#if !editing}
         <fieldset class="sheet-wide mode-switch" data-testid="operation-mode">
           <legend class="label mb-2 p-0">{m.transfer_mode_label()}</legend>
@@ -391,9 +403,17 @@
       {/if}
 
       <label class="sheet-wide pointed-field">
-        <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={(next) => (cleared = next)} />
+        <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={pointedChanged} />
         <span class="text-ink">{m.operation_field_cleared()}</span>
       </label>
+
+      <div class="sheet-wide flex flex-col">
+        <label class="pointed-field">
+          <span class="pointing-cell"><input type="checkbox" class="pointing-box" data-testid="operation-estimated" aria-describedby="operation-estimated-hint" bind:checked={estimated} /></span>
+          <span class="text-ink">{m.operation_field_estimated()}</span>
+        </label>
+        <p id="operation-estimated-hint" class="m-0 pl-[3.25rem] text-sm text-ink-muted">{cleared && estimated ? m.operation_estimated_hint_cleared() : m.operation_estimated_hint()}</p>
+      </div>
 
       {#if formError}<p class="sheet-wide alert alert-danger" role="alert">{text(formError)}</p>{/if}
     </div>

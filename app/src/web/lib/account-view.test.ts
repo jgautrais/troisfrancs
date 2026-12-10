@@ -17,7 +17,7 @@ import {
 describe("the view in the address", () => {
   test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
-    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" });
+    expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", estimated: false, direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" });
   });
 
   test("the default view writes nothing", () => {
@@ -25,7 +25,7 @@ describe("the view in the address", () => {
   });
 
   test("a view survives a round trip", () => {
-    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, q: "café du coin", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" as const };
+    const view = { page: 3, sort: "amount" as const, dir: "asc" as const, from: "2026-01-01", to: "2026-02-28", cleared: "no" as const, direction: "out" as const, estimated: true, q: "café du coin", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" as const };
     expect(parseView(viewSearch(view))).toEqual(view);
   });
 
@@ -260,5 +260,28 @@ describe("the Type filter", () => {
   test("changing it goes back to page 1, clearing the filters resets it", () => {
     expect(changeFilter({ ...DEFAULT_VIEW, page: 4 }, { type: "operation" })).toEqual({ ...DEFAULT_VIEW, type: "operation", page: 1 });
     expect(clearFilters({ ...DEFAULT_VIEW, type: "transfer" }).type).toBe("all");
+  });
+});
+
+describe("the estimated filter", () => {
+  test("it lives in the address as est=1 and only when on", () => {
+    expect(viewSearch({ ...DEFAULT_VIEW, estimated: true })).toBe("?est=1");
+    expect(parseView("?est=1").estimated).toBe(true);
+    expect(parseView("?est=0").estimated).toBe(false);
+    expect(parseView("?est=yes").estimated).toBe(false);
+  });
+
+  test("it combines with the other filters, counts as one and turns the balance column off", () => {
+    const view = changeFilter({ ...DEFAULT_VIEW, page: 4 }, { estimated: true, cleared: "no" });
+    expect(view.page).toBe(1);
+    expect(viewSearch(view)).toBe("?cleared=no&est=1");
+    expect(activeFilterCount(view)).toBe(2);
+    expect(showsRunningBalance(view)).toBe(false);
+    expect(clearFilters(view).estimated).toBe(false);
+  });
+
+  test("the API gets estimated=true, and nothing when off", () => {
+    expect(new URLSearchParams(apiQuery("a1", { ...DEFAULT_VIEW, estimated: true })).get("estimated")).toBe("true");
+    expect(new URLSearchParams(apiQuery("a1", DEFAULT_VIEW)).has("estimated")).toBe(false);
   });
 });

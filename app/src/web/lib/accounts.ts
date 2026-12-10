@@ -24,6 +24,8 @@ export interface AccountWithBalances extends Account {
   clearedBalance: number;
   /** Balance at the `until` date asked for; null without it. */
   projectedBalance: number | null;
+  /** An estimated operation is among those of the projected balance; null without `until`. */
+  projectedEstimated?: boolean | null;
 }
 
 /** Total of one currency, computed by the server: currencies are never summed together. */
@@ -31,4 +33,6 @@ export interface CurrencyTotal {
   currency: string;
   balance: number;
   projectedBalance?: number;
+  /** Only with `until`: an estimated operation contributes to the projected balance. */
+  projectedEstimated?: boolean;
 }

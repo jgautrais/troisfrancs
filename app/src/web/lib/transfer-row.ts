@@ -14,6 +14,8 @@ export interface TransferRowFields {
   date: string;
   description: string | null;
   cleared: boolean;
+  /** The amount is approximate. */
+  estimated?: boolean;
   transfer?: { id: string; counterpartAccountId: string } | null;
   merged?: boolean;
   counterpartAccountName?: string | null;
@@ -59,5 +61,6 @@ export function transferBodyOfRow(row: TransferRowFields & { transfer: { id: str
     date: row.date,
     description: row.description,
     cleared: row.cleared,
+    ...(row.estimated ? { estimated: true } : {}),
   };
 }

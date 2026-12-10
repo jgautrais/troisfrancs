@@ -21,7 +21,7 @@ const usd = (id: string) => ({ id, name: id, color: "blue", currency: "USD", ope
 describe("defaults of a new operation", () => {
   test("today, negative sign (an empty amount keeps it), not cleared, the account of the page", () => {
     expect(newOperationFields("2026-12-01", "acc1")).toEqual({
-      date: "2026-12-01", description: "", accountId: "acc1", amount: null, negative: true, cleared: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null,
+      date: "2026-12-01", description: "", accountId: "acc1", amount: null, negative: true, cleared: false, estimated: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null,
     });
   });
 });
@@ -29,7 +29,7 @@ describe("defaults of a new operation", () => {
 describe("editing", () => {
   test("starts from the stored values", () => {
     expect(operationFields({ id: "o", accountId: "a", amount: -1250, date: "2026-11-30", description: "Café", cleared: true, categoryId: "c1", subcategoryId: "s1", payeeId: "p1", payeeName: "Café du coin" })).toEqual({
-      date: "2026-11-30", description: "Café", accountId: "a", amount: -1250, negative: true, cleared: true, filing: { categoryId: "c1", subcategoryId: "s1" }, payeeId: "p1",
+      date: "2026-11-30", description: "Café", accountId: "a", amount: -1250, negative: true, cleared: true, estimated: false, filing: { categoryId: "c1", subcategoryId: "s1" }, payeeId: "p1",
     });
     expect(operationFields({ id: "o", accountId: "a", amount: -1, date: "2026-11-30", description: null, cleared: false, categoryId: null, subcategoryId: null, payeeId: "p1", payeeName: "Café" }).description).toBe("");
   });
@@ -50,7 +50,7 @@ describe("accounts offered", () => {
 });
 
 describe("validation", () => {
-  const ok = { date: "2026-12-01", description: "Café", accountId: "a", amount: -1250, negative: true, cleared: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null };
+  const ok = { date: "2026-12-01", description: "Café", accountId: "a", amount: -1250, negative: true, cleared: false, estimated: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null };
   test("a valid form has no error", () => {
     expect(validateOperationForm(ok)).toEqual([]);
   });
@@ -78,7 +78,7 @@ describe("validation", () => {
 
 describe("payload", () => {
   test("12,50 with the negative sign is -1250, the description is trimmed", () => {
-    expect(operationPayload({ date: "2026-12-01", description: " Café ", accountId: "a", amount: -1250, negative: true, cleared: true, filing: { categoryId: null, subcategoryId: null }, payeeId: null })).toEqual({
+    expect(operationPayload({ date: "2026-12-01", description: " Café ", accountId: "a", amount: -1250, negative: true, cleared: true, estimated: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null })).toEqual({
       accountId: "a", amount: -1250, date: "2026-12-01", description: "Café", cleared: true,
     });
   });
@@ -97,7 +97,7 @@ describe("server errors", () => {
 });
 
 describe("the category in the payload", () => {
-  const base = { date: "2026-12-01", description: " Café ", accountId: "a", amount: -1250, negative: true, cleared: false, payeeId: null };
+  const base = { date: "2026-12-01", description: " Café ", accountId: "a", amount: -1250, negative: true, cleared: false, estimated: false, payeeId: null };
   const filed = { categoryId: "c1", subcategoryId: "s1" };
   const unfiled = { categoryId: null, subcategoryId: null };
 
@@ -144,7 +144,7 @@ describe("the category in the payload", () => {
 });
 
 describe("payee or description", () => {
-  const ok = { date: "2026-12-01", description: "", accountId: "a", amount: -1250, negative: true, cleared: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null as string | null };
+  const ok = { date: "2026-12-01", description: "", accountId: "a", amount: -1250, negative: true, cleared: false, estimated: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null as string | null };
 
   test("neither is refused under the description, with the new message", () => {
     expect(validateOperationForm({ ...ok, description: "   " })).toEqual([{ field: "description", key: "operation_error_description_or_payee" }]);
@@ -198,5 +198,28 @@ describe("the text of an operation", () => {
     expect(threadOf({ description: "Pain", payeeName: "Boulangerie" })).toEqual({ payee: "Boulangerie", description: "Pain", title: "Boulangerie · Pain" });
     expect(threadOf({ description: null, payeeName: "Boulangerie" })).toEqual({ payee: "Boulangerie", description: null, title: "Boulangerie" });
     expect(threadOf({ description: "Pain", payeeName: null })).toEqual({ payee: null, description: "Pain", title: "Pain" });
+  });
+});
+
+describe("the estimated flag", () => {
+  const base = { date: "2026-12-10", description: "Électricité", accountId: "a1", amount: -6200, negative: true, cleared: false, estimated: false, filing: { categoryId: null, subcategoryId: null }, payeeId: null };
+
+  test("a new item sends it only when set", () => {
+    expect(operationPayload(base).estimated).toBeUndefined();
+    expect(operationPayload({ ...base, estimated: true }).estimated).toBe(true);
+  });
+
+  test("an edit sends it only when it changed", () => {
+    const stored = { categoryId: null, subcategoryId: null, payeeId: null, description: "Électricité", estimated: true };
+    expect(operationPayload({ ...base, estimated: true }, stored).estimated).toBeUndefined();
+    expect(operationPayload({ ...base, estimated: false }, stored).estimated).toBe(false);
+    expect(operationPayload({ ...base, estimated: true }, { ...stored, estimated: undefined }).estimated).toBe(true);
+  });
+
+  test("a stored operation opens with its flag, a new one without", () => {
+    expect(newOperationFields("2026-12-10", "a1").estimated).toBe(false);
+    const stored = { id: "o1", accountId: "a1", amount: -100, date: "2026-12-10", description: "x", cleared: false, estimated: true, categoryId: null, subcategoryId: null, payeeId: null, payeeName: null };
+    expect(operationFields(stored).estimated).toBe(true);
+    expect(operationFields({ ...stored, estimated: undefined }).estimated).toBe(false);
   });
 });

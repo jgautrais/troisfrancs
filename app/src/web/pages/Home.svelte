@@ -27,13 +27,14 @@
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
+  import { projectedIsApproximate } from "../lib/account-balances";
   import SummaryTable from "../components/SummaryTable.svelte";
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationText from "../components/OperationText.svelte";
   import { fetchPayees, type Payee } from "../lib/payees-api";
   import { recentPayeeIds } from "../lib/payee-picker";
-  import { operationText, threadOf } from "../lib/operation-form";
+  import { operationErrorKey, operationText, threadOf } from "../lib/operation-form";
   import { rowKind, transferSentence } from "../lib/transfer-row";
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
@@ -42,7 +43,10 @@
   import { shortcutAllowed } from "../lib/shortcut-guard";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
-  import { transferFromRow, type TransferValues } from "../lib/transfer-form";
+  import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
+  import { confirmationAmount, confirmationBody, needsAmountConfirmation } from "../lib/estimated-pointing";
+  import ConfirmAmountDialog from "../components/ConfirmAmountDialog.svelte";
+  import { updateOperation } from "../lib/operations-api";
   import { updateTransfer } from "../lib/transfers-api";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
@@ -198,11 +202,45 @@
   async function setRowCleared(id: string, row: HomeOperation, next: boolean): Promise<HomeOperation | null> {
     if (!row.transfer) return setCleared(id, row.id, next);
     const out = await updateTransfer(id, row.transfer.id, { cleared: next });
-    return "code" in out ? null : { ...row, cleared: next };
+    return "code" in out ? null : { ...row, cleared: next, estimated: next ? false : row.estimated };
+  }
+
+  /** The estimated row whose pointing waits for the amount to be confirmed (`ConfirmAmountDialog`). */
+  let confirming = $state<HomeOperation | null>(null);
+
+  /** A row that was saved as pointed: it holds its place in its section for a moment, with its annotation, then moves. */
+  function settle(id: string, row: HomeOperation, saved: HomeOperation) {
+    // Pointing another row ends the wait of the previous one at once.
+    flushHold();
+    const op: HomeOperation = { ...row, ...saved, cleared: saved.cleared };
+    held = { op, destination: destinationOf(op) };
+    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
+    loadAccounts(id, today);
+    holdTimer = setTimeout(flushHold, HOLD_MS);
+  }
+
+  /** Confirms the amount of an estimated row and points it in one write; null when saved, else the message to show. */
+  async function confirmPointing(row: HomeOperation, entered: number): Promise<string | null> {
+    const id = workspace.id;
+    const body = confirmationBody(confirmationAmount(row.amount, !!row.transfer), entered);
+    const out = row.transfer ? await updateTransfer(id, row.transfer.id, body) : await updateOperation(id, row.id, body);
+    if ("code" in out) return (m as unknown as Record<string, () => string>)[(row.transfer ? transferErrorKey(out.code) : operationErrorKey(out.code)).key]();
+    if (workspace.id !== id) return null;
+    const stored = "operation" in out ? out.operation : null;
+    // A transfer answers with its common fields: the row keeps its side's sign.
+    const amount = stored ? stored.amount : row.amount < 0 ? -entered : entered;
+    settle(id, row, { ...row, amount, cleared: true, estimated: false });
+    summaryTick += 1;
+    toast = { message: m.estimated_confirmed() };
+    return null;
   }
 
   async function toggle(row: HomeOperation, next: boolean) {
     if (pending[row.id]) return;
+    if (needsAmountConfirmation(row, next)) {
+      confirming = row;
+      return;
+    }
     const id = workspace.id;
     pending = { ...pending, [row.id]: true };
     announcement = m.home_clearing();
@@ -216,13 +254,7 @@
       toast = { message: m.home_clear_error() };
       return;
     }
-    // Pointing another row ends the wait of the previous one at once.
-    flushHold();
-    const op: HomeOperation = { ...row, ...saved, cleared: saved.cleared };
-    held = { op, destination: destinationOf(op) };
-    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
-    loadAccounts(id, today);
-    holdTimer = setTimeout(flushHold, HOLD_MS);
+    settle(id, row, saved);
   }
 
   /** The "Cleared" toast's action: puts the operation back among the ones to clear. */
@@ -360,7 +392,7 @@
               <PointingBox
                 {checked}
                 busy={!!pending[row.id]}
-                label={m.home_operation_cleared_label({ description: rowText(row), date: dayShort(row.date, locale) })}
+                label={(row.estimated ? m.home_operation_cleared_label_estimated : m.home_operation_cleared_label)({ description: rowText(row), date: dayShort(row.date, locale) })}
                 onchange={(next) => toggle(row, next)}
               />
             </div>
@@ -392,7 +424,7 @@
             <div role="cell" class="op-cat">
               {#if markOfRow(row)}<CategoryMark mark={markOfRow(row)!} framed />{/if}
             </div>
-            <div role="cell" class="op-amt"><Amount value={row.amount} currency={row.currency} size="small" neutral={kind.kind === "merged"} /></div>
+            <div role="cell" class="op-amt"><Amount value={row.amount} currency={row.currency} size="small" neutral={kind.kind === "merged"} estimated={row.estimated === true} /></div>
           </div>
         {/each}
       </div>
@@ -455,7 +487,7 @@
             </div>
             <Amount value={a.balance} currency={a.currency} size="large" />
             {#if a.projectedBalance !== null}
-              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" /></p>
+              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" approximate={projectedIsApproximate(a)} /></p>
             {/if}
           </li>
         {/each}
@@ -470,15 +502,22 @@
               <dd>
                 <Amount value={t.balance} currency={t.currency} size="large" />
                 {#if t.projectedBalance !== undefined}
-                  <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" /></span>
+                  <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" approximate={projectedIsApproximate(t)} /></span>
                 {/if}
               </dd>
             </div>
           {/each}
         </dl>
       </div>
+      {#if accounts.some(projectedIsApproximate) || totals.some(projectedIsApproximate)}
+        <p class="mt-3 mb-0 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>
+      {/if}
     {/if}
   </section>
+
+  {#if sections && sections !== "error" && [...sections.todo.rows, ...sections.recent.rows].some((r) => r.estimated === true)}
+    <p class="-mt-4 mb-0 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
+  {/if}
 
   {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
@@ -494,6 +533,14 @@
   {#key dialog}
     <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? accounts[0].id} {today}
       bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={closeDialog} />
+  {/key}
+{/if}
+
+{#if confirming}
+  {#key confirming.id}
+    {@const row = confirming}
+    <ConfirmAmountDialog description={rowText(row)} amount={confirmationAmount(row.amount, !!row.transfer)} currency={row.currency} unsigned={!!row.transfer}
+      onconfirm={(entered) => confirmPointing(row, entered)} onclose={() => (confirming = null)} />
   {/key}
 {/if}
 

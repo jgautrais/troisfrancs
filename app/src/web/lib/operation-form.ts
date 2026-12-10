@@ -15,6 +15,8 @@ export interface OperationFields {
   amount: number | null;
   negative: boolean;
   cleared: boolean;
+  /** The amount is approximate; pointing the operation confirms it. */
+  estimated: boolean;
   /** Category and subcategory; both null when the operation has none. */
   filing: Filing;
   /** The payee chosen, null for none. */
@@ -29,6 +31,8 @@ export interface OperationValues {
   /** Null when the operation has a payee and no description. */
   description: string | null;
   cleared: boolean;
+  /** The amount is approximate; absent from an answer that predates the flag. */
+  estimated?: boolean;
   categoryId: string | null;
   subcategoryId: string | null;
   payeeId: string | null;
@@ -61,6 +65,7 @@ export const newOperationFields = (today: string, accountId: string): OperationF
   amount: null,
   negative: true,
   cleared: false,
+  estimated: false,
   filing: NOT_FILED,
   payeeId: null,
 });
@@ -72,6 +77,7 @@ export const operationFields = (o: OperationValues): OperationFields => ({
   amount: o.amount,
   negative: o.amount < 0,
   cleared: o.cleared,
+  estimated: o.estimated === true,
   filing: { categoryId: o.categoryId, subcategoryId: o.subcategoryId },
   payeeId: o.payeeId,
 });
@@ -104,10 +110,10 @@ export function validateOperationForm(fields: OperationFields): FieldError[] {
 }
 
 /** What an edit compares the form with: the stored filing and payee. */
-export type Stored = Filing & { payeeId: string | null; description?: string | null };
+export type Stored = Filing & { payeeId: string | null; description?: string | null; estimated?: boolean };
 
 /**
- * The body of the API for a valid form. A new operation sends its category and payee only when it has one; an edit
+ * The body of the API for a valid form. A new operation sends its category, payee and estimated flag only when it has one; an edit
  * sends each (null to clear) only when it differs from the stored one. A blank description goes as null.
  */
 export function operationPayload(fields: OperationFields): OperationBody;
@@ -119,6 +125,7 @@ export function operationPayload(fields: OperationFields, stored?: Stored) {
     date: string;
     description?: string | null;
     cleared: boolean;
+    estimated?: boolean;
     categoryId?: string | null;
     subcategoryId?: string | null;
     payeeId?: string | null;
@@ -129,6 +136,8 @@ export function operationPayload(fields: OperationFields, stored?: Stored) {
     description: fields.description.trim() || null,
     cleared: fields.cleared,
   };
+  // The flag goes when it is set (a new item) or changed (an edit); pointing drops it on the server.
+  if (stored ? fields.estimated !== (stored.estimated === true) : fields.estimated) body.estimated = fields.estimated;
   if (stored ? filingChanged(fields.filing, stored) : fields.filing.categoryId !== null) {
     body.categoryId = fields.filing.categoryId;
     body.subcategoryId = fields.filing.subcategoryId;

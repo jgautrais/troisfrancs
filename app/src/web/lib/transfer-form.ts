@@ -13,6 +13,7 @@ export interface TransferFields {
   targetId: string;
   amount: number | null;
   cleared: boolean;
+  estimated: boolean;
 }
 
 /** A transfer as the dialog opens it (and as the API stores it): the common fields once, the amount absolute. */
@@ -24,6 +25,8 @@ export interface TransferValues {
   date: string;
   description: string | null;
   cleared: boolean;
+  /** Absent from an answer that predates the flag. */
+  estimated?: boolean;
 }
 
 /** The body of the API for a creation. */
@@ -34,6 +37,8 @@ export interface TransferBody {
   date: string;
   description: string | null;
   cleared: boolean;
+  /** Sent only when set. */
+  estimated?: boolean;
 }
 
 export type TransferField = "amount" | "description" | "date" | "source" | "target";
@@ -42,7 +47,7 @@ export interface TransferError {
   key: string;
 }
 
-export const newTransferFields = (today: string, sourceId: string): TransferFields => ({ date: today, description: "", sourceId, targetId: "", amount: null, cleared: false });
+export const newTransferFields = (today: string, sourceId: string): TransferFields => ({ date: today, description: "", sourceId, targetId: "", amount: null, cleared: false, estimated: false });
 
 export const transferFields = (t: TransferValues): TransferFields => ({
   date: t.date,
@@ -51,6 +56,7 @@ export const transferFields = (t: TransferValues): TransferFields => ({
   targetId: t.targetAccountId,
   amount: t.amount,
   cleared: t.cleared,
+  estimated: t.estimated === true,
 });
 
 /**
@@ -83,6 +89,7 @@ export function validateTransferForm(fields: TransferFields, accounts: readonly 
 
 /** The body of a creation for a valid form; a blank description goes as null. */
 export const transferPayload = (fields: TransferFields): TransferBody => ({
+  ...(fields.estimated ? { estimated: true } : {}),
   sourceAccountId: fields.sourceId,
   targetAccountId: fields.targetId,
   amount: fields.amount as number,
@@ -101,6 +108,7 @@ export function transferChanges(fields: TransferFields, stored: TransferValues):
   if (next.date !== stored.date) changes.date = next.date;
   if (next.description !== (stored.description?.trim() || null)) changes.description = next.description;
   if (next.cleared !== stored.cleared) changes.cleared = next.cleared;
+  if (fields.estimated !== (stored.estimated === true)) changes.estimated = fields.estimated;
   return changes;
 }
 
@@ -111,6 +119,7 @@ export function transferFromRow(row: {
   date: string;
   description: string | null;
   cleared: boolean;
+  estimated?: boolean;
   transfer: { id: string; counterpartAccountId: string };
 }): TransferValues {
   const outgoing = row.amount < 0;
@@ -122,6 +131,7 @@ export function transferFromRow(row: {
     date: row.date,
     description: row.description,
     cleared: row.cleared,
+    estimated: row.estimated === true,
   };
 }
 

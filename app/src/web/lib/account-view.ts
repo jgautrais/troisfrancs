@@ -24,6 +24,8 @@ export interface View {
   from: string;
   to: string;
   cleared: ClearedFilter;
+  /** Only the operations whose amount is estimated (`?est=1`). */
+  estimated: boolean;
   direction: DirectionFilter;
   q: string;
   /** One category facet: "" (all), `NO_CATEGORY` (operations with no category) or a category id. */
@@ -52,7 +54,7 @@ export const NO_SUBCATEGORY = "none";
 /** Most accounts the address (and the API) holds. */
 export const ACCOUNTS_MAX = 100;
 
-export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" };
+export const DEFAULT_VIEW: View = { page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", estimated: false, direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" };
 
 const ID_SHAPE = /^[0-9A-Za-z]{1,40}$/;
 
@@ -95,6 +97,7 @@ export function parseView(search: string, { portfolio = false }: { portfolio?: b
     from: isDay(from) ? from : "",
     to: isDay(to) ? to : "",
     cleared: oneOf(CLEARED, params.get("cleared"), "all"),
+    estimated: params.get("est") === "1",
     direction: oneOf(DIRECTIONS, params.get("direction"), "all"),
     q: (params.get("q") ?? "").slice(0, SEARCH_MAX),
     category,
@@ -109,8 +112,11 @@ export function parseView(search: string, { portfolio = false }: { portfolio?: b
 /** The address query of a view: `""` for the default view, else `?` and only the fields that differ. */
 export function viewSearch(view: View): string {
   const params = new URLSearchParams();
-  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "direction", "q", "category", "subcategory", "payee", "accounts", "currency", "type"] as const) {
+  for (const key of ["page", "sort", "dir", "from", "to", "cleared", "estimated", "direction", "q", "category", "subcategory", "payee", "accounts", "currency", "type"] as const) {
     if (key === "accounts") for (const id of view.accounts) params.append("account", id);
+    else if (key === "estimated") {
+      if (view.estimated) params.set("est", "1");
+    }
     else if (view[key] !== DEFAULT_VIEW[key]) params.set(key, String(view[key]));
   }
   const text = params.toString();
@@ -118,7 +124,7 @@ export function viewSearch(view: View): string {
 }
 
 /** A filter changed: the page numbers of the old result mean nothing, so go back to page 1. */
-export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "direction" | "q" | "category" | "subcategory" | "payee" | "accounts" | "currency" | "type">>): View {
+export function changeFilter(view: View, change: Partial<Pick<View, "from" | "to" | "cleared" | "estimated" | "direction" | "q" | "category" | "subcategory" | "payee" | "accounts" | "currency" | "type">>): View {
   return { ...view, ...change, page: 1 };
 }
 
@@ -142,7 +148,7 @@ export function sortBy(view: View, sort: SortKey): View {
 export const clearFilters = (view: View): View => ({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
 
 export function activeFilterCount(view: View): number {
-  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0) + (view.type !== "all" ? 1 : 0);
+  return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.estimated ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0) + (view.type !== "all" ? 1 : 0);
 }
 
 /** The API computes the balance of each row only by date and unfiltered: the column exists only then. */
@@ -163,6 +169,7 @@ export function apiQuery(accountId: string | undefined, view: View): string {
   if (view.from) params.set("from", view.from);
   if (view.to) params.set("to", view.to);
   if (view.cleared !== "all") params.set("cleared", view.cleared);
+  if (view.estimated) params.set("estimated", "true");
   if (view.direction !== "all") params.set("direction", view.direction);
   if (view.q.trim()) params.set("q", view.q.trim());
   if (view.category) params.set("categoryId", view.category);

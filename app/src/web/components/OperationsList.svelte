@@ -28,17 +28,19 @@
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
-  import { transferFromRow, type TransferValues } from "../lib/transfer-form";
+  import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { categoryOptions, categoryToken, reconcileCategoryFilter } from "../lib/category-filter";
   import { fetchPayeeList, type Payee } from "../lib/payees-api";
   import { payeeOptions, payeeToken, reconcilePayeeFilter } from "../lib/payee-filter";
   import { recentPayeeIds } from "../lib/payee-picker";
-  import { operationText, threadOf } from "../lib/operation-form";
+  import { operationErrorKey, operationText, threadOf } from "../lib/operation-form";
   import { rowKind, transferSentence } from "../lib/transfer-row";
   import { transferListFlow } from "../lib/transfer-flow";
   import { updateTransfer } from "../lib/transfers-api";
+  import { confirmationAmount, confirmationBody, needsAmountConfirmation } from "../lib/estimated-pointing";
+  import ConfirmAmountDialog from "./ConfirmAmountDialog.svelte";
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
   import { fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
@@ -219,6 +221,8 @@
   const hasBalance = $derived(!portfolio && list && list !== "error" ? list.hasRunningBalance && showsRunningBalance(view) : false);
   /** The account of a new operation: the one of the page, else the one filtered on, else the first of the chosen currency. */
   const newOperationAccountId = $derived(accountId ?? defaultNewAccountId(view, accounts));
+  /** An estimated row is on the page: the legend explains the italics. */
+  const hasEstimated = $derived(rows.some((r) => r.estimated === true));
   const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
 
   // ---- Dialog, toast, flash, announcements ----
@@ -282,7 +286,25 @@
   /** Deletes a row: a transfer goes whole (both sides), an operation alone. */
   const removeRow = (row: OperationRow) => (row.transfer ? transferFlow.remove({ ...row, transfer: row.transfer }) : remove(row));
 
+  /** The estimated row whose pointing waits for the amount to be confirmed (the step of `ConfirmAmountDialog`). */
+  let confirming = $state<OperationRow | null>(null);
+
+  /** Confirms the amount of an estimated row and points it in one write; null when saved, else the message to show. */
+  async function confirmPointing(row: OperationRow, entered: number): Promise<string | null> {
+    const body = confirmationBody(confirmationAmount(row.amount, !!row.transfer), entered);
+    const out = row.transfer ? await updateTransfer(workspace.id, row.transfer.id, body) : await updateOperation(workspace.id, row.id, body);
+    if ("code" in out) return text((row.transfer ? transferErrorKey(out.code) : operationErrorKey(out.code)).key);
+    announce = m.estimated_confirmed();
+    toast = plainToast(m.estimated_confirmed());
+    refresh();
+    return null;
+  }
+
   async function point(row: OperationRow, next: boolean) {
+    if (needsAmountConfirmation(row, next)) {
+      if (!pending[row.id]) confirming = row;
+      return;
+    }
     // A second click while the first request is out would send a second PATCH and mix the two answers.
     if (pending[row.id]) return;
     const live = rows.find((r) => r.id === row.id);
@@ -436,6 +458,9 @@
             <option value="no">{m.cleared_no()}</option>
           </select>
         </div>
+        <button type="button" class="btn btn-secondary" aria-pressed={view.estimated} data-testid="filter-estimated" onclick={() => go(changeFilter(view, { estimated: !view.estimated }))}>
+          {#if view.estimated}<span aria-hidden="true" class="mr-1">✓</span>{/if}{m.operation_filter_estimated()}
+        </button>
         <div class="field-small">
           <label class="label" for="filter-direction">{m.operation_filter_direction()}</label>
           <select id="filter-direction" class="input" value={view.direction} onchange={(e) => go(changeFilter(view, { direction: e.currentTarget.value as View["direction"] }))}>
@@ -496,6 +521,10 @@
     <p class="mt-2 hidden font-mono text-xs text-ink-muted lg:block" aria-hidden="true">{m.operation_shortcuts()}</p>
   {/if}
 
+  {#if hasEstimated}
+    <p class="mt-2 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
+  {/if}
+
   <!-- Table -->
   {#if list === null}
     <p class="mt-4 text-ink-muted" role="status">{m.operations_loading()}</p>
@@ -509,8 +538,13 @@
     </div>
   {:else if total === 0}
     <div class="mt-4 flex flex-col items-center gap-3 py-12 text-center" data-empty="filtered">
-      <p class="m-0 font-display text-lg font-medium text-ink">{m.operations_nomatch_title()}</p>
-      <p class="m-0 text-ink-muted">{m.operations_nomatch_help()}</p>
+      {#if view.estimated}
+        <p class="m-0 font-display text-lg font-medium text-ink">{m.operations_estimated_empty_title()}</p>
+        <p class="m-0 text-ink-muted">{m.operations_estimated_empty_help()}</p>
+      {:else}
+        <p class="m-0 font-display text-lg font-medium text-ink">{m.operations_nomatch_title()}</p>
+        <p class="m-0 text-ink-muted">{m.operations_nomatch_help()}</p>
+      {/if}
       <button type="button" class="btn btn-secondary" onclick={() => go(clearFilters(view))}>{m.operation_filters_clear()}</button>
     </div>
   {:else}
@@ -538,7 +572,7 @@
           data-pending={pending[r.id] ? "" : undefined} data-flash={flashId === r.id ? "" : undefined}
           onclick={(e) => openRow(e, r)}>
           <div role="cell" class="jr-chk">
-            <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={m.operation_pointing_label({ description: rowText(r) })} onchange={(next) => point(r, next)} />
+            <PointingBox checked={r.cleared} busy={!!pending[r.id]} label={r.estimated ? m.operation_pointing_label_estimated({ description: rowText(r) }) : m.operation_pointing_label({ description: rowText(r) })} onchange={(next) => point(r, next)} />
           </div>
           <div role="cell" class="jr-desc">
             {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
@@ -571,7 +605,7 @@
               </div>
             {/if}
           {/if}
-          <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" neutral={kind.kind === "merged"} /></div>
+          <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" neutral={kind.kind === "merged"} estimated={r.estimated === true} /></div>
           {#if hasBalance && r.runningBalance !== null}
             <div role="cell" class="jr-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" /></div>
           {/if}
@@ -620,6 +654,14 @@
       bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
       bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
       onsaved={saved} ondelete={remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={() => (dialog = null)} />
+  {/key}
+{/if}
+
+{#if confirming}
+  {#key confirming.id}
+    {@const row = confirming}
+    <ConfirmAmountDialog description={rowText(row)} amount={confirmationAmount(row.amount, !!row.transfer)} currency={row.currency} unsigned={!!row.transfer}
+      onconfirm={(entered) => confirmPointing(row, entered)} onclose={() => (confirming = null)} />
   {/key}
 {/if}
 

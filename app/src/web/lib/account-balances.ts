@@ -10,3 +10,9 @@ export function projectionDate(kind: Projection, today: string): string {
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
 }
+
+/**
+ * Whether the projected balance is approximate: the server says an estimated operation is among those it adds up
+ * (`projectedEstimated`, null or absent without a projection date). Balance and cleared balance are never approximate.
+ */
+export const projectedIsApproximate = (source: { projectedEstimated?: boolean | null }): boolean => source.projectedEstimated === true;

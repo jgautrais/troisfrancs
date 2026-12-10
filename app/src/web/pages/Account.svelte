@@ -2,7 +2,7 @@
   import { m } from "../paraglide/messages";
   import { fetchAccountList, type AccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
-  import { PROJECTIONS, projectionDate, type Projection } from "../lib/account-balances";
+  import { PROJECTIONS, projectedIsApproximate, projectionDate, type Projection } from "../lib/account-balances";
   import { formatDayShort } from "../lib/day-format";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
@@ -71,7 +71,7 @@
         <div data-balance="projected">
           <dt class="label"><label for="projection">{m.account_projected_balance()}</label></dt>
           <dd>
-            {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" />{/if}
+            {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" approximate={projectedIsApproximate(account)} />{/if}
             <select id="projection" class="input w-auto" bind:value={projection}>
               {#each PROJECTIONS as p (p)}<option value={p}>{p === "month" ? m.projection_month() : m.projection_year()}</option>{/each}
             </select>
@@ -79,6 +79,7 @@
           </dd>
         </div>
       </dl>
+      {#if projectedIsApproximate(account)}<p class="m-0 -mt-3 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>{/if}
 
       <OperationsList bind:this={operations} {workspace} accounts={accountList} {accountId} {oncount} {onpayees} onchanged={() => balancesVersion++} />
     {/if}

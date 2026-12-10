@@ -34,7 +34,7 @@ describe("target accounts", () => {
 });
 
 describe("validation", () => {
-  const ok: TransferFields = { date: "2026-12-01", description: "", sourceId: "a", targetId: "b", amount: 500, cleared: false };
+  const ok: TransferFields = { date: "2026-12-01", description: "", sourceId: "a", targetId: "b", amount: 500, cleared: false, estimated: false };
   const fields = (over: Partial<TransferFields>) => validateTransferForm({ ...ok, ...over }, accounts).map((e) => `${e.field}:${e.key}`);
   test("a valid form has no error; the description is optional", () => {
     expect(fields({})).toEqual([]);
@@ -60,7 +60,7 @@ describe("validation", () => {
 });
 
 describe("body of the API", () => {
-  const fieldsOf: TransferFields = { date: "2026-12-01", description: "  Épargne ", sourceId: "a", targetId: "b", amount: 500, cleared: true };
+  const fieldsOf: TransferFields = { date: "2026-12-01", description: "  Épargne ", sourceId: "a", targetId: "b", amount: 500, cleared: true, estimated: false };
   test("a creation sends every field, a blank description as null", () => {
     expect(transferPayload(fieldsOf)).toEqual({ sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: "Épargne", cleared: true });
     expect(transferPayload({ ...fieldsOf, description: "  " }).description).toBeNull();
@@ -75,20 +75,20 @@ describe("body of the API", () => {
 
 describe("starting values", () => {
   test("a new transfer starts today, with the source of the page, no target, not cleared", () => {
-    expect(newTransferFields("2026-12-01", "a")).toEqual({ date: "2026-12-01", description: "", sourceId: "a", targetId: "", amount: null, cleared: false });
+    expect(newTransferFields("2026-12-01", "a")).toEqual({ date: "2026-12-01", description: "", sourceId: "a", targetId: "", amount: null, cleared: false, estimated: false });
     expect(newTransferFields("2026-12-01", "").sourceId).toBe("");
   });
   test("an existing transfer starts from its values", () => {
     const t: TransferValues = { id: "t", sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: null, cleared: true };
-    expect(transferFields(t)).toEqual({ date: "2026-12-01", description: "", sourceId: "a", targetId: "b", amount: 500, cleared: true });
+    expect(transferFields(t)).toEqual({ date: "2026-12-01", description: "", sourceId: "a", targetId: "b", amount: 500, cleared: true, estimated: false });
   });
 });
 
 describe("a transfer from one of its sides", () => {
   const side = { accountId: "a", amount: -500, date: "2026-12-01", description: "Épargne", cleared: false, transfer: { id: "t", counterpartAccountId: "b" } };
   test("the negative side is the source, the positive one the target", () => {
-    expect(transferFromRow(side)).toEqual({ id: "t", sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: "Épargne", cleared: false });
-    expect(transferFromRow({ ...side, accountId: "b", amount: 500, transfer: { id: "t", counterpartAccountId: "a" } })).toEqual({ id: "t", sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: "Épargne", cleared: false });
+    expect(transferFromRow(side)).toEqual({ id: "t", sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: "Épargne", cleared: false, estimated: false });
+    expect(transferFromRow({ ...side, accountId: "b", amount: 500, transfer: { id: "t", counterpartAccountId: "a" } })).toEqual({ id: "t", sourceAccountId: "a", targetAccountId: "b", amount: 500, date: "2026-12-01", description: "Épargne", cleared: false, estimated: false });
   });
 });
 
@@ -101,5 +101,28 @@ describe("error codes", () => {
     expect(transferErrorKey("transfer_not_found")).toEqual({ field: null, key: "transfer_error_gone" });
     expect(transferErrorKey("account_not_found")).toEqual({ field: null, key: "operation_error_account_gone" });
     expect(transferErrorKey("network")).toEqual({ field: null, key: "error_generic" });
+  });
+});
+
+describe("the estimated flag of a transfer", () => {
+  const fields = { date: "2026-12-10", description: "", sourceId: "a", targetId: "b", amount: 5000, cleared: false, estimated: false };
+  const stored = { id: "t1", sourceAccountId: "a", targetAccountId: "b", amount: 5000, date: "2026-12-10", description: null, cleared: false };
+
+  test("a new transfer sends it only when set", () => {
+    expect(transferPayload(fields).estimated).toBeUndefined();
+    expect(transferPayload({ ...fields, estimated: true }).estimated).toBe(true);
+  });
+
+  test("an edit sends it only when it changed", () => {
+    expect(transferChanges({ ...fields, estimated: true }, { ...stored, estimated: true })).toEqual({});
+    expect(transferChanges({ ...fields, estimated: true }, stored)).toEqual({ estimated: true });
+    expect(transferChanges({ ...fields, estimated: false }, { ...stored, estimated: true })).toEqual({ estimated: false });
+  });
+
+  test("the dialog opens with the flag of the transfer", () => {
+    expect(transferFields({ ...stored, estimated: true }).estimated).toBe(true);
+    expect(transferFields(stored).estimated).toBe(false);
+    expect(newTransferFields("2026-12-10", "a").estimated).toBe(false);
+    expect(transferFromRow({ accountId: "a", amount: -5000, date: "2026-12-10", description: null, cleared: false, estimated: true, transfer: { id: "t1", counterpartAccountId: "b" } }).estimated).toBe(true);
   });
 });

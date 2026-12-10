@@ -20,10 +20,11 @@ This page is about the money movements you record. The documentation page called
 - An **account**. The currency of a transaction is the one of its account.
 - An optional **category**, and within it an optional subcategory: see [Categories](/categories/).
 - A **cleared** box ("Cleared"), unticked by default. Tick it once the movement appeared on your bank statement, or when you know it happened.
+- An **estimated** box ("Estimated"), unticked by default, for an amount that is only approximate: see [Estimated amounts](#estimated-amounts).
 
 ## Add, edit and delete
 
-Select **Add** (or press `n`) on the home page or on an account page. On the home page the sheet opens on the first account of the list, which you can change; the button is hidden until you have an account. A sheet slides up with the fields in this order: amount, payee, description, category, date, account, cleared.
+Select **Add** (or press `n`) on the home page or on an account page. On the home page the sheet opens on the first account of the list, which you can change; the button is hidden until you have an account. A sheet slides up with the fields in this order: amount, payee, description, category, date, account, cleared, estimated.
 
 - The amount starts **negative**, because most transactions are expenses. Use the **+/−** button to make it positive.
 - The date is today, and the account is the one of the page you came from (the first account of the list from the home page).
@@ -37,13 +38,25 @@ To edit a transaction, select its description, or press Enter on its row. To del
 
 Clearing a transaction ("Cleared") is the way to tell troisfrancs that a movement is done: it is on the statement, the cheque went through. Tick the box at the start of a row, in the table of the account or in a list of the home page. You can untick it again. Clearing never blocks anything, and a transaction dated in the future can be cleared.
 
+## Estimated amounts
+
+Some amounts are only approximate until the bank confirms them: an electricity bill, a grocery budget. Tick **Estimated** in the sheet of a transaction (or of a [transfer](/transfers/#estimated-transfers)) to record it as such. Any transaction can be estimated, whether or not it is dated in the future; unticking the box makes it an ordinary one again.
+
+An estimated amount is drawn in *italics* and in its own colour, in every list and on the home page. Colour is never the only sign: screen readers read "estimated" after the amount, and a one-line note under the filters explains the style while an estimated transaction is on the page.
+
+**Clearing an estimated transaction confirms its amount.** Ticking its box (or pressing space or `x` on its row) does not clear it at once: a small dialog, **Confirm the amount**, shows the estimate in the amount field. Type the real amount from your statement, or keep the estimate, then select **Clear**. The transaction is cleared, the amount is the one you confirmed, and the *estimated* mark is gone. **Cancel** (or Escape) leaves the transaction as it was. In the sheet of a transaction, ticking **Cleared** on an estimated one says to correct the amount if needed; saving then clears it and removes the mark.
+
+Un-clearing a transaction never brings the mark back: tick **Estimated** again if the amount is approximate once more.
+
+To find the estimated transactions, use the **Estimated** button next to the filters of the Operations page or of an account page. It is a switch, kept in the address of the page (`?est=1`) and counted as a filter, and it combines with the other filters.
+
 ## The three balances
 
 The page of an account shows three figures above its table:
 
 - **Balance**: the opening balance plus every transaction dated up to today, cleared or not.
 - **Cleared balance**: the opening balance plus every cleared transaction, whatever its date. It does not depend on today. When it matches your bank statement, your records are in step with the bank.
-- **Projected balance**: the balance on a later day, **End of month** by default or **End of year**, chosen next to the figure. It includes every transaction dated up to that day, so planned payments already count.
+- **Projected balance**: the balance on a later day, **End of month** by default or **End of year**, chosen next to the figure. It includes every transaction dated up to that day, so planned payments already count. When at least one of those transactions is [estimated](#estimated-amounts), the figure starts with **≈**, is in italics and in the estimated colour, and a note says that the projected balance includes estimated amounts. The Balance and the Cleared balance never carry the mark. The home page marks the projected balance of each account, and of each currency total, the same way.
 
 Today is the date of your browser. The server computes every figure from the stored transactions, nothing is kept aside: a change to a transaction in the past is reflected everywhere.
 
@@ -55,6 +68,7 @@ Above the table:
 
 - **Search** finds the transactions whose description or payee name contains the words you type. Capital letters and accents do not matter: `cafe` finds "Café". Search stays quick even on hundreds of thousands of transactions.
 - **Cleared** shows all, only cleared, or only not cleared transactions.
+- **Estimated** (a button) keeps only the estimated transactions. See [Estimated amounts](#estimated-amounts).
 - **Direction** shows all, income only, or expenses only.
 - **From** and **To** keep the transactions between two dates, both days included.
 - **Category** shows all transactions, only the ones with no category, or one category, optionally narrowed to a subcategory or to the transactions of the category that have no subcategory. See [Categories](/categories/#see-and-filter-by-category).

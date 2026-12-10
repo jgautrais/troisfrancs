@@ -117,6 +117,9 @@
     border-radius: var(--radius);
   }
   .alert-danger { color: var(--alert-danger); background: var(--alert-danger-bg); border-color: var(--alert-danger); }
+  /* Note banner (DESIGN.md, "Pointing an estimated operation"): the note surface with an ink border. */
+  .note-banner { margin: 0; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); color: var(--ink); background: var(--bg-note); border: 1px solid var(--ink); border-radius: var(--radius); }
+  .filters .btn[aria-pressed="true"] { background: var(--bg-active); font-weight: var(--weight-semibold); }
   .alert-ok { color: var(--alert-ok); background: var(--alert-ok-bg); border-color: var(--alert-ok); }
 
   /* Header cell: a bordered tab; the current one is underlined with the accent. */
@@ -215,6 +218,9 @@
   .amount[data-tone="pos"] { color: var(--amount-pos); }
   .amount[data-tone="zero"] { color: var(--ink-muted); }
   .amount[data-tone="neutral"] { color: var(--ink); }
+  /* Estimated amount (DESIGN.md, "Estimated: the visual language"): italic and the estimated colour replace the colour of the sign. */
+  .amount[data-estimated] { font-style: italic; color: var(--estimated); }
+  .estimated-legend-sample { font-style: italic; color: var(--estimated); }
   .amount-large {
     font-family: var(--font-display);
     font-size: var(--text-3xl);
@@ -365,7 +371,12 @@
   .counter { position: absolute; inset: 0 var(--space-3) 0 auto; display: flex; align-items: center; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
   .counter[data-over="true"] { color: var(--alert-danger); }
   .pointed-field { display: flex; min-height: 2.75rem; align-items: center; gap: var(--space-2); cursor: pointer; }
-  @media (max-width: 760px) { .sheet-body { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) {
+    .sheet-body { grid-template-columns: minmax(0, 1fr); }
+    /* Delete, Cancel and Save share one line at 390px. */
+    .sheet-foot { gap: var(--space-2); }
+    .sheet-foot .btn { padding-inline: var(--space-3); }
+  }
   /* Switch Transaction / Transfer: two radio cells side by side, the chosen one filled with ink (DESIGN.md). */
   .mode-switch { min-width: 0; margin: 0; padding: 0; border: 0; }
   .mode-options { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
