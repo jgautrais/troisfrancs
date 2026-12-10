@@ -262,6 +262,7 @@
       restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
       restoreError: m.operation_restore_error(),
       transferSaved: m.transfer_saved(),
+      repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
       transferDeleted: m.transfer_deleted(),
     }),
   );
@@ -577,7 +578,7 @@
           <div role="cell" class="jr-desc">
             {#if !grouped}<span class="jr-date" data-late={late > 0}>{formatDayShort(r.date, locale)}</span>{/if}
             {#if kind.kind === "operation"}
-              <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = dialogFor(r))}><OperationText {thread} /></button>
+              <button type="button" class="jr-link" class:thread={!!thread.payee} title={thread.title} onclick={() => (dialog = dialogFor(r))}><OperationText {thread} recurring={r.scheduleId ? { exception: !!r.exception } : null} /></button>
             {:else}
               <!-- A transfer: "Virement vers X" / "Virement depuis X" for a side alone, its description (or "Virement") for the merged row, whose accounts are in the account cell. -->
               {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (r.description?.trim() || m.xfer_row_label())}
@@ -618,7 +619,7 @@
           <div role="rowgroup">
             <div role="row" class="jr-day">
               <div role="rowheader" class="jr-day-title">
-                <span>{formatDayLong(group.date, locale)}</span>
+                <span>{formatDayLong(group.date, locale, today)}</span>
                 {#if tag}<span class="jr-day-tag">{text(`day_${tag}`)}</span>{/if}
               </div>
               {#if group.total !== null}<span role="cell"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>{/if}

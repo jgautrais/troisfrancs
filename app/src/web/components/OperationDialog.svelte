@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
-  import { createOperation, updateOperation } from "../lib/operations-api";
+  import { createOperation, repeatOperation, updateOperation } from "../lib/operations-api";
   import { createTransfer, deleteTransfer, updateTransfer, type StoredTransfer } from "../lib/transfers-api";
   import {
     newTransferFields,
@@ -33,6 +33,10 @@
     type OperationField,
     type OperationValues,
   } from "../lib/operation-form";
+  import { horizonOf, INTERVAL_MAX } from "../../shared/recurrence";
+  import { currentLocale } from "../lib/current-locale.svelte";
+  import { formatDayShort } from "../lib/day-format";
+  import { newRepeatFields, repeatBody, repeatErrorKey, createdSlots, validateRepeat, type RepeatField } from "../lib/recurrence-form";
   import { categoriesPath, payeesPath } from "../lib/routes";
   import { datePicker } from "../actions/date-picker";
   import AmountInput from "./AmountInput.svelte";
@@ -40,6 +44,7 @@
   import CategoryPicker from "./CategoryPicker.svelte";
   import PayeePicker from "./PayeePicker.svelte";
   import AccountPicker from "./AccountPicker.svelte";
+  import RepeatBlock from "./RepeatBlock.svelte";
 
   /**
    * Creates (`operation` absent) or edits an operation, in a modal dialog that is a sheet fixed to the bottom of
@@ -69,14 +74,15 @@
     payees?: Payee[] | null;
     /** The ids of the payees of the newest operations, for the "Recent" group of the selector. */
     recentPayees?: string[];
-    onsaved: (operation: OperationValues, created: boolean) => void;
+    onsaved: (operation: OperationValues, created: boolean, occurrenceCount?: number) => void;
     ondelete?: (operation: OperationValues) => void;
     ontransfersaved?: (transfer: StoredTransfer, created: boolean) => void;
     ontransferdeleted?: () => void;
     onclose: () => void;
   } = $props();
 
-  const text = (key: string) => (m as unknown as Record<string, () => string>)[key]();
+  const text = (key: string) =>
+    (m as unknown as Record<string, (input?: Record<string, unknown>) => string>)[key]({ horizon: formatDayShort(horizonOf(today), currentLocale.value), max: INTERVAL_MAX });
 
   let dialog: HTMLDialogElement;
   let form: HTMLFormElement;
@@ -112,6 +118,13 @@
   let errors = $state<{ field: OperationField | TransferField; key: string }[]>([]);
   let formError = $state<string | null>(null);
   let busy = $state(false);
+  /** An occurrence of a recurrence cannot be repeated again: the switch gives way to a note (the rule is edited elsewhere). */
+  const occurrence = initial?.scheduleId ? { exception: initial.exception === true } : null;
+  let repeatOn = $state(false);
+  let repeatFields = $state(newRepeatFields());
+  let repeatSubmitted = $state(false);
+  const repeating = $derived(repeatOn && !asTransfer && !occurrence);
+  const repeatErrors = $derived(repeating ? validateRepeat(repeatFields, date) : []);
 
   const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
   const currency = $derived(accounts.find((a) => a.id === (asTransfer ? source : account))?.currency ?? offered[0]?.currency ?? "EUR");
@@ -134,6 +147,7 @@
     date: "operation-date",
     account: "operation-account",
   };
+  const repeatIds: Record<RepeatField, string> = { interval: "recur-interval", endDate: "recur-end-date", count: "recur-count" };
 
   onMount(() => {
     dialog.showModal();
@@ -241,19 +255,46 @@
     const fields = { date, description, accountId: account, amount, negative: false, cleared, estimated, filing, payeeId };
     formError = null;
     errors = validateOperationForm(fields);
+    repeatSubmitted = true;
     if (errors.length) return focusFirstError();
+    if (repeatErrors.length) {
+      await tick();
+      return document.getElementById(repeatIds[repeatErrors[0].field])?.focus();
+    }
     busy = true;
+    const rule = repeating ? repeatBody(repeatFields, estimated) : null;
     let out: Awaited<ReturnType<typeof createOperation>>;
+    let occurrenceCount: number | undefined;
     try {
       out = initial
         ? await updateOperation(workspaceId, initial.id, operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description, estimated: initial.estimated }))
-        : await createOperation(workspaceId, operationPayload(fields));
+        : await createOperation(workspaceId, rule ? { ...operationPayload(fields), repeat: rule } : operationPayload(fields));
+      if (rule && initial && !("code" in out)) {
+        const made = await repeatOperation(workspaceId, initial.id, rule);
+        if ("code" in made) out = made;
+        else occurrenceCount = made.occurrenceCount;
+      } else if (rule && !("code" in out)) occurrenceCount = createdSlots(repeatFields, date, today).length;
     } catch {
       out = { code: "network" };
     } finally {
       busy = false;
     }
     if ("code" in out) {
+      const repeatError = repeatErrorKey(out.code);
+      if (repeatError?.field === "date") {
+        errors = [{ field: "date", key: repeatError.key }];
+        return focusFirstError();
+      }
+      if (repeatError?.field) {
+        repeatSubmitted = true;
+        formError = repeatError.key;
+        await tick();
+        return document.getElementById(repeatIds[repeatError.field])?.focus();
+      }
+      if (repeatError) {
+        formError = repeatError.key;
+        return;
+      }
       const { field, key } = operationErrorKey(out.code);
       if (field === "category") await dropGoneLevel(out.code);
       if (field === "payee") await dropGonePayee();
@@ -262,7 +303,7 @@
       else formError = key;
       return focusFirstError();
     }
-    onsaved(out.operation, !initial);
+    onsaved(out.operation, !initial, occurrenceCount);
     dialog.close();
   }
 
@@ -384,7 +425,7 @@
       {/if}
 
       <div class="flex flex-col gap-2" class:sheet-wide={asTransfer}>
-        <label class="label" for={fieldIds.date}>{m.operation_field_date()}</label>
+        <label class="label" for={fieldIds.date}>{repeating ? m.recur_first_date_label() : m.operation_field_date()}</label>
         <input id={fieldIds.date} type="date" class="input" use:datePicker bind:value={date}
           aria-invalid={errorOf("date") ? "true" : undefined}
           aria-describedby={errorOf("date") ? "operation-date-error" : undefined}
@@ -402,6 +443,17 @@
       </div>
       {/if}
 
+      {#if !asTransfer}
+        {#if occurrence}
+          <div class="sheet-wide repeat-part" data-testid="repeat-part-of">
+            <span class="font-semibold">{m.recur_part_of()}</span>
+            {#if occurrence.exception}<span class="text-sm text-ink-muted">{m.recur_exception_note()}</span>{/if}
+          </div>
+        {:else}
+          <RepeatBlock bind:on={repeatOn} bind:fields={repeatFields} start={date} {today} existing={!!initial} errors={repeatErrors} submitted={repeatSubmitted} />
+        {/if}
+      {/if}
+
       <label class="sheet-wide pointed-field">
         <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={pointedChanged} />
         <span class="text-ink">{m.operation_field_cleared()}</span>
@@ -410,9 +462,9 @@
       <div class="sheet-wide flex flex-col">
         <label class="pointed-field">
           <span class="pointing-cell"><input type="checkbox" class="pointing-box" data-testid="operation-estimated" aria-describedby="operation-estimated-hint" bind:checked={estimated} /></span>
-          <span class="text-ink">{m.operation_field_estimated()}</span>
+          <span class="text-ink">{repeating ? m.recur_estimated_label() : m.operation_field_estimated()}</span>
         </label>
-        <p id="operation-estimated-hint" class="m-0 pl-[3.25rem] text-sm text-ink-muted">{cleared && estimated ? m.operation_estimated_hint_cleared() : m.operation_estimated_hint()}</p>
+        <p id="operation-estimated-hint" class="m-0 pl-[3.25rem] text-sm text-ink-muted">{repeating ? m.recur_estimated_hint() : cleared && estimated ? m.operation_estimated_hint_cleared() : m.operation_estimated_hint()}</p>
       </div>
 
       {#if formError}<p class="sheet-wide alert alert-danger" role="alert">{text(formError)}</p>{/if}

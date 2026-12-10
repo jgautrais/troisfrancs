@@ -140,6 +140,8 @@ test("the dialog records an estimated transaction and an estimated transfer, and
   const foot = await Promise.all(["Delete", "Cancel", "Save"].map(async (name) => (await edit.getByRole("button", { name, exact: true }).boundingBox())!));
   expect(new Set(foot.map((b) => Math.round(b.y))).size).toBe(1);
   expect(foot[2].x + foot[2].width).toBeLessThanOrEqual(390);
+  const boxes = await Promise.all(["Cleared", "Estimated"].map(async (name) => (await edit.getByRole("checkbox", { name }).boundingBox())!));
+  expect(Math.round(boxes[0].x)).toBe(Math.round(boxes[1].x));
   await page.setViewportSize({ width: 1280, height: 720 });
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();

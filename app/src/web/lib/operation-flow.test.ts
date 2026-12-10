@@ -7,7 +7,7 @@ const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
   restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoredNoPayeeCategory: "no payee nor category",
   restoredNoPayeeSubcategory: "no payee nor subcategory", restoredNoPayeeNamedCategory: "no payee nor category, named",
-  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted",
+  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted", repeatCreated: (n) => `repeat ${n}`,
 };
 const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
@@ -26,6 +26,12 @@ test("a save shows the toast, flashes the row and reloads", () => {
   const { flow, log } = setup();
   flow.saved(op);
   expect(log).toEqual(["toast:saved", "flash:o1", "refresh"]);
+});
+
+test("a save that created a recurrence says how many occurrences it made", () => {
+  const { flow, log } = setup();
+  flow.saved(op, true, 12);
+  expect(log).toEqual(["toast:repeat 12", "flash:o1", "refresh"]);
 });
 
 test("a delete reloads and offers the undo; the undo flashes the new id", async () => {

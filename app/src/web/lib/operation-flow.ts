@@ -26,6 +26,8 @@ export interface FlowTexts {
   /** A transfer was saved or deleted from the dialog (no undo: the list flow of the transfers is separate). */
   transferSaved: string;
   transferDeleted: string;
+  /** "Recurrence created: 12 occurrences."; absent where the page cannot create one. */
+  repeatCreated?: (count: number) => string;
 }
 
 /** What the flow asks of the page that hosts the dialog. */
@@ -66,8 +68,9 @@ function restoredText(t: FlowTexts, payeeDropped: boolean, dropped: "category" |
  * the payee's name as its description if it had none. The message says so.
  */
 export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowApi = { createOperation, deleteOperation }) {
-  function saved(operation: OperationValues) {
-    host.toast(plainToast(texts().saved));
+  function saved(operation: OperationValues, _created?: boolean, occurrenceCount?: number) {
+    const t = texts();
+    host.toast(plainToast(occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.saved));
     host.flash(operation.id);
     host.refresh();
   }

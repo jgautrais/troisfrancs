@@ -1,0 +1,35 @@
+---
+title: Recurring transactions
+description: Repeat a transaction every day, week, month or year, with an end or without, and recognise its occurrences in the lists.
+sidebar:
+  order: 8.2
+---
+
+A rent, a subscription, a salary: instead of entering the same [transaction](/transactions/) every month, you enter it once and tell troisfrancs to **repeat** it. The rule you give is called a **recurrence**, and each dated transaction it creates is an **occurrence**. Occurrences are ordinary transactions: they count in the balances, the lists and the [Summary](/summary/) like any other, and you clear them one by one as the money moves.
+
+## Repeat a transaction
+
+In the sheet that adds or edits a transaction, turn on the **Repeat** switch (it sits under the account field). A card named **Rule** opens with:
+
+- **Every**: a whole number and a unit: day, week, month or year. The default is 1 month. "Every 2 weeks" is 2 and week.
+- **End**: **None** (the default), **On a date** (the last date an occurrence may fall on, included), or **After N occurrences**, with the number of occurrences, the first one included.
+- **Estimated (default of the occurrences)**: tick it when the amount is only approximate. Every occurrence then starts out [estimated](/transactions/), and clearing an occurrence confirms its amount.
+
+While the switch is on, the **Date** field becomes the **Date of the first occurrence**, and a sentence under the rule says what you are about to create, for example "Every month, on day 5, no end" or "Every 2 weeks, on Thursday, 12 occurrences". A line under it tells how far occurrences are created: up to the end of next year, and then more as time goes by. A mistake in a field (an interval of 0, an end date before the first date) is written under the field and stops the save; the sentence ignores the field until it is right.
+
+Select **Add**. The sheet closes and a message says how many occurrences were created, for example "Recurrence created: 12 occurrences." They are dated from the first date to the end of the next calendar year, or to the end of the rule when it comes first. Each day, troisfrancs creates the occurrences that now fall within that horizon, so a rule with no end never runs out.
+
+The same switch is on a transaction you already entered: edit it, turn on **Repeat**, choose the rule and save. The transaction itself becomes the first occurrence, with its own date, and the following ones are created after it. It is not duplicated.
+
+Some details of the calendar:
+
+- A rule on the 29th, 30th or 31st of the month falls on the **last day of the shorter months** (31 January, 28 February, 31 March), and the sentence says so. A yearly rule on 29 February falls on 28 February in the other years.
+- A rule cannot create more than 5,000 occurrences up to the horizon: with an interval of 1 day started a long time ago, lengthen the interval or give the rule an end.
+- The interval goes up to 1,000, and an end of "after N occurrences" up to 1,000.
+- A transfer cannot be repeated yet.
+
+## Recognise an occurrence
+
+In every list of transactions (the page of an account, the **Operations** page, the home page), an occurrence shows a small **↻** icon after its description. Screen readers say "recurrence" after the description, and "exception" when the occurrence was changed on its own.
+
+Open an occurrence and the sheet says "This transaction is part of a recurrence" in place of the **Repeat** switch: an occurrence cannot be repeated again.

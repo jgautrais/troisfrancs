@@ -369,3 +369,16 @@ test("deleting a Schedule keeps its Occurrences as ordinary operations", async (
   expect(await operationCount()).toBe(3);
   expect(await rows(s.id)).toHaveLength(0);
 });
+
+test("an operation created with 'repeat' keeps its own Estimated flag, the rule only gives the default of the others", async () => {
+  const { f, account, api, w, rows } = await fresh();
+  const acc = await account(f.a);
+  for (const [own, rule] of [[false, true], [true, false], [true, undefined]] as const) {
+    const made = await api(f.a, "POST", `${w(f.a)}/operations`, { accountId: acc, amount: -500, date: "2026-12-15", description: "Facture", estimated: own, repeat: { frequency: "month", ...(rule === undefined ? {} : { estimated: rule }) } });
+    expect(made.status).toBe(201);
+    expect(made.body.estimated).toBe(own);
+    const list = await rows(made.body.scheduleId);
+    expect(list[0].estimated).toBe(own);
+    expect(list[1].estimated).toBe(rule ?? own);
+  }
+});

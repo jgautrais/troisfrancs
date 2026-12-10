@@ -17,6 +17,11 @@ export interface WorkspaceView {
 export type Failure = { error: string; status: 400 | 404 | 409 | 422 };
 export type Outcome<T> = { ok: true; value: T } | ({ ok: false } & Failure);
 
+/** `raw` as a plain object (neither null nor an array), or the 400 `error`. */
+export function parseObject(raw: unknown, error: string): Outcome<Record<string, unknown>> {
+  return raw !== null && typeof raw === "object" && !Array.isArray(raw) ? { ok: true, value: raw as Record<string, unknown> } : { ok: false, error, status: 400 };
+}
+
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

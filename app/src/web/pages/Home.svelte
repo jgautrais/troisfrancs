@@ -302,6 +302,7 @@
       restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
       restoreError: m.operation_restore_error(),
       transferSaved: m.transfer_saved(),
+      repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
       transferDeleted: m.transfer_deleted(),
     }),
   );
@@ -398,7 +399,7 @@
             </div>
             <div role="cell" class="op-desc">
               {#if kind.kind === "operation"}
-                <button type="button" class="op-link op-text" class:thread={!!thread.payee} title={thread.title} onclick={() => edit(row)}><OperationText {thread} /></button>
+                <button type="button" class="op-link op-text" class:thread={!!thread.payee} title={thread.title} onclick={() => edit(row)}><OperationText {thread} recurring={row.scheduleId ? { exception: !!row.exception } : null} /></button>
               {:else}
                 <!-- A merged row is the source side: its account is the source, the counterpart the target. A transfer: its description (or "Virement") for the merged row; "Virement vers X" / "depuis X" for a side alone. -->
                 {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (row.description?.trim() || m.xfer_row_label())}

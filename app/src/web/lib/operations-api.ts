@@ -1,6 +1,7 @@
 import { workspaceCall } from "./api";
 import type { OperationValues } from "./operation-form";
 import type { CategoryLabel } from "./category-mark";
+import type { RepeatBody } from "./recurrence-form";
 
 /** One row of the list, as the API answers: the operation and what the table shows of its account. */
 export interface OperationRow extends OperationValues, CategoryLabel {
@@ -44,7 +45,7 @@ export type OperationBody = Omit<OperationValues, "id" | "categoryId" | "subcate
 };
 
 /** Each call returns the operation as stored, or the error code of the server ("network" when unreachable). */
-export async function createOperation(workspaceId: string, input: OperationBody): Promise<{ operation: OperationValues } | { code: string }> {
+export async function createOperation(workspaceId: string, input: OperationBody & { repeat?: RepeatBody }): Promise<{ operation: OperationValues } | { code: string }> {
   const out = await workspaceCall(base(workspaceId), "POST", input);
   return out.ok ? { operation: out.body } : { code: out.code };
 }
@@ -58,4 +59,10 @@ export async function updateOperation(workspaceId: string, id: string, changes: 
 export async function deleteOperation(workspaceId: string, id: string): Promise<string | null> {
   const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}`, "DELETE");
   return out.ok ? null : out.code;
+}
+
+/** Makes an existing operation the first occurrence of a new recurrence; answers how many occurrences exist now. */
+export async function repeatOperation(workspaceId: string, id: string, rule: RepeatBody): Promise<{ occurrenceCount: number } | { code: string }> {
+  const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}/repeat`, "POST", rule);
+  return out.ok ? { occurrenceCount: out.body.occurrenceCount } : { code: out.code };
 }

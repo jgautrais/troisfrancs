@@ -2,9 +2,9 @@ import type { Database } from "../db";
 import { isValidDay } from "../../shared/day";
 import { endAfterOccurrences, FREQUENCIES, horizonOf, INTERVAL_MAX, OCCURRENCES_MAX, slotsUntil, type Frequency } from "../../shared/recurrence";
 import { headroom, staysInRange } from "./balance-range";
-import { checkPayee, parseOperationFields, settleFiling, type Filing, type OperationFields } from "./operations";
+import { checkPayee, parseFlags, parseOperationFields, settleFiling, type Filing, type OperationFields } from "./operations";
 import { createScope, workspacesWithSchedules, type AccountQueries, type OperationQueries, type OperationView, type ScheduleInput, type ScheduleQueries, type ScheduleView, type WorkspaceScope } from "./scoped";
-import type { Failure, Outcome } from "./service";
+import { parseObject, type Failure, type Outcome } from "./service";
 
 /** Most Occurrences a Schedule may hold up to the horizon (a daily rule started years ago would create thousands). */
 export const SLOTS_MAX = 5000;
@@ -159,7 +159,7 @@ export function createSchedule(scope: WorkspaceScope, input: ScheduleBody, today
   if (!parsed.ok) return Promise.resolve(parsed);
   const { fields, startDate, rule } = parsed.value;
   return scope.locked(async (accounts, operations, categories, subcategories, payees, _t, schedules) => {
-    const filed = await check(accounts, categories, subcategories, payees, fields);
+    const filed = await checkScheduleContent(accounts, categories, subcategories, payees, fields);
     if (!filed.ok) return filed;
     return insertSchedule({ accounts, operations, schedules }, filed.value, startDate, rule, today);
   });
@@ -190,7 +190,7 @@ function prepare(input: ScheduleBody): Outcome<{ fields: Content; startDate: str
 }
 
 /** The content checks of an operation: account, payee, label, filing (all under the workspace lock). */
-export async function check(
+export async function checkScheduleContent(
   accounts: AccountQueries,
   categories: Parameters<typeof settleFiling>[0],
   subcategories: Parameters<typeof settleFiling>[1],
@@ -212,22 +212,26 @@ export async function check(
  * `repeat` fields are those of a Schedule without the content. The operation is the first Occurrence and is what comes back.
  */
 export function createRepeatedOperation(scope: WorkspaceScope, input: OperationFields & { repeat?: unknown }, today = utcToday()): Promise<Outcome<OperationView>> {
-  const { repeat, cleared, ...fields } = input;
-  if (repeat === null || typeof repeat !== "object" || Array.isArray(repeat)) return Promise.resolve(fail("invalid_repeat", 400));
-  if (cleared !== undefined && typeof cleared !== "boolean") return Promise.resolve(fail("invalid_cleared", 400));
-  const { frequency, interval, endDate, occurrences, estimated } = repeat as RuleFields;
-  const parsed = prepare({ ...fields, frequency, interval, endDate, occurrences, estimated, startDate: fields.date });
+  const { repeat, cleared, estimated: own, ...fields } = input;
+  const rule = parseObject(repeat, "invalid_repeat");
+  if (!rule.ok) return Promise.resolve(rule);
+  const flags = parseFlags({ cleared, estimated: own });
+  if (!flags.ok) return Promise.resolve(flags);
+  const { frequency, interval, endDate, occurrences, estimated } = rule.value as RuleFields;
+  // The Schedule's default comes from `repeat`, else from the operation; the operation's own flag is its own.
+  const parsed = prepare({ ...fields, frequency, interval, endDate, occurrences, estimated: estimated ?? flags.value.estimated, startDate: fields.date });
   if (!parsed.ok) return Promise.resolve(parsed);
-  const { fields: content, startDate, rule } = parsed.value;
+  const { fields: content, startDate, rule: ruleOf } = parsed.value;
   return scope.locked(async (accounts, operations, categories, subcategories, payees, _t, schedules) => {
-    const filed = await check(accounts, categories, subcategories, payees, content);
+    const filed = await checkScheduleContent(accounts, categories, subcategories, payees, content);
     if (!filed.ok) return filed;
-    const made = await insertSchedule({ accounts, operations, schedules }, filed.value, startDate, rule, today);
+    const made = await insertSchedule({ accounts, operations, schedules }, filed.value, startDate, ruleOf, today);
     if (!made.ok) return made;
     const first = await operations.getOccurrence(made.value.schedule.id, startDate);
     if (!first) return fail("operation_not_found", 404);
-    if (cleared) return { ok: true, value: (await operations.update(first.id, { cleared: true, estimated: false })) ?? first };
-    return { ok: true, value: first };
+    // Clearing confirms the amount; otherwise the operation keeps the flag it was given.
+    const changes = flags.value.cleared ? { cleared: true, estimated: false } : flags.value.estimated !== undefined && flags.value.estimated !== first.estimated ? { estimated: flags.value.estimated } : undefined;
+    return { ok: true, value: changes ? ((await operations.update(first.id, changes)) ?? first) : first };
   });
 }
 

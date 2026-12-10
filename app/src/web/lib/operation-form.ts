@@ -38,6 +38,10 @@ export interface OperationValues {
   payeeId: string | null;
   /** The name of the payee, to draw the row without a second request. */
   payeeName: string | null;
+  /** The recurrence this operation is an occurrence of; null or absent for an ordinary operation. */
+  scheduleId?: string | null;
+  /** An occurrence changed on its own: it no longer follows its recurrence. */
+  exception?: boolean;
 }
 
 /** What an operation is called in a sentence (pointing, announcements): its description, else the name of its payee. */
