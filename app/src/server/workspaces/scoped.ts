@@ -355,6 +355,8 @@ export interface SummaryTransferRow {
   accountId: string;
   /** Signed, in minor units, never 0: positive when money came into the selection, negative when it left. */
   total: number;
+  /** How many of the transfer sides summed here are estimated. */
+  estimated: number;
 }
 
 /** One cell of the summary: the absolute sum, in minor units, of the operations of one direction. */
@@ -367,6 +369,8 @@ export interface SummaryRow {
   direction: "in" | "out";
   /** Never negative, never 0. */
   total: number;
+  /** How many of the operations summed here are estimated (the sum itself stays exact). */
+  estimated: number;
 }
 
 export interface PayeeCounts {
@@ -998,34 +1002,39 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
       // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.
       const month = sql`date_trunc('month', ${operation.date}::timestamp)`;
       const positive = sql`(${operation.amount} > 0)`;
-      const rows = await db
-        .select({
-          month: sql<string>`${month}::date::text`,
-          categoryId: operation.categoryId,
-          subcategoryId: operation.subcategoryId,
-          positive: sql<boolean>`${positive}`,
-          total: sql<string>`sum(${operation.amount})::text`,
-        })
-        .from(operation)
-        .where(
-          and(
-            eq(operation.workspaceId, workspaceId),
-            // The accounts of the currency, as an array rather than a join: the planner then estimates the group count
-            // sanely even when the few accounts were never analysed, and hashes the groups instead of sorting 36,000 rows.
-            eq(operation.accountId, sql`any(array(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.workspaceId} = ${workspaceId} and ${financialAccount.currency} = ${currency}))`),
-            isNull(operation.transferId),
-            accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
-            gte(operation.date, from),
-            lte(operation.date, to),
-          ),
-        )
-        .groupBy(month, operation.categoryId, operation.subcategoryId, positive);
+      // The estimated operations are few: their counter comes from a second grouping over the partial indexes on `estimated`,
+      // so that the sums above keep the cost they had.
+      const categoryRows = (estimatedOnly: boolean) =>
+        db
+          .select({
+            month: sql<string>`${month}::date::text`,
+            categoryId: operation.categoryId,
+            subcategoryId: operation.subcategoryId,
+            positive: sql<boolean>`${positive}`,
+            total: sql<string>`sum(${operation.amount})::text`,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(operation)
+          .where(
+            and(
+              eq(operation.workspaceId, workspaceId),
+              // The accounts of the currency, as an array rather than a join: the planner then estimates the group count
+              // sanely even when the few accounts were never analysed, and hashes the groups instead of sorting 36,000 rows.
+              eq(operation.accountId, sql`any(array(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.workspaceId} = ${workspaceId} and ${financialAccount.currency} = ${currency}))`),
+              isNull(operation.transferId),
+              accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
+              gte(operation.date, from),
+              lte(operation.date, to),
+              estimatedOnly ? eq(operation.estimated, true) : undefined,
+            ),
+          )
+          .groupBy(month, operation.categoryId, operation.subcategoryId, positive);
       // Transfers: the sides in the selection whose other side is outside it (with every account selected, none is).
-      const crossing =
+      const crossingRows = (estimatedOnly: boolean) =>
         accountIds === undefined
-          ? []
-          : await db
-              .select({ month: sql<string>`${month}::date::text`, accountId: counterpart.accountId, total: sql<string>`sum(${operation.amount})::text` })
+          ? Promise.resolve([])
+          : db
+              .select({ month: sql<string>`${month}::date::text`, accountId: counterpart.accountId, total: sql<string>`sum(${operation.amount})::text`, count: sql<number>`count(*)::int` })
               .from(operation)
               .innerJoin(financialAccount, eq(financialAccount.id, operation.accountId))
               .innerJoin(counterpart, counterpartOn)
@@ -1038,10 +1047,19 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
                   notInArray(counterpart.accountId, [...accountIds]),
                   gte(operation.date, from),
                   lte(operation.date, to),
+                  estimatedOnly ? eq(operation.estimated, true) : undefined,
                 ),
               )
               .groupBy(month, counterpart.accountId)
-              .having(sql`sum(${operation.amount}) <> 0`);
+              // Zero nets are dropped from the sums only; an estimated count is looked up by key.
+              .having(estimatedOnly ? undefined : sql`sum(${operation.amount}) <> 0`);
+      const rows = await categoryRows(false);
+      const crossing = await crossingRows(false);
+      const estimatedRows = await categoryRows(true);
+      const estimatedCrossing = await crossingRows(true);
+      const categoryKey = (r: { month: string; categoryId: string | null; subcategoryId: string | null; positive: boolean }) => `${r.month}|${r.categoryId}|${r.subcategoryId}|${r.positive}`;
+      const estimatedByCell = new Map(estimatedRows.map((r) => [categoryKey(r), r.count]));
+      const estimatedByNet = new Map(estimatedCrossing.map((r) => [`${r.month}|${r.accountId}`, r.count]));
       return {
         rows: rows.map((r) => ({
           month: r.month.slice(0, 7),
@@ -1049,8 +1067,9 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
           subcategoryId: r.subcategoryId,
           direction: r.positive ? ("in" as const) : ("out" as const),
           total: Math.abs(sumToInteger(r.total)),
+          estimated: estimatedByCell.get(categoryKey(r)) ?? 0,
         })),
-        transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total) })),
+        transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total), estimated: estimatedByNet.get(`${r.month}|${r.accountId}`) ?? 0 })),
       };
     },
     summaryFacets: async () => {

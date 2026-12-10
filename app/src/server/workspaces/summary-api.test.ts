@@ -87,16 +87,16 @@ test("sums exactly per month, category, subcategory and direction, for the asked
   const rows = [...res.body.rows].sort((x: any, y: any) => key(x).localeCompare(key(y)));
   expect(rows).toEqual(
     [
-      { month: "2026-01", categoryId: health, subcategoryId: dentist, direction: "out", total: 3050 },
-      { month: "2026-01", categoryId: health, subcategoryId: null, direction: "in", total: 700 },
-      { month: "2026-03", categoryId: null, subcategoryId: null, direction: "out", total: 300 },
-      { month: "2026-12", categoryId: null, subcategoryId: null, direction: "in", total: 12345 },
+      { month: "2026-01", categoryId: health, subcategoryId: dentist, direction: "out", total: 3050, estimated: 0 },
+      { month: "2026-01", categoryId: health, subcategoryId: null, direction: "in", total: 700, estimated: 0 },
+      { month: "2026-03", categoryId: null, subcategoryId: null, direction: "out", total: 300, estimated: 0 },
+      { month: "2026-12", categoryId: null, subcategoryId: null, direction: "in", total: 12345, estimated: 0 },
     ].sort((x, y) => key(x).localeCompare(key(y))),
   );
   expect(res.body).toMatchObject({ from: "2026-01-01", to: "2026-12-31", currency: "EUR" });
 
   const dollars = await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=USD");
-  expect(dollars.body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 999 }]);
+  expect(dollars.body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 999, estimated: 0 }]);
   expect((await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=JPY")).body.rows).toEqual([]);
 });
 
@@ -145,7 +145,7 @@ test("a transfer inside the selection (or without selection) counts nowhere: not
   await op(f.a, one, -1000, "2026-01-05");
   await transfer(f.a, one, two, 5000, "2026-01-10");
   const jan = "from=2026-01-01&to=2026-12-31&currency=EUR";
-  const clean = [{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000 }];
+  const clean = [{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000, estimated: 0 }];
   for (const query of [jan, `${jan}&accountId=${one}&accountId=${two}`]) {
     const res = await summary(f.a, query);
     expect(res.body.rows).toEqual(clean);
@@ -179,34 +179,34 @@ test("a transfer with one side in the selection is a signed net per month and co
   const res = await summary(f.a, `${period}&accountId=${current}`);
   expect(sorted(res.body.transfers)).toEqual(
     sorted([
-      { month: "2026-01", accountId: savings, total: -3800 },
-      { month: "2026-01", accountId: cash, total: 300 },
-      { month: "2026-02", accountId: cash, total: -111 },
-      { month: "2026-03", accountId: savings, total: -700 },
+      { month: "2026-01", accountId: savings, total: -3800, estimated: 0 },
+      { month: "2026-01", accountId: cash, total: 300, estimated: 0 },
+      { month: "2026-02", accountId: cash, total: -111, estimated: 0 },
+      { month: "2026-03", accountId: savings, total: -700, estimated: 0 },
     ]),
   );
-  expect(res.body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000 }]);
+  expect(res.body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 1000, estimated: 0 }]);
   // The savings side: the mirror image, the other accounts being outside.
   const mirror = await summary(f.a, `${period}&accountId=${savings}`);
   expect(sorted(mirror.body.transfers)).toEqual(
     sorted([
-      { month: "2026-01", accountId: current, total: 3800 },
-      { month: "2026-03", accountId: current, total: 700 },
+      { month: "2026-01", accountId: current, total: 3800, estimated: 0 },
+      { month: "2026-03", accountId: current, total: 700, estimated: 0 },
     ]),
   );
   expect(mirror.body.rows).toEqual([]);
   // Two accounts selected: only what crosses the selection's border.
   const two = await summary(f.a, `${period}&accountId=${current}&accountId=${cash}`);
-  expect(sorted(two.body.transfers)).toEqual(sorted([{ month: "2026-01", accountId: savings, total: -3800 }, { month: "2026-03", accountId: savings, total: -700 }]));
+  expect(sorted(two.body.transfers)).toEqual(sorted([{ month: "2026-01", accountId: savings, total: -3800, estimated: 0 }, { month: "2026-03", accountId: savings, total: -700, estimated: 0 }]));
   // A month whose flows cancel out has no row.
   await transfer(f.a, savings, current, 700, "2026-03-15");
   const net = await summary(f.a, `${period}&accountId=${current}`);
   expect(net.body.transfers.filter((t: any) => t.month === "2026-03")).toEqual([]);
   // The days are those of the period.
   const day = await summary(f.a, `from=2026-01-10&to=2026-01-10&currency=EUR&accountId=${current}`);
-  expect(day.body.transfers).toEqual([{ month: "2026-01", accountId: savings, total: -5000 }]);
+  expect(day.body.transfers).toEqual([{ month: "2026-01", accountId: savings, total: -5000, estimated: 0 }]);
   // Another currency: its own accounts only.
-  expect((await summary(f.a, `${period.replace("EUR", "USD")}&accountId=${usd}`)).body.transfers).toEqual([{ month: "2026-01", accountId: usd2, total: -900 }]);
+  expect((await summary(f.a, `${period.replace("EUR", "USD")}&accountId=${usd}`)).body.transfers).toEqual([{ month: "2026-01", accountId: usd2, total: -900, estimated: 0 }]);
 });
 
 test("income - expenses + crossing transfers is the change of the balance of the selection, for every selection of a mixed data set", async () => {
@@ -257,7 +257,7 @@ test("a sum stays exact above what a float keeps", async () => {
   const acc = await account(f.a, "Courant");
   for (const amount of [999_999_999_999, 999_999_999_999, 3, 1]) await op(f.a, acc, amount, "2026-02-01");
   const res = await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=EUR");
-  expect(res.body.rows).toEqual([{ month: "2026-02", categoryId: null, subcategoryId: null, direction: "in", total: 1_999_999_999_998 + 4 }]);
+  expect(res.body.rows).toEqual([{ month: "2026-02", categoryId: null, subcategoryId: null, direction: "in", total: 1_999_999_999_998 + 4, estimated: 0 }]);
 });
 
 test("invalid dates, currency and period are refused with a 400", async () => {
@@ -315,4 +315,39 @@ test("without a currency, the most frequent one answers; an empty workspace has 
   const res = await summary(f.a, "from=2026-01-01&to=2026-12-31");
   expect(res.body.currency).toBe("USD");
   expect(res.body.rows.map((r: any) => r.total).sort()).toEqual([7, 8]);
+});
+
+test("each cell counts its estimated operations beside its exact sum, transfers included; an exact future occurrence is not counted", async () => {
+  const { f, account, category, op, summary, transfer } = await fresh();
+  const eur = await account(f.a, "Courant");
+  const savings = await account(f.a, "Livret");
+  const usd = await account(f.a, "Dollars", "USD");
+  const food = await category(f.a, "Courses");
+  await op(f.a, eur, -1000, "2026-01-05", { categoryId: food, estimated: true });
+  await op(f.a, eur, -250, "2026-01-06", { categoryId: food, estimated: true });
+  await op(f.a, eur, -50, "2026-01-07", { categoryId: food });
+  await op(f.a, eur, -70, "2026-02-01", { categoryId: food });
+  await op(f.a, eur, -80, "2099-02-01", { categoryId: food });
+  await op(f.a, eur, 500, "2026-01-08", { categoryId: food, estimated: true });
+  await op(f.a, eur, -9, "2025-12-31", { estimated: true });
+  await op(f.a, eur, -9, "2027-01-01", { estimated: true });
+  await op(f.a, usd, -5, "2026-01-05", { estimated: true });
+  await transfer(f.a, eur, savings, 400, "2026-01-10", { estimated: true });
+  await transfer(f.a, eur, savings, 100, "2026-01-11");
+  await transfer(f.a, eur, savings, 60, "2026-02-11");
+  const period = "from=2026-01-01&to=2026-12-31&currency=EUR";
+  const key = (r: any) => `${r.month}|${r.direction}`;
+  const res = await summary(f.a, `${period}&accountId=${eur}`);
+  expect([...res.body.rows].sort((x: any, y: any) => key(x).localeCompare(key(y)))).toEqual([
+    { month: "2026-01", categoryId: food, subcategoryId: null, direction: "in", total: 500, estimated: 1 },
+    { month: "2026-01", categoryId: food, subcategoryId: null, direction: "out", total: 1300, estimated: 2 },
+    { month: "2026-02", categoryId: food, subcategoryId: null, direction: "out", total: 70, estimated: 0 },
+  ]);
+  expect([...res.body.transfers].sort((x: any, y: any) => x.month.localeCompare(y.month))).toEqual([
+    { month: "2026-01", accountId: savings, total: -500, estimated: 1 },
+    { month: "2026-02", accountId: savings, total: -60, estimated: 0 },
+  ]);
+  // The sums are those of an answer without any estimated operation: the counter is beside them, never in them.
+  expect((await summary(f.a, period)).body.rows.find((r: any) => r.direction === "out" && r.month === "2026-01").total).toBe(1300);
+  expect((await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=USD")).body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 5, estimated: 1 }]);
 });
