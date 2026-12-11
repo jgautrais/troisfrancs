@@ -85,7 +85,8 @@ interface SplitRequest {
  *   skipped slots included) and the open ones that are not exceptions get the new content. Cut on the first slot: the
  *   Schedule itself is changed.
  * - New frequency, interval or start Date: the open exceptions from the cut become ordinary operations, the other open
- *   Occurrences are deleted and created again under the new rule, skipped slots are forgotten.
+ *   Occurrences are deleted and created again under the new rule; skipped slots are kept (the new Schedule inherits those
+ *   from the cut), so a deleted date is never created again, even when the new rule falls on it.
  * The new Schedule keeps the anchor day of the old one, unless the start Date moves.
  * Settled Occurrences are never touched.
  */
@@ -132,7 +133,6 @@ async function splitSchedule(q: Queries, old: ScheduleView, cutSlot: string, req
   const clearAway = async () => {
     removed += await q.schedules.removeOpen(old.id, { fromSlot: cutSlot, today, exceptions: false });
     detached += await q.schedules.detachOpenExceptions(old.id, { fromSlot: cutSlot, today });
-    await q.schedules.dropSkipped(old.id, cutSlot);
   };
 
   let next: ScheduleView | undefined;
@@ -143,8 +143,11 @@ async function splitSchedule(q: Queries, old: ScheduleView, cutSlot: string, req
     await q.schedules.update(old.id, { endDate: addDays(cutSlot, -1) });
     next = await q.schedules.insert(target);
     if (!next) return fail("account_not_found", 404);
-    if (ruleChanged) await clearAway();
-    else await q.schedules.move(old.id, next.id, cutSlot);
+    if (ruleChanged) {
+      await clearAway();
+      // A deleted date is never created again, whatever the new rule: the new Schedule inherits the skipped slots.
+      await q.schedules.moveSkipped(old.id, next.id, cutSlot);
+    } else await q.schedules.move(old.id, next.id, cutSlot);
   }
   if (!next) return fail("schedule_not_found", 404);
 

@@ -227,6 +227,8 @@ export interface ScheduleQueries {
   detachAll(scheduleId: string): Promise<number>;
   /** Reattaches to `toId` every Occurrence and skipped slot of `fromId` from `fromSlot` on. */
   move(fromId: string, toId: string, fromSlot: string): Promise<void>;
+  /** Reattaches to `toId` the skipped slots of `fromId` from `fromSlot` on, and nothing else: a deleted date stays deleted under the new Schedule. */
+  moveSkipped(fromId: string, toId: string, fromSlot: string): Promise<void>;
   /** Gives the open Occurrences that are not exceptions, from `fromSlot` on, the content of a Schedule. Answers how many. */
   applyContent(scheduleId: string, query: { fromSlot: string; today: string }, content: OccurrenceContent & { estimated: boolean }): Promise<number>;
   /** Sets how an operation is attached: to a Schedule at a slot (or to none), exception or not. */
@@ -235,7 +237,7 @@ export interface ScheduleQueries {
   skip(scheduleId: string, slot: string): Promise<void>;
   /** Forgets a skipped slot; false when it was not skipped. */
   unskip(scheduleId: string, slot: string): Promise<boolean>;
-  /** Forgets the skipped slots from `fromSlot` on (a new rule makes them meaningless). */
+  /** Forgets the skipped slots from `fromSlot` on: only for the part of a Schedule that is deleted for good. */
   dropSkipped(scheduleId: string, fromSlot: string): Promise<void>;
   /** Schedules whose only identification is this payee (no description): the payee's deletion would leave them empty. */
   countNamedByPayeeOnly(payeeId: string): Promise<number>;
@@ -735,6 +737,9 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
   const attached = (scheduleId: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId));
   /** Open: not dated before `today`, not Cleared (the opposite of Settled), from a slot on. */
   const openFrom = (fromSlot: string, today: string) => and(gte(operation.slot, fromSlot), gte(operation.date, today), eq(operation.cleared, false));
+  const moveSkipped = async (fromId: string, toId: string, fromSlot: string) => {
+    await db.update(scheduleSkippedSlot).set({ scheduleId: toId }).where(and(eq(scheduleSkippedSlot.scheduleId, fromId), gte(scheduleSkippedSlot.slot, fromSlot)));
+  };
   return {
     list: async () =>
       (await db.select(scheduleColumns).from(schedule).where(eq(schedule.workspaceId, workspaceId)).orderBy(asc(schedule.startDate), asc(schedule.id))).map(view),
@@ -902,8 +907,9 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
       ).filter((r) => r.transferId === null || r.amount < 0).length,
     move: async (fromId, toId, fromSlot) => {
       await db.update(operation).set({ scheduleId: toId }).where(and(attached(fromId), gte(operation.slot, fromSlot)));
-      await db.update(scheduleSkippedSlot).set({ scheduleId: toId }).where(and(eq(scheduleSkippedSlot.scheduleId, fromId), gte(scheduleSkippedSlot.slot, fromSlot)));
+      await moveSkipped(fromId, toId, fromSlot);
     },
+    moveSkipped,
     applyContent: async (scheduleId, { fromSlot, today }, content) => {
       const where = and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, false));
       const { targetAccountId, ...rest } = content;

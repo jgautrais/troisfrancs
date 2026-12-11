@@ -405,3 +405,22 @@ test("stopping a Schedule is refused across workspaces", async () => {
   // The owner's own request went through, the others' did not: only the owner's stop wrote.
   expect((await t.list()).map((r) => r.slot)).toEqual(["2026-11-15"]);
 });
+
+test("a deleted date is never created again: a new rule that falls on it, in place or after a cut, leaves it empty", async () => {
+  for (const cut of [false, true]) {
+    const t = await monthly();
+    expect((await t.api(t.a, "DELETE", ops(t.a, (await t.at("2027-03-15")).id))).status).toBe(200);
+    const res = cut
+      ? await t.api(t.a, "PATCH", ops(t.a, (await t.at("2027-02-15")).id), { scope: "following", today: TODAY, repeat: { frequency: "day" } })
+      : await t.api(t.a, "PATCH", `${t.w(t.a)}/schedules/${t.id}`, { frequency: "day", today: TODAY });
+    expect(res.status).toBe(200);
+    const all = await t.database.db.select().from(operation).where(eq(operation.accountId, t.acc));
+    expect(all.filter((o) => o.date === "2027-03-15" || o.slot === "2027-03-15")).toHaveLength(0);
+    expect(all.filter((o) => o.date === "2027-03-14" || o.date === "2027-03-16")).toHaveLength(2);
+    // The skipped slot follows the Schedule that now holds the dates around it, and a refill leaves it alone.
+    const holder = (res.body.schedule?.id ?? t.id) as string;
+    expect(await t.database.db.select().from(scheduleSkippedSlot)).toEqual([{ scheduleId: holder, slot: "2027-03-15" }]);
+    await refillWorkspace(t.scopeOf(t.a), TODAY);
+    expect((await t.database.db.select().from(operation).where(eq(operation.date, "2027-03-15")))).toHaveLength(0);
+  }
+});
