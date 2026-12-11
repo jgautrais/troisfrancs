@@ -14,7 +14,7 @@ import {
 } from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation } from "./operations";
-import { editOperation, occurrenceScopes, removeOperation, removeSchedule, restoreOccurrence, scheduleScopes, updateSchedule } from "./schedule-edits";
+import { editOperation, occurrenceScopes, removeOperation, listSchedulesAt, removeSchedule, restoreOccurrence, scheduleScopes, stopSchedule, updateSchedule } from "./schedule-edits";
 import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
@@ -134,11 +134,12 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.post("/:id/operations/:operationId/repeat", async (c) =>
     respond(c, await repeatOperation(c.get("scope"), c.req.param("operationId"), await body(c), today()), 201),
   );
-  routes.get("/:id/schedules", async (c) => c.json(await listSchedules(c.get("scope"))));
+  routes.get("/:id/schedules", async (c) => (c.req.query("today") === undefined ? c.json(await listSchedules(c.get("scope"))) : respond(c, await listSchedulesAt(c.get("scope"), c.req.query("today")))));
   routes.get("/:id/schedules/:scheduleId", async (c) => respond(c, await getSchedule(c.get("scope"), c.req.param("scheduleId"))));
   routes.post("/:id/schedules", async (c) => respond(c, await createSchedule(c.get("scope"), await body(c), today()), 201));
   routes.patch("/:id/schedules/:scheduleId", async (c) => respond(c, await updateSchedule(c.get("scope"), c.req.param("scheduleId"), await body(c), today())));
   routes.delete("/:id/schedules/:scheduleId", async (c) => respond(c, await removeSchedule(c.get("scope"), c.req.param("scheduleId"), c.req.query("today"))));
+  routes.post("/:id/schedules/:scheduleId/stop", async (c) => respond(c, await stopSchedule(c.get("scope"), c.req.param("scheduleId"), c.req.query("today"))));
   routes.get("/:id/schedules/:scheduleId/scopes", async (c) => respond(c, await scheduleScopes(c.get("scope"), c.req.param("scheduleId"), c.req.query("today"))));
   routes.get("/:id/operations/:operationId/scopes", async (c) => respond(c, await occurrenceScopes(c.get("scope"), c.req.param("operationId"), c.req.query("today"))));
   routes.patch("/:id/operations/:operationId", async (c) =>

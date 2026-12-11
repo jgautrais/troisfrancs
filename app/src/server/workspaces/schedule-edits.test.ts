@@ -353,3 +353,55 @@ test("the Estimated default follows a split and PATCH on a Schedule; exceptions 
   const confirmed = await t.api(t.a, "PATCH", ops(t.a, dec.id), { cleared: true });
   expect(confirmed.body).toMatchObject({ estimated: false, exception: false });
 });
+
+test("the list with today tells each rule's next date and what it holds, and names what it points to", async () => {
+  const t = await monthly({ estimated: true });
+  const base = t.w(t.a);
+  const payee = (await t.api(t.a, "POST", `${base}/payees`, { name: "Agence" })).body;
+  const cat = (await t.api(t.a, "POST", `${base}/categories`, { name: "Logement", swatch: "blue" })).body;
+  const other = await t.make(t.a, t.acc, { startDate: "2026-12-20", description: null, payeeId: payee.id, categoryId: cat.id, frequency: "week", endDate: "2027-01-20" });
+  await t.api(t.a, "PATCH", ops(t.a, (await t.at("2027-03-15")).id), { amount: -1 });
+  const plain = await t.api(t.a, "GET", `${base}/schedules`);
+  expect(plain.body).toHaveLength(2);
+  expect(plain.body[0].nextDate).toBeUndefined();
+  const out = await t.api(t.a, "GET", `${base}/schedules?today=2026-12-10`);
+  expect(out.status).toBe(200);
+  const rent = out.body.find((s: any) => s.id === t.id);
+  expect(rent).toMatchObject({ nextDate: "2026-12-15", upcoming: 13, exceptions: 1, settled: 1, payeeName: null, categoryName: null, estimated: true });
+  const agency = out.body.find((s: any) => s.id === other.body.schedule.id);
+  expect(agency).toMatchObject({ nextDate: "2026-12-20", upcoming: 5, settled: 0, payeeName: "Agence", categoryName: "Logement", subcategoryName: null });
+  // The browser's today moves the next date: the first Occurrence is Settled once it is past.
+  const later = await t.api(t.a, "GET", `${base}/schedules?today=2027-02-16`);
+  expect(later.body.find((s: any) => s.id === t.id)).toMatchObject({ nextDate: "2027-03-15", settled: 4 });
+  expect((await t.api(t.a, "GET", `${base}/schedules?today=nope`)).body.error).toBe("invalid_today");
+});
+
+test("stopping a Schedule ends it the day before its first open Occurrence and deletes the open ones, exceptions included", async () => {
+  const t = await monthly();
+  await t.api(t.a, "PATCH", ops(t.a, (await t.at("2027-03-15")).id), { amount: -1 });
+  const url = `${t.w(t.a)}/schedules/${t.id}/stop`;
+  const res = await t.api(t.a, "POST", `${url}?today=2026-12-10`);
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ deleted: 13, detached: 0, scheduleDeleted: false, scheduleId: t.id });
+  expect((await t.list()).map((r) => r.slot)).toEqual(["2026-11-15"]);
+  const list = await t.api(t.a, "GET", `${t.w(t.a)}/schedules?today=2026-12-10`);
+  expect(list.body[0]).toMatchObject({ endDate: "2026-12-14", nextDate: null, upcoming: 0, settled: 1 });
+  // Already ended: nothing left to stop, and nothing is written.
+  expect((await t.api(t.a, "POST", `${url}?today=2026-12-10`)).body.error).toBe("no_upcoming_occurrence");
+  expect((await t.api(t.a, "POST", `${url}?today=x`)).status).toBe(400);
+  expect((await t.api(t.a, "POST", `${t.w(t.a)}/schedules/nope/stop?today=2026-12-10`)).status).toBe(404);
+});
+
+test("stopping a Schedule none of whose Occurrences is Settled removes it", async () => {
+  const t = await monthly({ startDate: "2026-12-15" });
+  const res = await t.api(t.a, "POST", `${t.w(t.a)}/schedules/${t.id}/stop?today=2026-12-10`);
+  expect(res.body).toMatchObject({ deleted: 13, scheduleDeleted: true });
+  expect((await t.api(t.a, "GET", `${t.w(t.a)}/schedules`)).body).toEqual([]);
+});
+
+test("stopping a Schedule is refused across workspaces", async () => {
+  const t = await monthly();
+  await expectWorkspaceIsolated(t.f, (id) => `/api/workspaces/${id}/schedules/${t.id}/stop?today=2026-12-10`, { method: "POST" });
+  // The owner's own request went through, the others' did not: only the owner's stop wrote.
+  expect((await t.list()).map((r) => r.slot)).toEqual(["2026-11-15"]);
+});

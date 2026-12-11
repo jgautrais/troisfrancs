@@ -234,6 +234,49 @@ export async function scheduleScopes(scope: WorkspaceScope, id: string, todayRaw
   return { ok: true, value: await countsOf(scope.schedules, id, today.value) };
 }
 
+/** A Schedule of the Recurrences page: its rule, what it holds at `today`, and the names of what it points to. */
+export type ScheduleListing = ScheduleView & {
+  /** Date of the first Occurrence that is not Settled; null when none is left (the rule is ended). */
+  nextDate: string | null;
+  /** Open Occurrences, and how many of them are exceptions. */
+  upcoming: number;
+  exceptions: number;
+  /** Occurrences kept whatever happens to the rule (dated before today, or Cleared). */
+  settled: number;
+  payeeName: string | null;
+  categoryName: string | null;
+  subcategoryName: string | null;
+};
+
+/**
+ * `GET /schedules?today=`: every Schedule of the workspace, oldest start first, with the next date and the counts the
+ * page shows. Without `today` the plain list (`listSchedules`) is what the route answers.
+ */
+export async function listSchedulesAt(scope: WorkspaceScope, todayRaw: unknown): Promise<Outcome<ScheduleListing[]>> {
+  const today = parseToday(todayRaw);
+  if (!today.ok) return today;
+  const [schedules, payees, categories, subcategories] = await Promise.all([scope.schedules.list(), scope.payees.list(), scope.categories.list(), scope.subcategories.list()]);
+  const names = (rows: { id: string; name: string }[]) => new Map(rows.map((r) => [r.id, r.name]));
+  const [payeeNames, categoryNames, subcategoryNames] = [names(payees), names(categories), names(subcategories)];
+  const out: ScheduleListing[] = [];
+  for (const s of schedules) {
+    const rows = await scope.schedules.occurrences(s.id);
+    const open = rows.filter((r) => !isSettled(r, today.value));
+    const next = open.reduce<string | null>((min, r) => (min === null || r.date < min ? r.date : min), null);
+    out.push({
+      ...s,
+      nextDate: next,
+      upcoming: open.length,
+      exceptions: open.filter((r) => r.exception).length,
+      settled: rows.length - open.length,
+      payeeName: s.payeeId ? (payeeNames.get(s.payeeId) ?? null) : null,
+      categoryName: s.categoryId ? (categoryNames.get(s.categoryId) ?? null) : null,
+      subcategoryName: s.subcategoryId ? (subcategoryNames.get(s.subcategoryId) ?? null) : null,
+    });
+  }
+  return { ok: true, value: out };
+}
+
 type EditBody = Record<string, unknown>;
 
 /** Whether the request changes something of the Occurrence other than Cleared: that is what makes an exception. */
@@ -398,6 +441,24 @@ export function removeSchedule(scope: WorkspaceScope, id: string, todayRaw: unkn
     if (!old) return fail("schedule_not_found", 404);
     const out = await endFrom(q, old, "0001-01-01", today.value);
     return { ok: true, value: { deleted: out.deleted, detached: out.detached, scheduleId: null, scheduleDeleted: true } };
+  });
+}
+
+/**
+ * `POST /schedules/:id/stop?today=` ("Stop" of the Recurrences page): the Schedule ends the day before its first open
+ * Occurrence and the open ones go, exceptions included; the Settled ones stay as they are. A Schedule with no Settled
+ * Occurrence has nothing to keep: it goes altogether (`scheduleDeleted`). 422 `no_upcoming_occurrence` when it is already ended.
+ */
+export function stopSchedule(scope: WorkspaceScope, id: string, todayRaw: unknown): Promise<Outcome<Deleted>> {
+  const today = parseToday(todayRaw);
+  if (!today.ok) return Promise.resolve(today);
+  return transact(scope, async (q) => {
+    const old = await q.schedules.get(id);
+    if (!old) return fail("schedule_not_found", 404);
+    const from = firstOpenSlot(await q.schedules.occurrences(id), today.value);
+    if (from === undefined) return fail("no_upcoming_occurrence", 422);
+    const out = await endFrom(q, old, from, today.value);
+    return { ok: true, value: { deleted: out.deleted, detached: out.detached, scheduleId: out.scheduleDeleted ? null : id, scheduleDeleted: out.scheduleDeleted } };
   });
 }
 
