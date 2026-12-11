@@ -52,11 +52,26 @@ Every figure is a link to the [Transactions](/transactions/) page, already filte
 - A **figure of the Transfers section** (a cell, a row name or a total) opens the Transactions page with its **Type** filter on "Transfers", the accounts selected on the Summary and that month (or the whole period). The list shows every transfer that touches the selection in that period, not only the ones with the account named in the row.
 - The Balance row, the Average column and empty cells are not links.
 
+A figure marked as [estimated](#estimated-amounts) opens the list with the **Estimated** switch on, so that only the estimated transactions of that figure appear; the other filters are the same, and the switch is in the address. Select **Estimated** on that page to see every transaction of the figure instead. The row names and the months at the top always list everything.
+
 The list adds up to the figure you followed: the Account filter of the Transactions page holds the same accounts as the Summary.
 
 ## On a phone
 
 On a narrow screen the table keeps the category names on the left and the **Total** on the right, and shows three months between them: the month before the current one, the current month and the next one (inside the period). Scroll the table sideways to reach the other months; the page itself never scrolls sideways. The row of months stays at the top while you scroll down a long table. On a wider screen the whole table (twelve months, Total and Average) fits without scrolling. When the window is too narrow for it, the table scrolls sideways with the category names kept in place, and a line under it says so.
+
+## Estimated amounts
+
+A figure that adds up at least one [estimated](/transactions/#estimated-amounts) transaction is drawn in *italics* and in the estimated colour, as an estimated amount is elsewhere. The sum itself stays exact: the mark only says that part of it is approximate, and the exact amount in the tooltip of the figure says so too. Colour is never the only sign: screen readers read "estimated" after the figure, and a line under the help text explains the style while the table holds a marked figure.
+
+The mark goes up from the figure that holds the estimated transaction:
+
+- to the category row above a subcategory, whether the row is unfolded or not;
+- to the **Total** and the **Average** of the row;
+- to the **total of the section** (income or expenses) and to the **Balance** of that month, and to the Total and the Average of both;
+- in the Transfers section, to the net of an estimated transfer, which is in italics but keeps the neutral colour, and to the Balance.
+
+A figure with no estimated transaction is never marked, and neither is a transaction dated in the future that is exact: only an estimate marks a figure, not a date.
 
 ## Months to come
 
