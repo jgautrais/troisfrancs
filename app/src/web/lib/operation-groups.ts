@@ -1,11 +1,8 @@
 /** Days and groups of the operations table (DESIGN.md, "Operations table"). All dates are "YYYY-MM-DD" calendar days. */
+import { addDays } from "../../shared/day";
 
 const DAY = 86_400_000;
 const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
-
-export function addDays(day: string, count: number): string {
-  return new Date(time(day) + count * DAY).toISOString().slice(0, 10);
-}
 
 export type DayTag = "today" | "yesterday" | "tomorrow" | "upcoming";
 

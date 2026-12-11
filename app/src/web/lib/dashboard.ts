@@ -1,5 +1,6 @@
 /** Pure logic of the home page: the two operation sections, their boundaries and how a row moves between them. */
 
+import { addDays } from "../../shared/day";
 import type { CategoryLabel } from "./category-mark";
 
 export const SECTION_LIMIT = 20;
@@ -52,9 +53,6 @@ export interface HomeSections {
 const DAY_MS = 86_400_000;
 const parse = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const format = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-/** A calendar day plus `n` days, never shifted by a time zone. */
-export const addDays = (day: string, n: number): string => format(parse(day) + n * DAY_MS);
 
 /** The last day of the month of `day`. */
 export function endOfMonth(day: string): string {

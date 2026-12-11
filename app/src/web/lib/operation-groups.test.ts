@@ -1,13 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, dayTag, groupByDay, lateDays } from "./operation-groups";
+import { dayTag, groupByDay, lateDays } from "./operation-groups";
 
 const row = (id: string, date: string, amount: number, cleared = false, accountId = "a") => ({ id, date, amount, cleared, accountId });
 
 describe("days", () => {
-  test("adding days crosses months and years", () => {
-    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
-    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
-  });
 
   test("relative tag of a day header", () => {
     expect(dayTag("2026-12-01", "2026-12-01")).toBe("today");

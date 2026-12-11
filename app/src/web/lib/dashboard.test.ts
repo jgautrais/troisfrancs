@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   SECTION_LIMIT,
-  addDays,
   dayLong,
   dayShort,
   applyCleared,
@@ -38,12 +37,6 @@ const op = (id: string, date: string, cleared = false, extra: Partial<HomeOperat
   categorySwatch: null,
   subcategoryName: null,
   ...extra,
-});
-
-test("days are added across months and years", () => {
-  expect(addDays("2026-12-01", 7)).toBe("2026-12-08");
-  expect(addDays("2026-12-28", 7)).toBe("2027-01-04");
-  expect(addDays("2026-03-03", -7)).toBe("2026-02-24");
 });
 
 test("the end of the month follows the calendar", () => {
