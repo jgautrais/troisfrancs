@@ -216,7 +216,7 @@ test("the Summary shows the transfers crossing the selection as signed net rows,
   await context.close();
 });
 
-test("an estimated operation marks its cell, its totals and the balance of its month only; the cell opens the estimated operations of that cell", async ({ browser }) => {
+test("an estimated operation marks its cell, its totals and the balance of its month only; the cell opens all the operations of that cell", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Esther Estimate", "esther-est@example.com");
   const from = { origin: new URL(page.url()).origin };
@@ -258,10 +258,13 @@ test("an estimated operation marks its cell, its totals and the balance of its m
   await expect(summary.locator('[data-note="estimated-legend"]')).toBeVisible();
   // The sums are the exact ones, the title says why the figure is marked.
   await expect(cells.nth(0).getByRole("link")).toHaveAttribute("title", /€15\.00.*estimated/);
-  // The marked cell lists the estimated operations of that cell only (shareable address); the exact cell and the row name list them all.
+  // The marked cell lists every operation of that cell, the estimated one included, and the total of the page is the cell (shareable address, no estimated filter).
   await cells.nth(0).getByRole("link").click();
-  await expect(page).toHaveURL(new RegExp(`/operations\\?.*category=${health}.*est=1|/operations\\?.*est=1.*category=${health}`));
-  await expect(page.locator("[data-op]")).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`/operations\\?.*category=${health}`));
+  await expect(page).not.toHaveURL(/est=1/);
+  await expect(page.locator("[data-op]")).toHaveCount(2);
+  await expect(page.getByTestId("filter-estimated")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-op] .amount[data-estimated]')).toHaveCount(1);
   await page.goBack();
   await cells.nth(1).getByRole("link").click();
   await expect(page).not.toHaveURL(/est=1/);

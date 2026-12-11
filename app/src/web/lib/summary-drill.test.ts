@@ -66,11 +66,7 @@ test("a Transfers row or section total: the whole period; without the type, no t
   expect(new URL(drillHref(ws, { currency: "EUR", month: "2026-02" }), "http://x").searchParams.has("type")).toBe(false);
 });
 
-test("the estimated filter is added to the other filters of the cell, and is absent by default", () => {
-  const cell = { currency: "EUR", month: "2026-02", categoryId: "c1", direction: "out" } as const;
-  expect(query(drillHref(ws, { ...cell, estimated: true }))).toEqual({ ...query(drillHref(ws, cell)), est: "1" });
-  expect(query(drillHref(ws, cell)).est).toBeUndefined();
-  const transfers = query(drillHref(ws, { currency: "EUR", month: "2026-02", accounts: ["a1"], type: "transfer", estimated: true }));
-  expect(transfers).toMatchObject({ type: "transfer", account: "a1", est: "1" });
-  expect(parseView(new URL(drillHref(ws, { ...cell, estimated: true }), "http://x").search).estimated).toBe(true);
+test("a cell never filters on estimated: the page lists everything the figure adds up", () => {
+  expect(query(drillHref(ws, { currency: "EUR", month: "2026-02", categoryId: "c1", direction: "out" })).est).toBeUndefined();
+  expect(query(drillHref(ws, { currency: "EUR", month: "2026-02", accounts: ["a1"], type: "transfer" })).est).toBeUndefined();
 });

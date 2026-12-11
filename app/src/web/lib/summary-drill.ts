@@ -19,16 +19,14 @@ export interface Drill {
   direction?: "in" | "out";
   /** "transfer": only the transfers (no category: a transfer has none). */
   type?: "transfer";
-  /** Only the estimated operations (`?est=1`). Absent: all of them. */
-  estimated?: boolean;
 }
 
-/** The address of the Operations page showing exactly the operations a figure of the Summary adds up. */
+/** The address of the Operations page showing exactly the operations a figure of the Summary adds up (estimated ones included: the page counts what the figure counts). */
 export function drillHref(workspaceId: string, drill: Drill): string {
   const from = drill.month ? `${drill.month}-01` : (drill.from ?? "");
   const to = drill.month ? endOfMonth(`${drill.month}-01`) : (drill.to ?? "");
   const category = drill.categoryId === undefined ? "" : (drill.categoryId ?? NO_CATEGORY);
   const subcategory = category === "" || drill.categoryId === null || drill.subcategoryId === undefined ? "" : (drill.subcategoryId ?? NO_SUBCATEGORY);
-  const search = viewSearch({ ...DEFAULT_VIEW, from, to, category, subcategory, direction: drill.direction ?? "all", accounts: [...(drill.accounts ?? [])], currency: drill.currency, type: drill.type ?? "all", estimated: drill.estimated ?? false });
+  const search = viewSearch({ ...DEFAULT_VIEW, from, to, category, subcategory, direction: drill.direction ?? "all", accounts: [...(drill.accounts ?? [])], currency: drill.currency, type: drill.type ?? "all" });
   return `${operationsPath(workspaceId)}${search}`;
 }

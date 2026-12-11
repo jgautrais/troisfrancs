@@ -107,13 +107,13 @@
   const targetOf = (row: SummaryRowView, parent?: SummaryRowView): Pick<Drill, "categoryId" | "subcategoryId"> =>
     parent ? { categoryId: parent.id, subcategoryId: row.kind === "none" ? null : row.id } : { categoryId: row.kind === "none" ? null : row.id };
   /** The operations a figure of a row adds up: the month (or the whole period) of that row, in that direction. */
-  const rowLink = (row: SummaryRowView, direction: "in" | "out", parent?: SummaryRowView) => (at: number | "total", estimated = false) =>
-    href({ ...(at === "total" ? whole : { month: months[at] }), ...targetOf(row, parent), direction, estimated });
+  const rowLink = (row: SummaryRowView, direction: "in" | "out", parent?: SummaryRowView) => (at: number | "total") =>
+    href({ ...(at === "total" ? whole : { month: months[at] }), ...targetOf(row, parent), direction });
   /** The transfers a figure of the Transfers section adds up: those touching the selection, in that month or over the whole period (no filter on the account across). */
-  const transferLink = (at: number | "total", estimated = false) => href({ ...(at === "total" ? whole : { month: months[at] }), type: "transfer", estimated });
+  const transferLink = (at: number | "total") => href({ ...(at === "total" ? whole : { month: months[at] }), type: "transfer" });
   const transferName = (row: TransferRowView) =>
     row.direction === "in" ? m.summary_transfer_in({ name: row.name }) : row.direction === "out" ? m.summary_transfer_out({ name: row.name }) : m.summary_transfer_even({ name: row.name });
-  const sectionLink = (direction: "in" | "out") => (at: number | "total", estimated = false) => href({ ...(at === "total" ? whole : { month: months[at] }), direction, estimated });
+  const sectionLink = (direction: "in" | "out") => (at: number | "total") => href({ ...(at === "total" ? whole : { month: months[at] }), direction });
   /** January and the first column of a window spanning two years carry the year. */
   const spansYears = $derived(months.length > 0 && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4));
   const headLabel = (month: string, i: number) => (spansYears && (i === 0 || month.endsWith("-01")) ? `${monthName(month)} ${month.slice(2, 4)}` : monthName(month));
@@ -172,7 +172,7 @@
   });
 </script>
 
-<!-- `estimated`: the figure rests on at least one estimated operation (italic and colour, never colour alone: the exact amount in the title says so, assistive technology reads "estimated"). Its link then lists only those operations. -->
+<!-- `estimated`: the figure rests on at least one estimated operation (italic and colour, never colour alone: the exact amount in the title says so, assistive technology reads "estimated"). Its link lists all the operations of the figure, the estimated ones included. -->
 {#snippet cell(minor: number, to: string | null = null, estimated = false)}
   {#if minor === 0}
     <span class="sum-dash" class:sum-est={estimated} aria-label={estimated ? `${m.summary_empty_cell()}${m.amount_estimated_sr()}` : m.summary_empty_cell()}>–</span>
@@ -184,11 +184,11 @@
 {/snippet}
 
 <!-- `link` gives the address of a month cell (its index) or of the Total column ("total"); null: not a link (Balance). The Average is never one. -->
-{#snippet cells(line: Line, link: ((at: number | "total", estimated?: boolean) => string) | null)}
+{#snippet cells(line: Line, link: ((at: number | "total") => string) | null)}
   {#each line.cells as value, i (months[i])}
-    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined}>{@render cell(value, link ? link(i, line.marks[i]) : null, line.marks[i])}</td>
+    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i])}</td>
   {/each}
-  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined}>{@render cell(line.total, link ? link("total", line.estimated) : null, line.estimated)}</td>
+  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated)}</td>
   <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated} title={line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}</span>{/if}</td>
 {/snippet}
 
