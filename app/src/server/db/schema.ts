@@ -212,7 +212,12 @@ export const schedule = pgTable(
     accountId: text("account_id")
       .notNull()
       .references(() => financialAccount.id, { onDelete: "cascade" }),
-    /** What each Occurrence receives: signed integer in minor units, as `operation.amount`. */
+    /**
+     * A Schedule of Transfers: the account the money reaches (`accountId` is the source). Each Occurrence is then a whole
+     * Transfer, and `amount` is absolute. Deleting either account deletes the Schedule. Null for a Schedule of operations.
+     */
+    targetAccountId: text("target_account_id").references(() => financialAccount.id, { onDelete: "cascade" }),
+    /** What each Occurrence receives: signed integer in minor units, as `operation.amount` (absolute for a Transfer). */
     amount: bigint("amount", { mode: "number" }).notNull(),
     description: text("description"),
     payeeId: text("payee_id").references(() => payee.id, { onDelete: "set null" }),
@@ -239,7 +244,12 @@ export const schedule = pgTable(
   (table) => [
     check("schedule_amount_range", sql`${table.amount} <> 0 and abs(${table.amount}) <= 1000000000000`),
     check("schedule_description_length", sql`char_length(${table.description}) between 1 and 200`),
-    check("schedule_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null`),
+    check("schedule_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null or ${table.targetAccountId} is not null`),
+    check(
+      "schedule_transfer_plain",
+      sql`${table.targetAccountId} is null or (${table.targetAccountId} <> ${table.accountId} and ${table.amount} > 0 and ${table.categoryId} is null and ${table.payeeId} is null)`,
+    ),
+    index("schedule_target_account").on(table.targetAccountId),
     check("schedule_frequency", sql`${table.frequency} in ('day', 'week', 'month', 'year')`),
     check("schedule_interval", sql`${table.interval} between 1 and 1000`),
     check("schedule_anchor_day", sql`${table.anchorDay} between 1 and 31`),
@@ -388,7 +398,10 @@ export const operation = pgTable(
     // A transfer may have neither (its description is optional); it never has a category or a payee.
     // A slot exists once per Schedule: the refill is idempotent and a moved or deleted Occurrence is not created again.
     // Partial: an ordinary operation (the other 99.9 %) adds no entry to this index.
-    uniqueIndex("operation_schedule_slot").on(table.scheduleId, table.slot).where(sql`${table.scheduleId} is not null`),
+    // A Transfer holds its slot on both sides: only its source side (negative) is counted.
+    // The Occurrences of a Schedule (the unique index below leaves the target sides out, so a lookup by Schedule cannot use it).
+    index("operation_schedule").on(table.scheduleId, table.slot).where(sql`${table.scheduleId} is not null`),
+    uniqueIndex("operation_schedule_slot").on(table.scheduleId, table.slot).where(sql`${table.scheduleId} is not null and (${table.transferId} is null or ${table.amount} < 0)`),
     check("operation_description_or_payee", sql`${table.description} is not null or ${table.payeeId} is not null or ${table.transferId} is not null`),
     check("operation_transfer_plain", sql`${table.transferId} is null or (${table.categoryId} is null and ${table.payeeId} is null)`),
     // The two sides of a transfer, and the transfers of an account (index-only count for the deletion dialog).

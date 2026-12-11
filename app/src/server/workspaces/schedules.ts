@@ -70,13 +70,13 @@ export function refillWorkspace(scope: WorkspaceScope, today: string): Promise<n
       if (slots.length === 0) continue;
       // The total of the workspace (a scan of all its operations) is read once, and only when something is missing.
       room ??= await headroom(accounts, operations);
-      const growth = BigInt(Math.abs(s.amount)) * BigInt(slots.length);
+      const growth = BigInt(Math.abs(s.amount)) * BigInt(slots.length) * (s.targetAccountId ? 2n : 1n);
       if (growth > room) {
         console.warn(`Schedule ${s.id} not refilled: its Occurrences would leave the safe balance range`);
         continue;
       }
       const made = await schedules.materialize(s.id, slots);
-      room -= BigInt(Math.abs(s.amount)) * BigInt(made);
+      room -= BigInt(Math.abs(s.amount)) * BigInt(made) * (s.targetAccountId ? 2n : 1n);
       created += made;
     }
     return created;
@@ -125,9 +125,9 @@ export function startRefillTimer({ refill, today, everyMs = 86_400_000, timers }
 type Locked = { accounts: AccountQueries; operations: OperationQueries; schedules: ScheduleQueries };
 
 /** Creates the Schedule and its Occurrences up to the horizon, in the caller's transaction. */
-async function insertSchedule(
+export async function insertSchedule(
   { accounts, operations, schedules }: Locked,
-  content: Pick<ScheduleInput, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId">,
+  content: Pick<ScheduleInput, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId" | "targetAccountId">,
   startDate: string,
   rule: Rule,
   today: string,
@@ -138,7 +138,8 @@ async function insertSchedule(
   if (slots.length === 0) return fail("start_beyond_horizon", 422);
   if (slots.length > SLOTS_MAX) return fail("too_many_occurrences", 422);
   // The adopted operation is already counted in the balances.
-  const growth = Math.abs(content.amount) * (slots.length - (adopt ? 1 : 0));
+  // A Transfer adds its absolute amount to the total twice (both sides).
+  const growth = Math.abs(content.amount) * (slots.length - (adopt ? 1 : 0)) * (content.targetAccountId ? 2 : 1);
   if (!(await staysInRange(accounts, operations, growth))) return fail("balance_out_of_range", 409);
   const row = await schedules.insert(input);
   if (!row) return fail("account_not_found", 404);
@@ -238,16 +239,21 @@ export function createRepeatedOperation(scope: WorkspaceScope, input: OperationF
 /**
  * Makes an existing operation the first Occurrence of a new Schedule (its date is the start; the operation is kept, not
  * duplicated) and creates the following ones up to the horizon. `Estimated`, frequency, interval and end come from `input`.
- * 409 `transfer_side` for one side of a transfer, 409 `already_recurring` for an Occurrence.
+ * One side of a transfer makes the whole transfer the first Occurrence of a Schedule of Transfers. 409 `already_recurring` for an Occurrence.
  */
 export function repeatOperation(scope: WorkspaceScope, operationId: string, input: RuleFields, today = utcToday()): Promise<Outcome<{ schedule: ScheduleView; occurrenceCount: number }>> {
-  return scope.locked(async (accounts, operations, _c, _s, _p, _t, schedules) => {
+  return scope.locked(async (accounts, operations, _c, _s, _p, transfers, schedules) => {
     const current = await operations.get(operationId);
     if (!current) return fail("operation_not_found", 404);
-    if (current.transfer) return fail("transfer_side", 409);
     if (current.scheduleId) return fail("already_recurring", 409);
     const rule = parseRule(input, current.date);
     if (!rule.ok) return rule;
+    if (current.transfer) {
+      // One side of a Transfer: the whole Transfer becomes the first Occurrence of a Schedule of Transfers.
+      const whole = await transfers.get(current.transfer.id);
+      if (!whole) return fail("operation_not_found", 404);
+      return insertSchedule({ accounts, operations, schedules }, { accountId: whole.sourceAccountId, targetAccountId: whole.targetAccountId, amount: whole.amount, description: whole.description, payeeId: null, categoryId: null, subcategoryId: null }, whole.date, rule.value, today, whole.sourceOperationId);
+    }
     const { accountId, amount, description, payeeId, categoryId, subcategoryId } = current;
     return insertSchedule({ accounts, operations, schedules }, { accountId, amount, description, payeeId, categoryId, subcategoryId }, current.date, rule.value, today, operationId);
   });

@@ -3,7 +3,8 @@ import { dayAfter, dayBefore, firstOpenSlot, horizonOf, isSettled, slotsUntil } 
 import { staysInRange } from "./balance-range";
 import { deleteOperation, parseOperationFields, updateChecked, insertChecked, type OperationWriteQueries } from "./operations";
 import { check, parseRule, SLOTS_MAX, utcToday, type RuleFields } from "./schedules";
-import type { OccurrenceContent, OperationInput, OperationView, ScheduleQueries, ScheduleView, WorkspaceScope } from "./scoped";
+import { applyTransferUpdate, checkTransferContent, parseTransferFields } from "./transfers";
+import type { OccurrenceContent, OperationInput, OperationView, ScheduleQueries, ScheduleView, TransferInput, TransferQueries, TransferView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
 /**
@@ -16,7 +17,7 @@ import type { Failure, Outcome } from "./service";
 export const SCOPES = ["occurrence", "following", "upcoming"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Queries = OperationWriteQueries & { schedules: ScheduleQueries };
+type Queries = OperationWriteQueries & { schedules: ScheduleQueries; transfers: TransferQueries };
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
@@ -30,8 +31,8 @@ class Rollback extends Error {
 /** Runs `fn` under the workspace lock; a failed outcome rolls the whole transaction back (a plain return would commit it). */
 function transact<T>(scope: WorkspaceScope, fn: (q: Queries) => Promise<Outcome<T>>): Promise<Outcome<T>> {
   return scope
-    .locked(async (accounts, operations, categories, subcategories, payees, _transfers, schedules) => {
-      const out = await fn({ accounts, operations, categories, subcategories, payees, schedules });
+    .locked(async (accounts, operations, categories, subcategories, payees, transfers, schedules) => {
+      const out = await fn({ accounts, operations, categories, subcategories, payees, schedules, transfers });
       if (!out.ok) throw new Rollback(out);
       return out;
     })
@@ -55,6 +56,7 @@ function parseToday(raw: unknown): Outcome<string> {
 
 const contentOf = (o: OperationView | ScheduleView): OccurrenceContent => ({
   accountId: o.accountId,
+  ...("targetAccountId" in o ? { targetAccountId: o.targetAccountId } : {}),
   amount: o.amount,
   description: o.description,
   payeeId: o.payeeId,
@@ -62,19 +64,19 @@ const contentOf = (o: OperationView | ScheduleView): OccurrenceContent => ({
   subcategoryId: o.subcategoryId,
 });
 
-const CONTENT_KEYS = ["accountId", "amount", "description", "payeeId", "categoryId", "subcategoryId"] as const;
+const CONTENT_KEYS = ["accountId", "targetAccountId", "amount", "description", "payeeId", "categoryId", "subcategoryId"] as const;
 
 type Split = { schedule: ScheduleView; created: number; removed: number; detached: number };
 
 interface SplitRequest {
-  /** What the new Schedule receives, over `base`. */
-  content: Partial<OperationInput>;
+  /** What the new Schedule receives, over `base`. For a Transfer: `accountId` is the source, `amount` is absolute. */
+  content: Partial<OperationInput> & { targetAccountId?: string };
   base: OccurrenceContent;
   /** The new first slot; the cut itself when absent. */
   startDate?: string;
   rule: RuleFields;
-  /** The Occurrence the user edited, which becomes the first of the new Schedule. */
-  edited?: { id: string; cleared?: boolean };
+  /** The Occurrence the user edited, which becomes the first of the new Schedule (`id`: its operation, its source side for a Transfer). */
+  edited?: { id: string; transferId?: string; cleared?: boolean };
 }
 
 /**
@@ -106,9 +108,14 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
   const ruleChanged = startMoved || rule.value.frequency !== old.frequency || rule.value.interval !== old.interval;
   const anchorDay = startMoved ? Number(startDate.slice(8, 10)) : old.anchorDay;
 
-  const filed = await check(q.accounts, q.categories, q.subcategories, q.payees, merged);
+  const isTransfer = merged.targetAccountId != null;
+  let filed: Outcome<Awaited<ReturnType<typeof check>> extends Outcome<infer V> ? V : never>;
+  if (isTransfer) {
+    const t = await checkTransferContent(q.accounts, { accountId: merged.accountId, targetAccountId: merged.targetAccountId as string, amount: merged.amount, description: merged.description ?? null });
+    filed = t.ok ? { ok: true, value: { ...t.value, payeeId: null, categoryId: null, subcategoryId: null } } : t;
+  } else filed = await check(q.accounts, q.categories, q.subcategories, q.payees, merged);
   if (!filed.ok) return filed;
-  if (merged.accountId !== old.accountId) {
+  if (!isTransfer && merged.accountId !== old.accountId) {
     const [from, to] = [await q.accounts.get(old.accountId), await q.accounts.get(merged.accountId)];
     if (from && to && from.currency !== to.currency) return fail("currency_mismatch", 409);
   }
@@ -152,7 +159,21 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
   }
   if (req.edited) {
     const confirmedNow = req.edited.cleared === true;
-    const edited = await q.operations.update(req.edited.id, { ...merged, estimated: confirmedNow ? false : next.estimated, ...(ruleChanged ? { date: startDate } : {}), ...(req.edited.cleared === undefined ? {} : { cleared: req.edited.cleared }) });
+    const estimated = confirmedNow ? false : next.estimated;
+    let edited: { date: string } | undefined;
+    if (req.edited.transferId) {
+      const wrote = await applyTransferUpdate(q, req.edited.transferId, {
+        sourceAccountId: merged.accountId,
+        targetAccountId: merged.targetAccountId as string,
+        amount: merged.amount,
+        description: merged.description ?? null,
+        estimated,
+        ...(ruleChanged ? { date: startDate } : {}),
+        ...(req.edited.cleared === undefined ? {} : { cleared: req.edited.cleared }),
+      });
+      if (!wrote.ok) return wrote;
+      edited = wrote.value;
+    } else edited = await q.operations.update(req.edited.id, { ...merged, estimated, ...(ruleChanged ? { date: startDate } : {}), ...(req.edited.cleared === undefined ? {} : { cleared: req.edited.cleared }) });
     if (!edited) return fail("operation_not_found", 404);
     if (ruleChanged) {
       if ((await q.schedules.occurrences(next.id)).some((o) => o.slot === startDate)) return fail("slot_taken", 409);
@@ -281,7 +302,7 @@ type EditBody = Record<string, unknown>;
 
 /** Whether the request changes something of the Occurrence other than Cleared: that is what makes an exception. */
 const changesContent = (before: OperationView, after: OperationView) =>
-  before.date !== after.date || CONTENT_KEYS.some((k) => before[k] !== after[k]) || (before.estimated !== after.estimated && !(after.cleared && !before.cleared));
+  before.date !== after.date || CONTENT_KEYS.some((k) => k !== "targetAccountId" && before[k] !== after[k]) || (before.estimated !== after.estimated && !(after.cleared && !before.cleared));
 
 /**
  * `PATCH /operations/:id`, with or without a scope. For an ordinary operation (no Schedule) a scope is a 422
@@ -303,6 +324,7 @@ export async function editOperation(scope: WorkspaceScope, id: string, input: Ed
     if (asked.value !== undefined) return fail("scope_not_applicable", 422);
     return transact(scope, (q) => updateChecked(q, id, parsed.value));
   }
+  if (peek.transfer) return fail("transfer_side", 409);
   const mode = asked.value ?? "occurrence";
   if (mode === "occurrence") {
     return transact(scope, async (q) => {
@@ -354,18 +376,111 @@ export async function updateSchedule(scope: WorkspaceScope, id: string, input: E
   const { today: rawToday, startDate, frequency, interval, endDate, occurrences, estimated, ...fields } = input;
   const today = parseToday(rawToday);
   if (!today.ok) return today;
-  const parsed = parseOperationFields(fields);
-  if (!parsed.ok) return parsed;
   if (startDate !== undefined && !isValidDay(startDate)) return fail("invalid_date", 400);
   const rule = { frequency, interval, endDate, occurrences, estimated };
-  if (Object.keys(parsed.value).length === 0 && Object.values(rule).every((v) => v === undefined) && startDate === undefined) return fail("nothing_to_change", 400);
   return transact(scope, async (q) => {
     const old = await q.schedules.get(id);
     if (!old) return fail("schedule_not_found", 404);
+    // A Schedule of Transfers takes the fields of a transfer (`sourceAccountId`, `targetAccountId`, absolute `amount`, `description`).
+    const parsed = old.targetAccountId === null ? parseOperationFields(fields) : transferContent(fields);
+    if (!parsed.ok) return parsed;
+    if (Object.keys(parsed.value).length === 0 && Object.values(rule).every((v) => v === undefined) && startDate === undefined) return fail("nothing_to_change", 400);
     const from = firstOpenSlot(await q.schedules.occurrences(id), today.value);
     if (from === undefined) return fail("no_upcoming_occurrence", 422);
     const { date: _date, cleared: _cleared, ...content } = parsed.value;
     return split(q, old, from, { content, base: contentOf(old), startDate: startDate as string | undefined, rule }, today.value, serverToday);
+  });
+}
+
+type TransferContentChanges = Partial<OperationInput> & { targetAccountId?: string };
+
+/** The fields of a transfer as the content of a Schedule of Transfers: `sourceAccountId` is the `accountId` of the content. */
+function transferContent(fields: EditBody): Outcome<TransferContentChanges> {
+  const { cleared: _cleared, date, ...rest } = fields;
+  const parsed = parseTransferFields({ ...rest, date });
+  if (!parsed.ok) return parsed;
+  const { sourceAccountId, targetAccountId, amount, description, estimated, date: d } = parsed.value;
+  const out: TransferContentChanges = {};
+  if (sourceAccountId !== undefined) out.accountId = sourceAccountId;
+  if (targetAccountId !== undefined) out.targetAccountId = targetAccountId;
+  if (amount !== undefined) out.amount = amount;
+  if (description !== undefined) out.description = description;
+  if (estimated !== undefined) out.estimated = estimated;
+  if (d !== undefined) out.date = d;
+  return { ok: true, value: out };
+}
+
+/** Whether the request changes something of the Transfer other than Cleared: that is what makes an exception. */
+const transferChanged = (a: TransferView, b: TransferView) =>
+  a.date !== b.date || a.sourceAccountId !== b.sourceAccountId || a.targetAccountId !== b.targetAccountId || a.amount !== b.amount || a.description !== b.description || (a.estimated !== b.estimated && !(b.cleared && !a.cleared));
+
+const transferContentOf = (t: TransferView): OccurrenceContent => ({
+  accountId: t.sourceAccountId,
+  targetAccountId: t.targetAccountId,
+  amount: t.amount,
+  description: t.description,
+  payeeId: null,
+  categoryId: null,
+  subcategoryId: null,
+});
+
+/**
+ * `PATCH /transfers/:id`, with or without a scope: as `editOperation` for a Transfer, which is always written as a
+ * whole. An ordinary transfer with a scope is a 422 `scope_not_applicable`. Answers the transfer, and with `following`
+ * or `upcoming` also `schedule`.
+ */
+export async function editTransfer(scope: WorkspaceScope, id: string, input: EditBody, serverToday = utcToday()): Promise<Outcome<TransferView & { schedule?: ScheduleView }>> {
+  const { scope: rawScope, today: rawToday, repeat, ...fields } = input;
+  const asked = parseScope(rawScope);
+  if (!asked.ok) return asked;
+  const parsed = parseTransferFields(fields);
+  if (!parsed.ok) return parsed;
+  if (repeat !== undefined && (repeat === null || typeof repeat !== "object" || Array.isArray(repeat))) return fail("invalid_repeat", 400);
+  if (Object.keys(parsed.value).length === 0 && repeat === undefined) return fail("nothing_to_change", 400);
+  const peek = await scope.transfers.get(id);
+  if (!peek) return fail("transfer_not_found", 404);
+  if (!peek.scheduleId) {
+    if (asked.value !== undefined) return fail("scope_not_applicable", 422);
+    return transact(scope, (q) => applyTransferUpdate(q, id, parsed.value));
+  }
+  const mode = asked.value ?? "occurrence";
+  if (mode === "occurrence") {
+    return transact(scope, async (q) => {
+      const before = await q.transfers.get(id);
+      if (!before) return fail("transfer_not_found", 404);
+      const out = await applyTransferUpdate(q, id, parsed.value);
+      if (!out.ok || !before.scheduleId || !before.slot || before.exception || !transferChanged(before, out.value)) return out;
+      await q.schedules.attach(before.sourceOperationId, { scheduleId: before.scheduleId, slot: before.slot, exception: true });
+      return { ok: true, value: { ...out.value, exception: true } };
+    });
+  }
+  const today = parseToday(rawToday);
+  if (!today.ok) return today;
+  return transact(scope, async (q) => {
+    const t = await q.transfers.get(id);
+    if (!t?.scheduleId || !t.slot) return fail("transfer_not_found", 404);
+    const settled = isSettled(t, today.value);
+    if (mode === "following" && settled) return fail("scope_not_applicable", 422);
+    if (mode === "upcoming" && !settled) return fail("scope_not_applicable", 422);
+    const old = await q.schedules.get(t.scheduleId);
+    if (!old) return fail("schedule_not_found", 404);
+    const rule = (repeat ?? {}) as RuleFields;
+    let out: Outcome<Split>;
+    if (mode === "following") {
+      const moved = parsed.value.date !== undefined && parsed.value.date !== t.date;
+      const { date: _date, cleared, sourceAccountId, ...rest } = parsed.value;
+      const content = { ...rest, ...(sourceAccountId === undefined ? {} : { accountId: sourceAccountId }) } as TransferContentChanges;
+      out = await split(q, old, t.slot, { content, base: transferContentOf(t), startDate: moved ? parsed.value.date : undefined, rule, edited: { id: t.sourceOperationId, transferId: id, cleared } }, today.value, serverToday);
+    } else {
+      const from = firstOpenSlot(await q.schedules.occurrences(old.id), today.value);
+      if (from === undefined) return fail("no_upcoming_occurrence", 422);
+      const { date: _date, cleared: _cleared, sourceAccountId, ...rest } = parsed.value;
+      const content = { ...rest, ...(sourceAccountId === undefined ? {} : { accountId: sourceAccountId }) } as TransferContentChanges;
+      out = await split(q, old, from, { content, base: contentOf(old), rule }, today.value, serverToday);
+    }
+    if (!out.ok) return out;
+    const row = await q.transfers.get(id);
+    return row ? { ok: true, value: { ...row, schedule: out.value.schedule } } : fail("transfer_not_found", 404);
   });
 }
 
@@ -413,19 +528,56 @@ export async function removeOperation(scope: WorkspaceScope, id: string, query: 
     const op = await q.operations.get(id);
     if (!op?.scheduleId || !op.slot) return fail("operation_not_found", 404);
     if (op.transfer) return fail("transfer_side", 409);
-    if (mode === "occurrence") {
-      await q.operations.remove(id);
-      await q.schedules.skip(op.scheduleId, op.slot);
-      return { ok: true, value: { deleted: 1, detached: 0, scheduleId: op.scheduleId, scheduleDeleted: false } };
-    }
-    const settled = isSettled(op, todayArg.value);
-    if ((mode === "following") === settled) return fail("scope_not_applicable", 422);
-    const old = await q.schedules.get(op.scheduleId);
-    if (!old) return fail("schedule_not_found", 404);
-    const from = mode === "following" ? op.slot : firstOpenSlot(await q.schedules.occurrences(old.id), todayArg.value);
-    if (from === undefined) return fail("no_upcoming_occurrence", 422);
-    const out = await endFrom(q, old, from, todayArg.value);
-    return { ok: true, value: { deleted: out.deleted, detached: out.detached, scheduleId: out.scheduleDeleted ? null : old.id, scheduleDeleted: out.scheduleDeleted } };
+    return removeOccurrence(q, { scheduleId: op.scheduleId, slot: op.slot, date: op.date, cleared: op.cleared, remove: async () => void (await q.operations.remove(id)) }, mode, todayArg.value);
+  });
+}
+
+interface Subject {
+  scheduleId: string;
+  slot: string;
+  date: string;
+  cleared: boolean;
+  /** Deletes the Occurrence itself (both operations of a Transfer). */
+  remove: () => Promise<void>;
+}
+
+/** The scopes of a deletion, for an Occurrence of operations or of Transfers. */
+async function removeOccurrence(q: Queries, subject: Subject, mode: Scope, today: string): Promise<Outcome<Deleted>> {
+  if (mode === "occurrence") {
+    await subject.remove();
+    await q.schedules.skip(subject.scheduleId, subject.slot);
+    return { ok: true, value: { deleted: 1, detached: 0, scheduleId: subject.scheduleId, scheduleDeleted: false } };
+  }
+  const settled = isSettled(subject, today);
+  if ((mode === "following") === settled) return fail("scope_not_applicable", 422);
+  const old = await q.schedules.get(subject.scheduleId);
+  if (!old) return fail("schedule_not_found", 404);
+  const from = mode === "following" ? subject.slot : firstOpenSlot(await q.schedules.occurrences(old.id), today);
+  if (from === undefined) return fail("no_upcoming_occurrence", 422);
+  const out = await endFrom(q, old, from, today);
+  return { ok: true, value: { deleted: out.deleted, detached: out.detached, scheduleId: out.scheduleDeleted ? null : old.id, scheduleDeleted: out.scheduleDeleted } };
+}
+
+/**
+ * `DELETE /transfers/:id`, with or without a scope (`?scope=&today=`), as `removeOperation` for a Transfer (both sides
+ * go together). An ordinary transfer answers null, and 422 `scope_not_applicable` when a scope is given.
+ */
+export async function removeTransfer(scope: WorkspaceScope, id: string, query: { scope?: unknown; today?: unknown }): Promise<Outcome<Deleted | null>> {
+  const asked = parseScope(query.scope);
+  if (!asked.ok) return asked;
+  const peek = await scope.transfers.get(id);
+  if (!peek) return fail("transfer_not_found", 404);
+  if (!peek.scheduleId) {
+    if (asked.value !== undefined) return fail("scope_not_applicable", 422);
+    return transact(scope, async (q) => ((await q.transfers.remove(id)) ? { ok: true, value: null } : fail("transfer_not_found", 404)));
+  }
+  const mode = asked.value ?? "occurrence";
+  const todayArg = mode === "occurrence" ? ({ ok: true, value: "" } as const) : parseToday(query.today);
+  if (!todayArg.ok) return todayArg;
+  return transact(scope, async (q) => {
+    const t = await q.transfers.get(id);
+    if (!t?.scheduleId || !t.slot) return fail("transfer_not_found", 404);
+    return removeOccurrence(q, { scheduleId: t.scheduleId, slot: t.slot, date: t.date, cleared: t.cleared, remove: async () => void (await q.transfers.remove(id)) }, mode, todayArg.value);
   });
 }
 
@@ -484,5 +636,31 @@ export function restoreOccurrence(scope: WorkspaceScope, input: EditBody): Promi
     await q.schedules.attach(made.value.id, { scheduleId, slot, exception: exception ?? false });
     const row = await q.operations.get(made.value.id);
     return row ? { ok: true, value: row } : fail("operation_not_found", 404);
+  });
+}
+
+
+/** As `restoreOccurrence` for a Transfer (`POST /transfers` with `restore`): both operations come back, attached at that slot. */
+export function restoreTransferOccurrence(scope: WorkspaceScope, input: EditBody): Promise<Outcome<TransferView>> {
+  const { restore, ...fields } = input;
+  if (restore === null || typeof restore !== "object" || Array.isArray(restore)) return Promise.resolve(fail("invalid_restore", 400));
+  const { scheduleId, slot, exception } = restore as { scheduleId?: unknown; slot?: unknown; exception?: unknown };
+  if (typeof scheduleId !== "string" || scheduleId === "") return Promise.resolve(fail("schedule_not_found", 404));
+  if (!isValidDay(slot)) return Promise.resolve(fail("invalid_slot", 400));
+  if (exception !== undefined && typeof exception !== "boolean") return Promise.resolve(fail("invalid_restore", 400));
+  const parsed = parseTransferFields(fields);
+  if (!parsed.ok) return Promise.resolve(parsed);
+  const { sourceAccountId, targetAccountId, amount, date, description, cleared, estimated } = parsed.value;
+  if (sourceAccountId === undefined || targetAccountId === undefined || amount === undefined || date === undefined) return Promise.resolve(fail("invalid_amount", 400));
+  return transact(scope, async (q) => {
+    const sched = await q.schedules.get(scheduleId);
+    if (!sched || sched.targetAccountId === null) return fail("schedule_not_found", 404);
+    if (!(await q.schedules.unskip(scheduleId, slot))) return fail("slot_not_skipped", 409);
+    const full: TransferInput = { sourceAccountId, targetAccountId, amount, date, description: description ?? null, cleared: cleared ?? false, estimated: cleared ? false : (estimated ?? false) };
+    const made = await q.transfers.insert(full);
+    if (!made) return fail("account_not_found", 404);
+    await q.schedules.attach(made.sourceOperationId, { scheduleId, slot, exception: exception ?? false });
+    const row = await q.transfers.get(made.id);
+    return row ? { ok: true, value: row } : fail("transfer_not_found", 404);
   });
 }

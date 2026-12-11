@@ -23,8 +23,10 @@ export async function listAccounts(scope: WorkspaceScope): Promise<AccountView[]
 }
 
 export interface AccountWithBalances extends AccountView {
-  /** Transfers with this account as source or target: they become plain operations when it is deleted. */
+  /** Transfers with this account as source or target that become plain operations on the other account when it is deleted. */
   transferCount: number;
+  /** Upcoming Occurrences of recurring transfers (dated `today` or later, not cleared): they are deleted with the account. */
+  upcomingTransferCount: number;
   /** Opening balance plus the operations dated up to and including `today`. */
   balance: number;
   /** Opening balance plus the cleared operations, whatever their date. */
@@ -61,12 +63,13 @@ export async function listAccountsWithBalances(
   const today = query.today;
   if (query.until !== undefined && (!isDateText(query.until) || query.until < today)) return fail("invalid_until", 400);
   const until = query.until as string | undefined;
-  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until }), scope.transfers.countByAccount()]);
+  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until }), scope.transfers.countByAccount(today)]);
   const withBalances = accounts.map((a): AccountWithBalances => {
     const s = sums.get(a.id);
     return {
       ...a,
-      transferCount: transfers.get(a.id) ?? 0,
+      transferCount: transfers.get(a.id)?.plain ?? 0,
+      upcomingTransferCount: transfers.get(a.id)?.upcoming ?? 0,
       balance: safe(a.openingBalance + (s?.upToToday ?? 0)),
       clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
       projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
@@ -153,11 +156,19 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
  * Deletes an account for good, once the typed name matches. The last account of a workspace can go too. The other side
  * of each of its transfers becomes a plain operation ("Virement vers/depuis <name>"), in the same transaction.
  */
-export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown): Promise<Outcome<null>> {
-  return scope.locked(async (accounts, _operations, _categories, _subcategories, _payees, transfers): Promise<Outcome<null>> => {
+export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown, todayRaw?: unknown): Promise<Outcome<null>> {
+  return scope.locked(async (accounts, _operations, _categories, _subcategories, _payees, transfers, schedules): Promise<Outcome<null>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
     if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);
+    // The Schedules of Transfers that end at this account go with it (the database cascades them): their open Occurrences
+    // first, both sides, so that no future Transfer is left on the other account. The Settled ones stay as ordinary transfers.
+    // The browser's today (the dialog counted with it): without it "open" has no meaning, so it is required then.
+    const touched = (await schedules.list()).filter((s) => s.targetAccountId !== null && (s.accountId === id || s.targetAccountId === id));
+    if (touched.length > 0) {
+      if (!isDateText(todayRaw)) return fail("invalid_today", 400);
+      for (const s of touched) await schedules.removeOpen(s.id, { fromSlot: "0001-01-01", today: todayRaw, exceptions: true });
+    }
     await transfers.detachAccount(id, current.name);
     await accounts.remove(id);
     return { ok: true, value: null };

@@ -182,12 +182,13 @@ test("an existing operation becomes the first Occurrence, without a duplicate", 
   expect([again.status, again.body.error]).toEqual([409, "already_recurring"]);
 });
 
-test("a transfer side cannot be repeated yet", async () => {
+test("a transfer side repeats the whole transfer: it is the first Occurrence, with no 409 (see transfer-schedules.test.ts)", async () => {
   const { f, account, api, w } = await fresh();
   const [a, b] = [await account(f.a, "A"), await account(f.a, "B")];
   const t = (await api(f.a, "POST", `${w(f.a)}/transfers`, { sourceAccountId: a, targetAccountId: b, amount: 1000, date: "2026-12-05" })).body;
-  const res = await api(f.a, "POST", `${w(f.a)}/operations/${t.sourceOperationId}/repeat`, { frequency: "month" });
-  expect([res.status, res.body.error]).toEqual([409, "transfer_side"]);
+  const res = await api(f.a, "POST", `${w(f.a)}/operations/${t.sourceOperationId}/repeat`, { frequency: "month", occurrences: 2 });
+  expect([res.status, res.body.occurrenceCount]).toEqual([201, 2]);
+  expect((await api(f.a, "POST", `${w(f.a)}/operations/${t.targetOperationId}/repeat`, { frequency: "month" })).body.error).toBe("already_recurring");
 });
 
 test("an operation created with 'repeat' is the first Occurrence and is what comes back", async () => {

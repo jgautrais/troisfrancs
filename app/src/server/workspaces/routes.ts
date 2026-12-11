@@ -14,12 +14,12 @@ import {
 } from "./categories";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation } from "./operations";
-import { editOperation, occurrenceScopes, removeOperation, listSchedulesAt, removeSchedule, restoreOccurrence, scheduleScopes, stopSchedule, updateSchedule } from "./schedule-edits";
+import { editOperation, editTransfer, occurrenceScopes, removeOperation, listSchedulesAt, removeSchedule, removeTransfer, restoreOccurrence, restoreTransferOccurrence, scheduleScopes, stopSchedule, updateSchedule } from "./schedule-edits";
 import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { summaryRoutes } from "./summary";
-import { createTransfer, deleteTransfer, updateTransfer } from "./transfers";
+import { createRepeatedTransfer, createTransfer } from "./transfers";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
 
@@ -96,9 +96,10 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.patch("/:id/accounts/:accountId", async (c) =>
     respond(c, await updateAccount(c.get("scope"), c.req.param("accountId"), await body(c))),
   );
-  routes.delete("/:id/accounts/:accountId", async (c) =>
-    respond(c, await deleteAccount(c.get("scope"), c.req.param("accountId"), (await body(c)).name)),
-  );
+  routes.delete("/:id/accounts/:accountId", async (c) => {
+    const input = await body(c);
+    return respond(c, await deleteAccount(c.get("scope"), c.req.param("accountId"), input.name, input.today));
+  });
 
   routes.get("/:id/categories", async (c) => c.json(await categoryOverview(c.get("scope"))));
   routes.post("/:id/categories", async (c) => respond(c, await createCategory(c.get("scope"), await body(c)), 201));
@@ -148,11 +149,22 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.delete("/:id/operations/:operationId", async (c) =>
     respond(c, await removeOperation(c.get("scope"), c.req.param("operationId"), { scope: c.req.query("scope"), today: c.req.query("today") })),
   );
-  routes.post("/:id/transfers", async (c) => respond(c, await createTransfer(c.get("scope"), await body(c)), 201));
-  routes.patch("/:id/transfers/:transferId", async (c) =>
-    respond(c, await updateTransfer(c.get("scope"), c.req.param("transferId"), await body(c))),
+  routes.post("/:id/transfers", async (c) => {
+    const input = await body(c);
+    const scope = c.get("scope");
+    if ("restore" in input) return respond(c, await restoreTransferOccurrence(scope, input), 201);
+    return respond(c, await ("repeat" in input ? createRepeatedTransfer(scope, input, today()) : createTransfer(scope, input)), 201);
+  });
+  routes.post("/:id/transfers/:transferId/repeat", async (c) => {
+    const scope = c.get("scope");
+    const found = await scope.transfers.get(c.req.param("transferId"));
+    if (!found) return respond(c, { ok: false, error: "transfer_not_found", status: 404 });
+    return respond(c, await repeatOperation(scope, found.sourceOperationId, await body(c), today()), 201);
+  });
+  routes.patch("/:id/transfers/:transferId", async (c) => respond(c, await editTransfer(c.get("scope"), c.req.param("transferId"), await body(c), today())));
+  routes.delete("/:id/transfers/:transferId", async (c) =>
+    respond(c, await removeTransfer(c.get("scope"), c.req.param("transferId"), { scope: c.req.query("scope"), today: c.req.query("today") })),
   );
-  routes.delete("/:id/transfers/:transferId", async (c) => respond(c, await deleteTransfer(c.get("scope"), c.req.param("transferId"))));
   routes.route("/", operationsListRoutes());
   routes.route("/", summaryRoutes());
 

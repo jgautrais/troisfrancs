@@ -84,6 +84,9 @@ test("creates both sides in one request: source negative, target positive, same 
     estimated: false,
     sourceOperationId: expect.any(String),
     targetOperationId: expect.any(String),
+    scheduleId: null,
+    slot: null,
+    exception: false,
   });
   const { source, target } = await expectConsistent(res.body.id);
   expect([source.accountId, source.amount, target.accountId, target.amount]).toEqual([a, -12_345, b, 12_345]);

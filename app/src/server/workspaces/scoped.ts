@@ -100,6 +100,10 @@ export interface TransferView {
   estimated: boolean;
   sourceOperationId: string;
   targetOperationId: string;
+  /** The Schedule this transfer is an Occurrence of, its slot and whether it is an exception; null / false for an ordinary transfer. */
+  scheduleId: string | null;
+  slot: string | null;
+  exception: boolean;
 }
 
 export interface TransferInput {
@@ -126,8 +130,12 @@ export interface TransferQueries {
   update(id: string, input: TransferInput): Promise<TransferView | undefined>;
   /** Deletes both sides and the transfer row. */
   remove(id: string): Promise<boolean>;
-  /** Number of transfers of each account (accounts without any are absent from the map). */
-  countByAccount(): Promise<Map<string, number>>;
+  /**
+   * Transfers of each account (accounts without any are absent from the map): `upcoming` are open Occurrences of a recurrence
+   * (dated `today` or later, not cleared), which the deletion of the account deletes; `plain` are all the others, which become
+   * ordinary operations on the other account.
+   */
+  countByAccount(today: string): Promise<Map<string, { plain: number; upcoming: number }>>;
   /**
    * Before the deletion of an account: the other side of each of its transfers becomes an ordinary operation described
    * "Virement vers <name>" (it was the source) or "Virement depuis <name>" (it was the target), and the transfers go.
@@ -139,8 +147,11 @@ export interface TransferQueries {
 /** A Schedule as the API shows it. */
 export interface ScheduleView {
   id: string;
+  /** The account of each Occurrence; the source account for a Schedule of Transfers. */
   accountId: string;
-  /** Signed integer in minor units, what each Occurrence receives. */
+  /** The account the money reaches when each Occurrence is a Transfer (`amount` is then absolute), null for operations. */
+  targetAccountId: string | null;
+  /** Signed integer in minor units, what each Occurrence receives (absolute, above 0, for a Schedule of Transfers). */
   amount: number;
   /** Null when the Schedule has a payee and no description. */
   description: string | null;
@@ -160,7 +171,7 @@ export interface ScheduleView {
 }
 
 /** `anchorDay` is the day of `startDate` when absent. */
-export type ScheduleInput = Omit<ScheduleView, "id" | "anchorDay"> & { anchorDay?: number };
+export type ScheduleInput = Omit<ScheduleView, "id" | "anchorDay" | "targetAccountId"> & { anchorDay?: number; targetAccountId?: string | null };
 
 /** What the edit and delete scopes need to know of an Occurrence. */
 export interface OccurrenceRow {
@@ -172,7 +183,7 @@ export interface OccurrenceRow {
 }
 
 /** The fields an Occurrence takes from its Schedule. */
-export type OccurrenceContent = Pick<ScheduleView, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId">;
+export type OccurrenceContent = Pick<ScheduleView, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId"> & { targetAccountId?: string | null };
 
 export interface ScheduleQueries {
   list(): Promise<ScheduleView[]>;
@@ -187,7 +198,7 @@ export interface ScheduleQueries {
    * idempotent and safe when two processes run it together. Answers how many rows it created.
    */
   materialize(scheduleId: string, slots: readonly string[]): Promise<number>;
-  /** Makes an operation of the workspace the Occurrence of `slot` (its own date) of the Schedule; false when it is none of them. */
+  /** Makes an operation of the workspace (both sides of a transfer, for a Schedule of Transfers) the Occurrence of `slot` (its own date) of the Schedule; false when it is none of them. */
   adopt(scheduleId: string, operationId: string): Promise<boolean>;
   /** Changes the Schedule (workspace references are the caller's to check). Undefined when it does not exist. */
   update(id: string, changes: Partial<ScheduleInput>): Promise<ScheduleView | undefined>;
@@ -195,6 +206,8 @@ export interface ScheduleQueries {
   remove(id: string): Promise<boolean>;
   /** Every Occurrence still attached to the Schedule. */
   occurrences(scheduleId: string): Promise<OccurrenceRow[]>;
+  /** Points every Occurrence (both sides of a Transfer) dated `date` or earlier: Cleared, and no longer estimated (pointing and estimated never go together). Answers how many rows. */
+  settleThrough(scheduleId: string, date: string): Promise<number>;
   /** Deletes the open Occurrences (neither dated before `today` nor Cleared) whose slot is `fromSlot` or later; the exceptions only with `exceptions`. Answers how many. */
   removeOpen(scheduleId: string, query: { fromSlot: string; today: string; exceptions: boolean }): Promise<number>;
   /** Detaches the open exceptions from `fromSlot` on: they become ordinary operations. Answers how many. */
@@ -682,6 +695,7 @@ function accountQueries(db: Pick<Database["db"], "select" | "insert" | "update" 
 const scheduleColumns = {
   id: schedule.id,
   accountId: schedule.accountId,
+  targetAccountId: schedule.targetAccountId,
   amount: schedule.amount,
   description: schedule.description,
   payeeId: schedule.payeeId,
@@ -705,6 +719,8 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
     const [row] = await db.select(scheduleColumns).from(schedule).where(mine(id));
     return row && view(row);
   };
+  /** An Occurrence counts once: a Transfer has two operations, its source side (negative) stands for it. */
+  const oncePerOccurrence = or(isNull(operation.transferId), lt(operation.amount, 0));
   const attached = (scheduleId: string) => and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId));
   /** Open: not dated before `today`, not Cleared (the opposite of Settled), from a slot on. */
   const openFrom = (fromSlot: string, today: string) => and(gte(operation.slot, fromSlot), gte(operation.date, today), eq(operation.cleared, false));
@@ -715,6 +731,7 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
     insert: async (input) => {
       const has = async (rows: Promise<unknown[]>) => (await rows).length > 0;
       if (!(await has(db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, input.accountId)))))) return undefined;
+      if (input.targetAccountId != null && !(await has(db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), eq(financialAccount.id, input.targetAccountId)))))) return undefined;
       if (input.payeeId != null && !(await has(db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, input.payeeId)))))) return undefined;
       if (input.categoryId != null) {
         if (!(await has(db.select({ id: category.id }).from(category).where(and(eq(category.workspaceId, workspaceId), eq(category.id, input.categoryId)))))) return undefined;
@@ -742,6 +759,38 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
       const rule = await get(scheduleId);
       if (!rule || missing.length === 0) return 0;
       let created = 0;
+      if (rule.targetAccountId !== null) {
+        // A Transfer per slot: the transfer row, then both sides. The unique (Schedule, slot) counts the source side only.
+        const target = rule.targetAccountId;
+        for (let i = 0; i < missing.length; i += MATERIALIZE_CHUNK) {
+          const slots = missing.slice(i, i + MATERIALIZE_CHUNK);
+          const ids = slots.map(() => generateId());
+          await db.insert(transfer).values(ids.map((id) => ({ id, workspaceId })));
+          const common = (slot: string, transferId: string) => ({
+            workspaceId,
+            date: slot,
+            description: rule.description,
+            estimated: rule.estimated,
+            transferId,
+            scheduleId,
+            slot,
+          });
+          const made = await db
+            .insert(operation)
+            .values(slots.map((slot, k) => ({ id: generateId(), accountId: rule.accountId, amount: -rule.amount, ...common(slot, ids[k]), createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })))
+            .onConflictDoNothing({ target: [operation.scheduleId, operation.slot], where: sql`${operation.scheduleId} is not null and (${operation.transferId} is null or ${operation.amount} < 0)` })
+            .returning({ transferId: operation.transferId });
+          const kept = new Set(made.map((r) => r.transferId));
+          const lost = ids.filter((id) => !kept.has(id));
+          if (lost.length > 0) await db.delete(transfer).where(inArray(transfer.id, lost));
+          const keptSlots = slots.map((slot, k) => [slot, ids[k]] as const).filter(([, id]) => kept.has(id));
+          if (keptSlots.length > 0) {
+            await db.insert(operation).values(keptSlots.map(([slot, id]) => ({ id: generateId(), accountId: target, amount: rule.amount, ...common(slot, id), createdAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })));
+          }
+          created += made.length;
+        }
+        return created;
+      }
       for (let i = 0; i < missing.length; i += MATERIALIZE_CHUNK) {
         const rows = await db
           .insert(operation)
@@ -764,18 +813,21 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
               updatedAt: sql`clock_timestamp()`,
             })),
           )
-          .onConflictDoNothing({ target: [operation.scheduleId, operation.slot], where: sql`${operation.scheduleId} is not null` })
+          .onConflictDoNothing({ target: [operation.scheduleId, operation.slot], where: sql`${operation.scheduleId} is not null and (${operation.transferId} is null or ${operation.amount} < 0)` })
           .returning({ id: operation.id });
         created += rows.length;
       }
       return created;
     },
     adopt: async (scheduleId, operationId) => {
-      if (!(await get(scheduleId))) return false;
+      const rule = await get(scheduleId);
+      if (!rule) return false;
+      const [op] = await db.select({ transferId: operation.transferId }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId), isNull(operation.scheduleId)));
+      if (!op || (op.transferId !== null) !== (rule.targetAccountId !== null)) return false;
       const rows = await db
         .update(operation)
         .set({ scheduleId, slot: operation.date, updatedAt: new Date() })
-        .where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId), isNull(operation.scheduleId), isNull(operation.transferId)))
+        .where(and(eq(operation.workspaceId, workspaceId), op.transferId === null ? eq(operation.id, operationId) : eq(operation.transferId, op.transferId), isNull(operation.scheduleId)))
         .returning({ id: operation.id });
       return rows.length > 0;
     },
@@ -793,51 +845,58 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
       db
         .select({ id: operation.id, date: operation.date, slot: sql<string>`${operation.slot}`, cleared: operation.cleared, exception: operation.exception })
         .from(operation)
-        .where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId)))
+        .where(and(attached(scheduleId), oncePerOccurrence))
         .orderBy(asc(operation.slot)),
-    removeOpen: async (scheduleId, { fromSlot, today, exceptions }) =>
-      (
-        await db
-          .delete(operation)
-          .where(and(attached(scheduleId), openFrom(fromSlot, today), exceptions ? undefined : eq(operation.exception, false)))
-          .returning({ id: operation.id })
-      ).length,
+    settleThrough: async (scheduleId, date) =>
+      (await db.update(operation).set({ cleared: true, estimated: false, updatedAt: new Date() }).where(and(attached(scheduleId), lte(operation.date, date))).returning({ id: operation.id })).length,
+    removeOpen: async (scheduleId, { fromSlot, today, exceptions }) => {
+      const rows = await db
+        .delete(operation)
+        .where(and(attached(scheduleId), openFrom(fromSlot, today), exceptions ? undefined : eq(operation.exception, false)))
+        .returning({ transferId: operation.transferId, amount: operation.amount });
+      // The Transfers of the Occurrences that went: both sides are deleted, the transfer rows go too.
+      const transferIds = [...new Set(rows.flatMap((r) => (r.transferId === null ? [] : [r.transferId])))];
+      if (transferIds.length > 0) await db.delete(transfer).where(and(eq(transfer.workspaceId, workspaceId), inArray(transfer.id, transferIds)));
+      return rows.filter((r) => r.transferId === null || r.amount < 0).length;
+    },
     detachOpenExceptions: async (scheduleId, { fromSlot, today }) =>
       (
         await db
           .update(operation)
           .set({ scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
           .where(and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, true)))
-          .returning({ id: operation.id })
-      ).length,
+          .returning({ transferId: operation.transferId, amount: operation.amount })
+      ).filter((r) => r.transferId === null || r.amount < 0).length,
     detachAll: async (scheduleId) =>
       (
         await db
           .update(operation)
           .set({ scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
           .where(attached(scheduleId))
-          .returning({ id: operation.id })
-      ).length,
+          .returning({ transferId: operation.transferId, amount: operation.amount })
+      ).filter((r) => r.transferId === null || r.amount < 0).length,
     move: async (fromId, toId, fromSlot) => {
       await db.update(operation).set({ scheduleId: toId }).where(and(attached(fromId), gte(operation.slot, fromSlot)));
       await db.update(scheduleSkippedSlot).set({ scheduleId: toId }).where(and(eq(scheduleSkippedSlot.scheduleId, fromId), gte(scheduleSkippedSlot.slot, fromSlot)));
     },
-    applyContent: async (scheduleId, { fromSlot, today }, content) =>
-      (
-        await db
-          .update(operation)
-          .set({ ...content, updatedAt: new Date() })
-          .where(and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, false)))
-          .returning({ id: operation.id })
-      ).length,
-    attach: async (operationId, to) =>
-      (
-        await db
-          .update(operation)
-          .set(to ? { scheduleId: to.scheduleId, slot: to.slot, exception: to.exception, updatedAt: new Date() } : { scheduleId: null, slot: null, exception: false, updatedAt: new Date() })
-          .where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId)))
-          .returning({ id: operation.id })
-      ).length > 0,
+    applyContent: async (scheduleId, { fromSlot, today }, content) => {
+      const where = and(attached(scheduleId), openFrom(fromSlot, today), eq(operation.exception, false));
+      const { targetAccountId, ...rest } = content;
+      if (targetAccountId == null) return (await db.update(operation).set({ ...rest, updatedAt: new Date() }).where(where).returning({ id: operation.id })).length;
+      // A Transfer: the source side (negative) and the target side (positive) each get their account and sign.
+      const common = { description: rest.description, estimated: rest.estimated, updatedAt: new Date() };
+      const out = await db.update(operation).set({ ...common, accountId: rest.accountId, amount: -Math.abs(rest.amount) }).where(and(where, lt(operation.amount, 0))).returning({ id: operation.id });
+      await db.update(operation).set({ ...common, accountId: targetAccountId, amount: Math.abs(rest.amount) }).where(and(where, gt(operation.amount, 0)));
+      return out.length;
+    },
+    attach: async (operationId, to) => {
+      const set = to ? { scheduleId: to.scheduleId, slot: to.slot, exception: to.exception, updatedAt: new Date() } : { scheduleId: null, slot: null, exception: false, updatedAt: new Date() };
+      // The sides of a Transfer are attached together.
+      const [op] = await db.select({ transferId: operation.transferId }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.id, operationId)));
+      if (!op) return false;
+      await db.update(operation).set(set).where(and(eq(operation.workspaceId, workspaceId), op.transferId === null ? eq(operation.id, operationId) : eq(operation.transferId, op.transferId)));
+      return true;
+    },
     skip: async (scheduleId, slot) => {
       if (!(await get(scheduleId))) return;
       await db.insert(scheduleSkippedSlot).values({ scheduleId, slot }).onConflictDoNothing();
@@ -947,7 +1006,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
     },
     get,
     getOccurrence: async (scheduleId, slot) => {
-      const [row] = await db.select({ id: operation.id }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId), eq(operation.slot, slot)));
+      const [row] = await db.select({ id: operation.id }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.scheduleId, scheduleId), eq(operation.slot, slot), or(isNull(operation.transferId), lt(operation.amount, 0))));
       return row && (await get(row.id));
     },
     update: async (id, changes) => {
@@ -1352,7 +1411,7 @@ function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update
 
 function transferQueries(db: Handle, workspaceId: string): TransferQueries {
   const mine = (id: string) => and(eq(transfer.workspaceId, workspaceId), eq(transfer.id, id));
-  const sides = { id: operation.id, accountId: operation.accountId, amount: operation.amount, date: operation.date, description: operation.description, cleared: operation.cleared, estimated: operation.estimated };
+  const sides = { id: operation.id, accountId: operation.accountId, amount: operation.amount, date: operation.date, description: operation.description, cleared: operation.cleared, estimated: operation.estimated, scheduleId: operation.scheduleId, slot: operation.slot, exception: operation.exception };
   const get = async (id: string): Promise<TransferView | undefined> => {
     const rows = await db
       .select(sides)
@@ -1372,6 +1431,9 @@ function transferQueries(db: Handle, workspaceId: string): TransferQueries {
       estimated: target.estimated,
       sourceOperationId: source.id,
       targetOperationId: target.id,
+      scheduleId: source.scheduleId,
+      slot: source.slot,
+      exception: source.exception,
     };
   };
   const ownsAccounts = async (ids: string[]) =>
@@ -1409,13 +1471,14 @@ function transferQueries(db: Handle, workspaceId: string): TransferQueries {
         await tx.delete(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.transferId, id)));
         return (await tx.delete(transfer).where(mine(id)).returning({ id: transfer.id })).length > 0;
       }),
-    countByAccount: async () => {
+    countByAccount: async (today) => {
+      const open = sql`${operation.scheduleId} is not null and ${operation.date} >= ${today} and not ${operation.cleared}`;
       const rows = await db
-        .select({ accountId: operation.accountId, n: count() })
+        .select({ accountId: operation.accountId, upcoming: sql<number>`count(*) filter (where ${open})`.mapWith(Number), n: count() })
         .from(operation)
         .where(and(eq(operation.workspaceId, workspaceId), isNotNull(operation.transferId)))
         .groupBy(operation.accountId);
-      return new Map(rows.map((r) => [r.accountId, r.n]));
+      return new Map(rows.map((r) => [r.accountId, { plain: r.n - r.upcoming, upcoming: r.upcoming }]));
     },
     detachAccount: async (accountId, accountName) =>
       db.transaction(async (tx) => {
@@ -1431,10 +1494,15 @@ function transferQueries(db: Handle, workspaceId: string): TransferQueries {
           .set({
             description: sql`case when ${operation.amount} < 0 then ${`Virement vers ${accountName}`} else ${`Virement depuis ${accountName}`} end`,
             transferId: null,
+            scheduleId: null,
+            slot: null,
+            exception: false,
             updatedAt: new Date(),
           })
           .where(and(eq(operation.workspaceId, workspaceId), inArray(operation.transferId, ids), ne(operation.accountId, accountId)));
-        // Every remaining side (the deleted account's one) loses its link through ON DELETE SET NULL, then goes with the account.
+        // The deleted account's own sides go first: unlinked they would have no description (a transfer needs none), which the
+        // operation check refuses, whatever the account deletion is about to do with them.
+        await tx.delete(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId), inArray(operation.transferId, ids)));
         await tx.delete(transfer).where(and(eq(transfer.workspaceId, workspaceId), inArray(transfer.id, ids)));
         return ids.length;
       }),
