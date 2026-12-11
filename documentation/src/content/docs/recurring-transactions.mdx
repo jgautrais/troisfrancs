@@ -1,6 +1,6 @@
 ---
 title: Recurring transactions
-description: Repeat a transaction every day, week, month or year, with an end or without, and recognise its occurrences in the lists.
+description: Repeat a transaction every day, week, month or year, recognise its occurrences in the lists, and change or delete one occurrence or the upcoming ones.
 sidebar:
   order: 8.2
 ---
@@ -32,4 +32,35 @@ Some details of the calendar:
 
 In every list of transactions (the page of an account, the **Operations** page, the home page), an occurrence shows a small **↻** icon after its description. Screen readers say "recurrence" after the description, and "exception" when the occurrence was changed on its own.
 
-Open an occurrence and the sheet says "This transaction is part of a recurrence" in place of the **Repeat** switch: an occurrence cannot be repeated again.
+Open an occurrence and the sheet shows a banner in place of the **Repeat** switch, since an occurrence cannot be repeated again. It says "This transaction is part of a recurrence", gives the rule as a sentence with the number of occurrences still to come ("Every month, on day 5, no end · 11 upcoming"), and notes when this occurrence is an **exception**. The button **Edit the recurrence** opens the rule itself (see below).
+
+## Past, cleared and upcoming occurrences
+
+An occurrence is **settled** when its date is before today or when it is **cleared**. A change made to a recurrence never reaches a settled occurrence: what is past or cleared stays as it was recorded. The other occurrences, dated today or later and not cleared, are the **upcoming** ones.
+
+Each occurrence remembers the date it was planned for. Changing its date or its amount makes it an **exception**: it stays part of the recurrence, but it no longer follows the changes made to the recurrence, and the day it was planned for is never created again.
+
+## Change or delete an occurrence
+
+Saving an occurrence you edited, or selecting **Delete** on it, opens a second step of the same sheet, **Apply the changes to** (or **Delete an occurrence**), with a **Scope** to choose. The first option is chosen when the step opens, and each option shows how many occurrences it reaches:
+
+- **This occurrence only**. A change makes it an exception. A deletion removes it and skips its date: it is not created again.
+- **This occurrence and the following**, for an upcoming occurrence. A change cuts the recurrence here: the earlier occurrences keep the old rule, which ends the day before, and a new recurrence starts with this occurrence and your changes. Exceptions that come later keep their own values. A deletion ends the recurrence the day before and deletes this occurrence and all the upcoming ones after it, exceptions included.
+- **The upcoming occurrences**, for a settled occurrence (the one you opened is kept as it is, and only the ones after it are changed or deleted). The change starts at the first occurrence that is not settled. When none is left, this option is disabled.
+
+A sentence under the options states what will happen, for example "11 occurrences will be changed" or "1 occurrence will be deleted". **Back** returns to the form without losing what you typed. For a deletion, the red button names the number, for example **Delete 11 occurrences**, and deletes at once.
+
+After deleting a single occurrence, the message **Transaction deleted.** offers **Undo** for 8 seconds: it brings the occurrence back and its date is no longer skipped. Deleting several occurrences at once cannot be undone.
+
+In the list of a page, the Delete key on a selected occurrence opens the same step.
+
+## Edit the recurrence
+
+**Edit the recurrence**, in the banner of an occurrence, turns the sheet into the editor of the rule. It changes the **upcoming occurrences** only: a note says how many there are and from which date, and repeats that past or cleared occurrences do not change. Opened from a cleared occurrence, it adds that this occurrence stays as it is and that the change starts at the first occurrence that is not cleared.
+
+The fields are the amount, the payee, the description, the category, the account, the date of the **next occurrence**, the rule (every, end) and the **Estimated** default.
+
+- Changing the amount, the description, the category or the account updates the upcoming occurrences that are not exceptions. Exceptions keep their own values.
+- Changing the frequency, the interval or the date of the next occurrence creates the upcoming occurrences again under the new rule. The upcoming exceptions then become ordinary transactions, and the note says how many.
+
+**Save** applies the change at once and a message tells how many occurrences were updated and how many exceptions became ordinary transactions. **Back to the occurrence** returns to the occurrence without saving. A recurrence that has ended, with no upcoming occurrence, cannot be edited this way.
