@@ -9,6 +9,8 @@
     NO_CATEGORY,
     NO_PAYEE,
     activeFilterCount,
+    defaultOperationsTo,
+    groupsByDay,
     apiQuery,
     changeFilter,
     changePage,
@@ -96,19 +98,21 @@
 
   // ---- The view lives in the address ----
   // The page never changes between one account and all of them while the component lives.
+  // The pages of operations, all of them or one account's, open on an upper date: the end of next month.
+  const defaultTo = defaultOperationsTo(today);
   // svelte-ignore state_referenced_locally
-  const initialView = parseView(location.search, { portfolio: accountId === undefined });
+  const initialView = parseView(location.search, { portfolio: accountId === undefined, defaultTo });
   let view = $state<View>(initialView);
   let searchText = $state(initialView.q);
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   function go(next: View, replace = false) {
     view = next;
-    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + viewSearch(next));
+    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + viewSearch(next, { defaultTo }));
   }
 
   function onpopstate() {
-    view = parseView(location.search, { portfolio });
+    view = parseView(location.search, { portfolio, defaultTo });
     searchText = view.q;
   }
 
@@ -134,6 +138,8 @@
   let listVersion = $state(0);
   let list = $state<OperationPage | "error" | null>(null);
   let listBusy = $state(false);
+  /** The list is empty even without its upper date: the page offers to add the first transaction rather than to clear a filter. */
+  let noOperationsAtAll = $state(false);
   const nextList = latestOnly();
 
   // The category tree: the facet, the selector of the dialog and the reconciliation of the address use it.
@@ -210,6 +216,15 @@
         list = result ?? "error";
         // A page past the end (an old address): show the last one.
         if (result && result.operations.length === 0 && result.total > 0 && view.page > 1) go(changePage(view, Math.ceil(result.total / PAGE_SIZE)), true);
+        // Nothing before the default upper date: does anything exist beyond it? If not, this is an empty list, not a filtered one.
+        noOperationsAtAll = false;
+        if (result && result.total === 0 && view.to !== "" && activeFilterCount({ ...view, to: "" }) === 0) {
+          fetchOperationPage(id, apiQuery(accountId, { ...view, to: "" }))
+            .then((all) => {
+              if (isLatest() && all?.total === 0) noOperationsAtAll = true;
+            })
+            .catch(() => {});
+        }
       });
   });
 
@@ -217,7 +232,8 @@
   const total = $derived(list && list !== "error" ? list.total : 0);
   const pages = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const filtered = $derived(activeFilterCount(view) > 0);
-  const grouped = $derived(view.sort === "date" && !filtered);
+  const empty = $derived(total === 0 && (!filtered || noOperationsAtAll));
+  const grouped = $derived(groupsByDay(view));
   const hasBalance = $derived(!portfolio && list && list !== "error" ? list.hasRunningBalance && showsRunningBalance(view) : false);
   /** The account of a new operation: the one of the page, else the one filtered on, else the first of the chosen currency. */
   const newOperationAccountId = $derived(accountId ?? defaultNewAccountId(view, accounts));
@@ -430,7 +446,7 @@
   {#if !portfolio}<h2 class="label mb-3">{m.operations_title()}</h2>{/if}
 
   <!-- Command bar -->
-  {#if !(list && list !== "error" && total === 0 && !filtered)}
+  {#if !(list && list !== "error" && empty)}
     <div class="flex flex-wrap items-end gap-3">
       <div class="field-small min-w-[14rem] flex-1">
         <label class="label" for="operation-search">{m.operation_search_label()}</label>
@@ -539,7 +555,7 @@
     <p class="mt-4 text-ink-muted" role="status">{m.operations_loading()}</p>
   {:else if list === "error"}
     <p role="alert" class="alert alert-danger mt-4">{m.operations_error()}</p>
-  {:else if total === 0 && !filtered}
+  {:else if empty}
     <div class="mt-4 flex flex-col items-center gap-3 py-12 text-center" data-empty="operations">
       <p class="m-0 font-display text-lg font-medium text-ink">{portfolio ? m.operations_all_empty_title() : m.operations_empty_title()}</p>
       <p class="m-0 text-ink-muted">{portfolio ? m.operations_all_empty_help() : m.operations_empty_help()}</p>

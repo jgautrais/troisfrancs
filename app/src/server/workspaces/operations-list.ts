@@ -83,7 +83,8 @@ export function operationsListRoutes() {
     if (query.accountIds !== undefined && !(await ownsAccounts(scope.accounts, query.accountIds))) {
       return c.json({ error: "account_not_found" }, 404);
     }
-    // The balance of a row only means something in the whole account, in date order, unfiltered. `payeeId` is left to
+    // The balance of a row only means something in the whole account, in date order, unfiltered; an upper date `to` is no
+    // filter here (the balance of a row does not depend on the rows after it). `payeeId` is left to
     // `list`: an identifier it ignores (unknown, foreign) is no filter.
     // `balance=no`: the caller never shows it (the page of all the operations), so it is not computed.
     const wantsRunningBalance =
@@ -91,7 +92,6 @@ export function operationsListRoutes() {
       query.accountIds?.length === 1 &&
       query.sort === "date" &&
       query.from === undefined &&
-      query.to === undefined &&
       query.cleared === undefined &&
       query.estimated === undefined &&
       query.direction === undefined &&

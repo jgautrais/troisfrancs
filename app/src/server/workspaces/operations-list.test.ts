@@ -286,12 +286,18 @@ test("running balance: exact on a deep page, only for one account, date sort, no
   const p2 = await list(`accountId=${acc.id}&page=2`);
   expect(p2.body.operations.map((o: any) => o.runningBalance)).toEqual(all.slice(20, 70).reverse().map((o) => o.runningBalance));
   // No account, another sort, a filter: absent and flagged.
-  for (const q of ["", `accountId=${acc.id}&sort=amount`, `accountId=${acc.id}&sort=description`, `accountId=${acc.id}&cleared=no`, `accountId=${acc.id}&q=op`, `accountId=${acc.id}&from=2026-01-01`, `accountId=${acc.id}&to=2026-12-31`, `accountId=${acc.id}&direction=in`, `accountId=${acc.id}&cleared=yes`]) {
+  for (const q of ["", `accountId=${acc.id}&sort=amount`, `accountId=${acc.id}&sort=description`, `accountId=${acc.id}&cleared=no`, `accountId=${acc.id}&q=op`, `accountId=${acc.id}&from=2026-01-01`, `accountId=${acc.id}&direction=in`, `accountId=${acc.id}&cleared=yes`]) {
     const r = await list(q);
     expect(r.body.hasRunningBalance).toBe(false);
     expect(r.body.operations.every((o: any) => o.runningBalance === null)).toBe(true);
   }
-  // `cleared=all` is no filter.
+  // `cleared=all` is no filter, and neither is an upper date: the balances are those of the unbounded read.
+  const bounded = await list(`accountId=${acc.id}&to=2026-12-31`);
+  expect(bounded.body.hasRunningBalance).toBe(true);
+  const unbounded = await list(`accountId=${acc.id}`);
+  const boundedAll = await list(`accountId=${acc.id}&to=2026-12-31`);
+  expect(boundedAll.body.operations.length).toBeGreaterThan(0);
+  for (const row of boundedAll.body.operations.filter((o: any) => unbounded.body.operations.some((u: any) => u.id === o.id))) expect(row.runningBalance).toBe(unbounded.body.operations.find((o: any) => o.id === row.id).runningBalance);
   expect((await list(`accountId=${acc.id}&cleared=all`)).body.hasRunningBalance).toBe(true);
   // A caller that does not show the balance (the page of all the operations) can decline it: nothing is computed.
   const declined = await list(`accountId=${acc.id}&balance=no`);

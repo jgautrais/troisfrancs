@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { drillHref } from "./summary-drill";
-import { parseView } from "./account-view";
+import { defaultOperationsTo, parseView } from "./account-view";
 
 const ws = "w1";
 const query = (href: string) => Object.fromEntries(new URL(href, "http://x").searchParams);
@@ -69,4 +69,15 @@ test("a Transfers row or section total: the whole period; without the type, no t
 test("a cell never filters on estimated: the page lists everything the figure adds up", () => {
   expect(query(drillHref(ws, { currency: "EUR", month: "2026-02", categoryId: "c1", direction: "out" })).est).toBeUndefined();
   expect(query(drillHref(ws, { currency: "EUR", month: "2026-02", accounts: ["a1"], type: "transfer" })).est).toBeUndefined();
+});
+
+test("the dates of a cell are always in the address, so the default upper date of the page never replaces them", () => {
+  // A cell of 2027, whatever today is: the page opened from it shows 2027, and the same address read with a default keeps it.
+  const href = drillHref(ws, { currency: "EUR", month: "2027-05", categoryId: "c1" });
+  expect(query(href)).toMatchObject({ from: "2027-05-01", to: "2027-05-31" });
+  expect(parseView(new URL(href, "http://x").search, { portfolio: true, defaultTo: defaultOperationsTo("2026-12-10") })).toMatchObject({ from: "2027-05-01", to: "2027-05-31" });
+  // A period with no end writes `to=` (all dates, on purpose), not nothing.
+  const open = drillHref(ws, { currency: "EUR", from: "2027-01-01" });
+  expect(new URL(open, "http://x").searchParams.get("to")).toBe("");
+  expect(parseView(new URL(open, "http://x").search, { portfolio: true, defaultTo: "2027-01-31" })).toMatchObject({ from: "2027-01-01", to: "" });
 });

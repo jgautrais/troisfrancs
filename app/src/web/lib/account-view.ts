@@ -5,6 +5,7 @@
  */
 import { isValidDay as isDay } from "../../shared/day";
 import { PAGE_MAX } from "../../shared/pagination";
+import { endOfMonth } from "./dashboard";
 
 export const PAGE_SIZE = 50;
 const SEARCH_MAX = 200;
@@ -77,11 +78,12 @@ export function parseAccounts(params: URLSearchParams): string[] {
  * The view an address (`location.search`) stands for; any value the API would refuse is replaced by the default.
  * The account, currency and type facets exist only on the page of all the operations (`portfolio`): the page of one account ignores them.
  */
-export function parseView(search: string, { portfolio = false }: { portfolio?: boolean } = {}): View {
+export function parseView(search: string, { portfolio = false, defaultTo = "" }: { portfolio?: boolean; defaultTo?: string } = {}): View {
   const params = new URLSearchParams(search);
   const page = params.get("page") ?? "";
   const from = params.get("from") ?? "";
-  const to = params.get("to") ?? "";
+  // No `to` at all: the default upper date (when the page has one, and unless it would end before `from`). `to=` alone: no bound, on purpose.
+  const to = params.has("to") ? (params.get("to") ?? "") : isDay(defaultTo) && !(isDay(from) && from > defaultTo) ? defaultTo : "";
   const rawCategory = params.get("category") ?? "";
   const category = rawCategory === NO_CATEGORY || ID_SHAPE.test(rawCategory) ? rawCategory : "";
   const rawSubcategory = params.get("subcategory") ?? "";
@@ -109,11 +111,24 @@ export function parseView(search: string, { portfolio = false }: { portfolio?: b
   };
 }
 
-/** The address query of a view: `""` for the default view, else `?` and only the fields that differ. */
-export function viewSearch(view: View): string {
+/** The default upper date of the pages of operations (all of them, or one account's): the last day of the month after the month of `today` ("YYYY-MM-DD"). */
+export function defaultOperationsTo(today: string): string {
+  const [y, m] = today.split("-").map(Number);
+  const next = m === 12 ? `${y + 1}-01-01` : `${String(y).padStart(4, "0")}-${String(m + 1).padStart(2, "0")}-01`;
+  return endOfMonth(next);
+}
+
+/**
+ * The address query of a view: `""` for the default view, else `?` and only the fields that differ.
+ * With a `defaultTo`, a view whose `to` is that date writes none, and a view with no `to` writes `to=` (all dates, on purpose).
+ */
+export function viewSearch(view: View, { defaultTo }: { defaultTo?: string } = {}): string {
   const params = new URLSearchParams();
   for (const key of ["page", "sort", "dir", "from", "to", "cleared", "estimated", "direction", "q", "category", "subcategory", "payee", "accounts", "currency", "type"] as const) {
     if (key === "accounts") for (const id of view.accounts) params.append("account", id);
+    else if (key === "to" && defaultTo !== undefined) {
+      if (view.to !== defaultTo) params.set("to", view.to);
+    }
     else if (key === "estimated") {
       if (view.estimated) params.set("est", "1");
     }
@@ -151,8 +166,16 @@ export function activeFilterCount(view: View): number {
   return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.estimated ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0) + (view.type !== "all" ? 1 : 0);
 }
 
-/** The API computes the balance of each row only by date and unfiltered: the column exists only then. */
-export const showsRunningBalance = (view: View): boolean => view.sort === "date" && activeFilterCount(view) === 0;
+/**
+ * Whether the list is grouped by day: sorted by date and not filtered. An upper date alone (the default of the pages, or
+ * one the person chose) never cuts a day in two, so it keeps the grouping.
+ */
+export function groupsByDay(view: View): boolean {
+  return view.sort === "date" && activeFilterCount({ ...view, to: "" }) === 0;
+}
+
+/** The API computes the balance of each row only by date and unfiltered: the column exists only then. An upper date does not change a row's balance. */
+export const showsRunningBalance = (view: View): boolean => view.sort === "date" && activeFilterCount({ ...view, to: "" }) === 0;
 
 /**
  * Query string of `GET /api/workspaces/<id>/operations`: for one account, or (`accountId` undefined) for all of them,

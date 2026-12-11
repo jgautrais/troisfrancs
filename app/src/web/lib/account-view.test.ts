@@ -8,6 +8,8 @@ import {
   choosePayee,
   changePage,
   clearFilters,
+  defaultOperationsTo,
+  groupsByDay,
   parseView,
   showsRunningBalance,
   sortBy,
@@ -283,5 +285,79 @@ describe("the estimated filter", () => {
   test("the API gets estimated=true, and nothing when off", () => {
     expect(new URLSearchParams(apiQuery("a1", { ...DEFAULT_VIEW, estimated: true })).get("estimated")).toBe("true");
     expect(new URLSearchParams(apiQuery("a1", DEFAULT_VIEW)).has("estimated")).toBe(false);
+  });
+});
+
+describe("the default upper date of the page of all the operations", () => {
+  test("the last day of the month after the current month", () => {
+    expect(defaultOperationsTo("2026-12-10")).toBe("2027-01-31");
+    expect(defaultOperationsTo("2026-01-31")).toBe("2026-02-28");
+    expect(defaultOperationsTo("2027-01-05")).toBe("2027-02-28");
+    expect(defaultOperationsTo("2023-12-31")).toBe("2024-01-31");
+    expect(defaultOperationsTo("2023-01-15")).toBe("2023-02-28");
+    expect(defaultOperationsTo("2024-01-15")).toBe("2024-02-29");
+  });
+
+  const defaultTo = "2027-01-31";
+  const portfolio = { portfolio: true, defaultTo };
+
+  test("an address without `to` gets the default, shown as the To filter and counted as one", () => {
+    const view = parseView("", portfolio);
+    expect(view.to).toBe(defaultTo);
+    expect(activeFilterCount(view)).toBe(1);
+    // An upper date does not change the balance of a row: the account page keeps its column.
+    expect(showsRunningBalance(view)).toBe(true);
+    expect(showsRunningBalance({ ...view, from: "2026-01-01" })).toBe(false);
+    expect(apiQuery(undefined, view)).toContain(`to=${defaultTo}`);
+  });
+
+  test("the default writes nothing in the address; a changed or cleared date is written", () => {
+    expect(viewSearch(parseView("", portfolio), { defaultTo })).toBe("");
+    expect(viewSearch({ ...DEFAULT_VIEW, to: "2026-06-30" }, { defaultTo })).toBe("?to=2026-06-30");
+    expect(viewSearch({ ...DEFAULT_VIEW, to: "" }, { defaultTo })).toBe("?to=");
+  });
+
+  test("an empty `to` is all dates and holds after a reload; an address with a date keeps it", () => {
+    expect(parseView("?to=", portfolio).to).toBe("");
+    expect(parseView("?to=2026-03-31", portfolio).to).toBe("2026-03-31");
+    expect(parseView(viewSearch({ ...DEFAULT_VIEW, to: "" }, { defaultTo }), portfolio).to).toBe("");
+    expect(parseView("?to=garbage", portfolio).to).toBe("");
+  });
+
+  test("other filters keep the default `to`; clearing the filters clears it too", () => {
+    expect(parseView("?cleared=no&from=2026-01-01", portfolio)).toMatchObject({ from: "2026-01-01", to: defaultTo, cleared: "no" });
+    expect(viewSearch(parseView("?cleared=no", portfolio), { defaultTo })).toBe("?cleared=no");
+    const cleared = clearFilters(parseView("?cleared=no", portfolio));
+    expect(cleared.to).toBe("");
+    expect(viewSearch(cleared, { defaultTo })).toBe("?to=");
+  });
+
+  test("a `from` after the default is not turned into an empty range", () => {
+    expect(parseView("?from=2027-06-01", portfolio)).toMatchObject({ from: "2027-06-01", to: "" });
+  });
+
+  test("an account page has the default too, and its filters stay those of one account", () => {
+    const account = { portfolio: false, defaultTo };
+    expect(parseView("", account)).toMatchObject({ to: defaultTo, accounts: [], currency: "" });
+    expect(viewSearch(parseView("", account), { defaultTo })).toBe("");
+    expect(parseView("?to=", account).to).toBe("");
+    expect(apiQuery("acc1", parseView("", account))).toContain(`to=${defaultTo}`);
+  });
+
+  test("without a default (the callers that pass none), nothing changes", () => {
+    expect(parseView("", { portfolio: true }).to).toBe("");
+    expect(viewSearch({ ...DEFAULT_VIEW, to: "2026-06-30" })).toBe("?to=2026-06-30");
+  });
+
+  test("an upper date alone keeps the list grouped by day, on every page of operations; any other filter flattens it", () => {
+    const view = parseView("", portfolio);
+    expect(activeFilterCount(view)).toBe(1);
+    expect(groupsByDay(view)).toBe(true);
+    expect(groupsByDay(parseView("?to=2026-06-30", portfolio))).toBe(true);
+    expect(groupsByDay(parseView("?from=2026-01-01", portfolio))).toBe(false);
+    expect(groupsByDay(parseView("?cleared=no", portfolio))).toBe(false);
+    expect(groupsByDay(parseView("?sort=amount", portfolio))).toBe(false);
+    expect(groupsByDay({ ...DEFAULT_VIEW, to: "2026-06-30" })).toBe(true);
+    expect(groupsByDay(DEFAULT_VIEW)).toBe(true);
   });
 });

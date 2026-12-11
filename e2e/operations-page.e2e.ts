@@ -117,10 +117,10 @@ test("the Operations page opens from the workspace menu and lists every account,
   await expect(page.locator("[data-op]")).toHaveCount(2);
   await expect(page.getByLabel("Currency")).toHaveValue("USD");
 
-  // Clearing the filters leaves everything.
+  // Clearing the filters leaves everything, every date included: the address says so, and keeps it on a reload.
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator("[data-op]")).toHaveCount(6);
-  await expect(page).toHaveURL(/operations$/);
+  await expect(page).toHaveURL(/operations\?to=$/);
   await context.close();
 });
 
@@ -149,7 +149,7 @@ test("the Account filter takes several accounts, kept in the address, removable 
   await expect(page.locator("[data-op]")).toHaveCount(3);
   // "All accounts" empties the selection.
   await list.getByRole("option", { name: /All accounts/ }).click();
-  await expect(page).toHaveURL(/operations$/);
+  await expect(page).toHaveURL(/operations(\?to=)?$/);
   await expect(page.locator("[data-op]")).toHaveCount(6);
   await context.close();
 });
@@ -397,5 +397,63 @@ test("a transfer is one row with one pointing box in the home lists, and its acc
   const pointed = async (id: string) => (await (await page.request.get(`${api}/operations?accountId=${id}&type=transfer&cleared=yes`)).json()).total;
   await expect.poll(async () => [await pointed(courant.id), await pointed(livret.id)]).toEqual([1, 1]);
   await expect(page.locator('[data-section="recent"] [data-op]')).toHaveCount(0); // March is older than 7 days: it leaves the page
+  await context.close();
+});
+
+test("the Operations page opens with To set to the end of next month, which can be changed or cleared, and a dated address keeps its date, and so does an account page", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Dora", "dora-default-to@example.com");
+  const api = `/api/workspaces/${workspaceId}`;
+  const account = await post(page, `${api}/accounts`, { name: "Courant", currency: "EUR", openingBalance: 0 });
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date();
+  const lastOfNext = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+  const firstAfter = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+  const op = (description: string, date: string) => post(page, `${api}/operations`, { accountId: account.id, description, amount: -1000, date, cleared: false });
+  await op("Soon", iso(now));
+  await op("Last day", iso(lastOfNext));
+  await op("Later", iso(firstAfter));
+  await page.goto(`/w/${workspaceId}/operations`);
+  await page.waitForLoadState("networkidle");
+  // The default shows in the field, counts as a filter, and stays out of the address.
+  await expect(page.locator("#filter-to")).toHaveValue(iso(lastOfNext));
+  await expect(page.getByRole("button", { name: "Clear filters" }).first()).toBeVisible();
+  await expect(page).toHaveURL(/operations$/);
+  expect(await descriptions(page)).toEqual(["Soon", "Last day"].reverse());
+  // The page keeps its look: grouped by day, with the day headers and totals (an upper date never cuts a day in two).
+  await expect(page.locator(".jr-day")).toHaveCount(2);
+  await expect(page.locator("[data-op] .jr-date")).toHaveCount(0);
+  // Another filter flattens it, as before.
+  await page.locator("#filter-cleared").selectOption("no");
+  await expect(page.locator(".jr-day")).toHaveCount(0);
+  await page.locator("#filter-cleared").selectOption("all");
+  await expect(page.locator(".jr-day")).toHaveCount(2);
+  // Changing it goes in the address.
+  await page.locator("#filter-to").fill(iso(firstAfter));
+  await expect(page).toHaveURL(new RegExp(`to=${iso(firstAfter)}$`));
+  await expect(page.locator("[data-op]")).toHaveCount(3);
+  // Clearing it means every date, and holds on a reload.
+  await page.locator("#filter-to").fill("");
+  await expect(page).toHaveURL(/operations\?to=$/);
+  await expect(page.locator("[data-op]")).toHaveCount(3);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("#filter-to")).toHaveValue("");
+  await expect(page.locator("[data-op]")).toHaveCount(3);
+  // An address with a date keeps it.
+  await page.goto(`/w/${workspaceId}/operations?to=${iso(now)}`);
+  await expect(page.locator("#filter-to")).toHaveValue(iso(now));
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  // The account page has the same default, still grouped by day and still showing the running balance; clearing it shows every date.
+  await page.goto(`/w/${workspaceId}/accounts/${account.id}`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("#filter-to")).toHaveValue(iso(lastOfNext));
+  await expect(page).toHaveURL(/accounts\/[^?]+$/);
+  await expect(page.locator("[data-op]")).toHaveCount(2);
+  await expect(page.locator(".jr-day")).toHaveCount(2);
+  await expect(page.getByRole("columnheader", { name: "Balance" })).toBeVisible();
+  await page.locator("#filter-to").fill("");
+  await expect(page).toHaveURL(/accounts\/[^?]+\?to=$/);
+  await expect(page.locator("[data-op]")).toHaveCount(3);
   await context.close();
 });

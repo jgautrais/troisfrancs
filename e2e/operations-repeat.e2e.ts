@@ -109,6 +109,9 @@ test("a new recurring transaction creates its occurrences, marked in the list", 
     const rows = await operations(page, workspaceId);
     expect(new Set(rows.map((r) => r.scheduleId)).size).toBe(1);
     expect(rows.every((r) => r.scheduleId && r.estimated === true)).toBe(true);
+    // The Operations page stops at the end of next month: the third and fourth monthly occurrences show once the To date is cleared.
+    await expect(page.locator("[data-op]").filter({ hasText: "Rent" })).toHaveCount(2);
+    await page.getByRole("button", { name: "Clear filters" }).first().click();
     await expect(page.locator("[data-op]").filter({ hasText: "Rent" })).toHaveCount(4);
     await expect(page.locator("[data-op] [data-testid=recur-icon]")).toHaveCount(4);
     await expect(page.locator("[data-op]").first().getByText(", recurrence")).toBeAttached();
