@@ -100,6 +100,13 @@ export interface RuleTexts {
 }
 
 
+/** The note a day that some months lack calls for ("or the last day of shorter months", the leap day); "" when none. */
+function calendarNote(frequency: Frequency, day: string, texts: RuleTexts): string {
+  if (day.slice(5) === "02-29") return frequency === "year" ? texts.leapDay : "";
+  const lastDaysOfMonth = Number(day.slice(8, 10)) >= 29;
+  return (frequency === "month" || frequency === "year") && lastDaysOfMonth ? texts.shortMonth : "";
+}
+
 /** The rule's words without its end: "Tous les mois, le 5" (the Frequency column of the Recurrences page). */
 export function ruleFrequencyText(fields: RepeatFields, start: string, texts: RuleTexts): string {
   const day = isValidDay(start) ? start : "2000-01-01";
@@ -107,8 +114,7 @@ export function ruleFrequencyText(fields: RepeatFields, start: string, texts: Ru
   const parts = [texts.every(rule.frequency, rule.interval)];
   const on = texts.on(rule.frequency, day, rule.interval);
   if (on) {
-    const dom = Number(day.slice(8, 10));
-    const note = rule.frequency === "year" && day.slice(5) === "02-29" ? texts.leapDay : (rule.frequency === "month" || rule.frequency === "year") && dom >= 29 && day.slice(5) !== "02-29" ? texts.shortMonth : "";
+    const note = calendarNote(rule.frequency, day, texts);
     parts.push(note ? `${on} ${note}` : on);
   }
   return parts.join(", ");
