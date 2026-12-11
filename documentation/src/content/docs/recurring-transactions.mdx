@@ -1,6 +1,6 @@
 ---
 title: Recurring transactions
-description: Repeat a transaction every day, week, month or year, recognise its occurrences in the lists, and change or delete one occurrence or the upcoming ones.
+description: Repeat a transaction every day, week, month or year, recognise its occurrences in the lists, change or delete one occurrence or the upcoming ones, and manage every recurrence from one page.
 sidebar:
   order: 8.2
 ---
@@ -32,7 +32,7 @@ Some details of the calendar:
 
 In every list of transactions (the page of an account, the **Operations** page, the home page), an occurrence shows a small **↻** icon after its description. Screen readers say "recurrence" after the description, and "exception" when the occurrence was changed on its own.
 
-Open an occurrence and the sheet shows a banner in place of the **Repeat** switch, since an occurrence cannot be repeated again. It says "This transaction is part of a recurrence", gives the rule as a sentence with the number of occurrences still to come ("Every month, on day 5, no end · 11 upcoming"), and notes when this occurrence is an **exception**. The button **Edit the recurrence** opens the rule itself (see below).
+Open an occurrence and the sheet shows a banner in place of the **Repeat** switch, since an occurrence cannot be repeated again. It says "This transaction is part of a recurrence", gives the rule as a sentence with the number of occurrences still to come ("Every month, on day 5, no end · 11 upcoming"), and notes when this occurrence is an **exception**. The button **Edit the recurrence** opens the rule itself (see below), and the link **See all recurrences** leads to the [Recurrences page](#the-recurrences-page).
 
 ## Past, cleared and upcoming occurrences
 
@@ -64,3 +64,28 @@ The fields are the amount, the payee, the description, the category, the account
 - Changing the frequency, the interval or the date of the next occurrence creates the upcoming occurrences again under the new rule. The upcoming exceptions then become ordinary transactions, and the note says how many.
 
 **Save** applies the change at once and a message tells how many occurrences were updated and how many exceptions became ordinary transactions. **Back to the occurrence** returns to the occurrence without saving. A recurrence that has ended, with no upcoming occurrence, cannot be edited this way.
+
+When the change was made from an occurrence, the message also offers **See all recurrences** for a few seconds.
+
+## The Recurrences page
+
+Every recurrence of a workspace is on one page: open the workspace menu in the header and select **Recurrences** in its **Manage** group, after **Payees**. The menu shows how many recurrences there are. Without any, the page says "No recurrences" and explains what a recurrence is.
+
+The page is a table with one row per recurrence:
+
+- **Next date**: the date of the first occurrence that is not settled, with its year. A recurrence with no occurrence left reads **Ended**, in grey, and goes to the end.
+- **Description**: the description, or the payee when there is none, followed by the **↻** icon. Under it, the payee and the category.
+- **Account**, **Frequency** ("Every month, on day 5") and **End** ("no end" or "until 14/03/2030").
+- **Amount**. An estimated amount is in italic and in the estimated colour, as in the lists.
+
+The rows are sorted by next date, nearest first. On a narrow screen each row becomes a card: the date and the description, the amount at the right, then the account, the frequency and the end, and the buttons.
+
+**Add a recurrence**, at the top of the page, opens the sheet of a new transaction with **Repeat** already on.
+
+Each row has three buttons:
+
+- **Edit** opens the editor of the rule, as described above: it changes the upcoming occurrences, never the past or cleared ones, and a note says how many there are. A recurrence that has ended has no **Edit** and no **Stop**.
+- **Stop** ends the recurrence the day before its next occurrence and deletes the upcoming occurrences, exceptions included. Past and cleared occurrences stay, and the recurrence stays in the table as **Ended**. When none of its occurrences is past or cleared, there is nothing left to keep and the recurrence disappears from the page.
+- **Delete** deletes the whole recurrence. Its upcoming occurrences are deleted, and past or cleared ones remain as ordinary transactions.
+
+**Stop** and **Delete** first ask for a confirmation in a box under the row, which says how many occurrences are deleted and how many stay, for example "Delete the recurrence: 11 upcoming occurrences will be deleted. 4 past or cleared occurrences stay as ordinary transactions." **Cancel** closes the box. Only one confirmation is open at a time. A message tells the result; neither action can be undone.
