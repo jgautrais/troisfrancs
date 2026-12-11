@@ -100,8 +100,8 @@ export interface RuleTexts {
 }
 
 
-/** The sentence of a rule: "Tous les mois, le 5, sans fin". Only the valid part of the fields counts. */
-export function ruleSentence(fields: RepeatFields, start: string, texts: RuleTexts): string {
+/** The rule's words without its end: "Tous les mois, le 5" (the Frequency column of the Recurrences page). */
+export function ruleFrequencyText(fields: RepeatFields, start: string, texts: RuleTexts): string {
   const day = isValidDay(start) ? start : "2000-01-01";
   const rule = ruleOf(fields, day);
   const parts = [texts.every(rule.frequency, rule.interval)];
@@ -111,9 +111,15 @@ export function ruleSentence(fields: RepeatFields, start: string, texts: RuleTex
     const note = rule.frequency === "year" && day.slice(5) === "02-29" ? texts.leapDay : (rule.frequency === "month" || rule.frequency === "year") && dom >= 29 && day.slice(5) !== "02-29" ? texts.shortMonth : "";
     parts.push(note ? `${on} ${note}` : on);
   }
-  const kind = rule.end === null ? "none" : fields.endKind;
-  parts.push(texts.end(kind, rule.end ?? "", fields.endKind === "count" ? whole(fields.count) : 0));
   return parts.join(", ");
+}
+
+/** The sentence of a rule: "Tous les mois, le 5, sans fin". Only the valid part of the fields counts. */
+export function ruleSentence(fields: RepeatFields, start: string, texts: RuleTexts): string {
+  const day = isValidDay(start) ? start : "2000-01-01";
+  const rule = ruleOf(fields, day);
+  const kind = rule.end === null ? "none" : fields.endKind;
+  return `${ruleFrequencyText(fields, start, texts)}, ${texts.end(kind, rule.end ?? "", fields.endKind === "count" ? whole(fields.count) : 0)}`;
 }
 
 /** What the hint under the sentence says: how many occurrences, up to when they are made. */

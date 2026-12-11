@@ -1,6 +1,7 @@
 import { createOperation, deleteOccurrence, deleteOperation, type Restore } from "./operations-api";
 import type { Scope } from "./recurrence-scope";
 import { restorePayload, withoutGoneLevel, withoutPayee, type OperationValues } from "./operation-form";
+import { recurrencesPath } from "./routes";
 import { plainToast, undoToast, type ToastData } from "./toast";
 
 /** How long a saved or restored row flashes, on the account page and on the home page. */
@@ -29,6 +30,8 @@ export interface FlowTexts {
   transferDeleted: string;
   /** "Recurrence created: 12 occurrences."; absent where the page cannot create one. */
   repeatCreated?: (count: number) => string;
+  /** The action of the toast of a changed rule: "See all recurrences". */
+  seeRecurrences: string;
   /** "11 occurrences deleted.": several occurrences went at once (no undo). */
   occurrencesDeleted: (count: number) => string;
 }
@@ -45,6 +48,8 @@ export interface FlowHost {
   categoriesChanged?: () => void;
   /** The payee of the undone operation was gone (it was restored without it). */
   payeesChanged?: () => void;
+  /** Goes to another address (the action of the "Recurrence changed" toast); the page's full load by default. */
+  navigate?: (path: string) => void;
 }
 
 export interface FlowApi {
@@ -72,9 +77,11 @@ function restoredText(t: FlowTexts, payeeDropped: boolean, dropped: "category" |
  * the payee's name as its description if it had none. The message says so.
  */
 export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowApi = { createOperation, deleteOperation, deleteOccurrence }) {
-  function saved(operation: OperationValues, _created?: boolean, occurrenceCount?: number, message?: string) {
+  function saved(operation: OperationValues, _created?: boolean, occurrenceCount?: number, message?: string, ruleChanged?: boolean) {
     const t = texts();
-    host.toast(plainToast(message ?? (occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.saved)));
+    const go = () => (host.navigate ?? ((path: string) => location.assign(path)))(recurrencesPath(host.workspaceId()));
+    if (ruleChanged && message) host.toast(undoToast(message, t.seeRecurrences, go));
+    else host.toast(plainToast(message ?? (occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.saved)));
     host.flash(operation.id);
     host.refresh();
   }

@@ -2,6 +2,7 @@ import { workspaceCall } from "./api";
 import type { OperationValues } from "./operation-form";
 import type { CategoryLabel } from "./category-mark";
 import type { RepeatBody } from "./recurrence-form";
+import type { ScheduleItem } from "./recurrence-page";
 import type { ScheduleCounts, ScheduleRule, Scope, ScopeCounts } from "./recurrence-scope";
 
 /** One row of the list, as the API answers: the operation and what the table shows of its account. */
@@ -122,4 +123,30 @@ export async function deleteOccurrence(workspaceId: string, id: string, scope: S
 export async function updateSchedule(workspaceId: string, id: string, body: object): Promise<{ created: number; removed: number; detached: number } | { code: string }> {
   const out = await workspaceCall(schedulePath(workspaceId, id), "PATCH", body);
   return out.ok ? { created: out.body.created, removed: out.body.removed, detached: out.body.detached } : { code: out.code };
+}
+
+const schedulesPath = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/schedules`;
+
+/** The Recurrences page's list: every Schedule with its next date and counts at `today`; null when the request fails. */
+export async function fetchScheduleItems(workspaceId: string, today: string): Promise<ScheduleItem[] | null> {
+  const out = await workspaceCall(`${schedulesPath(workspaceId)}?today=${today}`, "GET");
+  return out.ok ? out.body : null;
+}
+
+/** How many Schedules the workspace has (the count of the menu); null when the request fails. */
+export async function fetchScheduleCount(workspaceId: string): Promise<number | null> {
+  const out = await workspaceCall(schedulesPath(workspaceId), "GET");
+  return out.ok ? out.body.length : null;
+}
+
+/** "Stop": the rule ends before its first upcoming occurrence, which and the following go. */
+export async function stopSchedule(workspaceId: string, id: string, today: string): Promise<Deleted | { code: string }> {
+  const out = await workspaceCall(`${schedulePath(workspaceId, id)}/stop?today=${today}`, "POST");
+  return out.ok ? { deleted: out.body.deleted, detached: out.body.detached } : { code: out.code };
+}
+
+/** Deletes the whole Schedule: its upcoming occurrences go, the others stay as ordinary transactions. */
+export async function deleteSchedule(workspaceId: string, id: string, today: string): Promise<Deleted | { code: string }> {
+  const out = await workspaceCall(`${schedulePath(workspaceId, id)}?today=${today}`, "DELETE");
+  return out.ok ? { deleted: out.body.deleted, detached: out.body.detached } : { code: out.code };
 }

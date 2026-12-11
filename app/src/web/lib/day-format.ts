@@ -15,3 +15,8 @@ export function formatDayLong(day: string, locale: Locale, today?: string): stri
 export function formatDayShort(day: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(at(day));
 }
+
+/** `1 décembre 2026`: the long date with its year, whatever the current year, short enough for a table column (the next date of a recurrence). */
+export function formatDayLongYear(day: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(at(day));
+}

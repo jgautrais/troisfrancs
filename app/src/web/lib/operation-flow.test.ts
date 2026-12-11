@@ -7,7 +7,7 @@ const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
   restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoredNoPayeeCategory: "no payee nor category",
   restoredNoPayeeSubcategory: "no payee nor subcategory", restoredNoPayeeNamedCategory: "no payee nor category, named",
-  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted", repeatCreated: (n) => `repeat ${n}`, occurrencesDeleted: (n) => `${n} occurrences deleted`,
+  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted", repeatCreated: (n) => `repeat ${n}`, occurrencesDeleted: (n) => `${n} occurrences deleted`, seeRecurrences: "see all",
 };
 const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
@@ -15,7 +15,7 @@ function setup(api: Partial<FlowApi> = {}) {
   const log: string[] = [];
   const toasts: ToastData[] = [];
   const flow = operationFlow(
-    { workspaceId: () => "w", toast: (t) => { toasts.push(t); log.push(`toast:${t.message}`); }, flash: (id) => log.push(`flash:${id}`), refresh: () => log.push("refresh"), categoriesChanged: () => log.push("categories"), payeesChanged: () => log.push("payees") },
+    { workspaceId: () => "w", toast: (t) => { toasts.push(t); log.push(`toast:${t.message}`); }, flash: (id) => log.push(`flash:${id}`), refresh: () => log.push("refresh"), navigate: (path) => log.push(`go:${path}`), categoriesChanged: () => log.push("categories"), payeesChanged: () => log.push("payees") },
     () => texts,
     { createOperation: async () => ({ operation: { ...op, id: "new" } }), deleteOperation: async () => null, deleteOccurrence: async () => ({ deleted: 1, detached: 0 }), ...api },
   );
@@ -32,6 +32,21 @@ test("a save that created a recurrence says how many occurrences it made", () =>
   const { flow, log } = setup();
   flow.saved(op, true, 12);
   expect(log).toEqual(["toast:repeat 12", "flash:o1", "refresh"]);
+});
+
+test("a changed rule offers the list of recurrences in its toast, whose action goes to the page", () => {
+  const { flow, log, toasts } = setup();
+  flow.saved(op, false, undefined, "rule changed", true);
+  expect(log).toEqual(["toast:rule changed", "flash:o1", "refresh"]);
+  expect(toasts[0].action?.label).toBe("see all");
+  toasts[0].action!.run();
+  expect(log.at(-1)).toBe("go:/w/w/recurrences");
+});
+
+test("a save of one occurrence made an exception keeps a plain toast", () => {
+  const { flow, toasts } = setup();
+  flow.saved(op, false, undefined, "exception");
+  expect(toasts[0].action).toBeUndefined();
 });
 
 test("a delete reloads and offers the undo; the undo flashes the new id", async () => {

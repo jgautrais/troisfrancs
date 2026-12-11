@@ -40,7 +40,7 @@
   import { newRepeatFields, repeatBody, repeatErrorKey, createdSlots, ruleSentence, validateRepeat, type RepeatField } from "../lib/recurrence-form";
   import { ruleFieldsOfSchedule, ruleSentenceStart, scheduleBody, scopeBody, scopeErrorKey, scopeOptions, type ScheduleCounts, type Scope, type ScopeCounts } from "../lib/recurrence-scope";
   import { ruleTexts } from "./rule-texts";
-  import { categoriesPath, payeesPath } from "../lib/routes";
+  import { categoriesPath, payeesPath, recurrencesPath } from "../lib/routes";
   import { datePicker } from "../actions/date-picker";
   import AmountInput from "./AmountInput.svelte";
   import PointingBox from "./PointingBox.svelte";
@@ -58,7 +58,7 @@
    * only), an existing one when `transfer` is given (the entry point of the lists: `transferFromRow`). A transfer is
    * saved and deleted by the dialog itself (`ontransfersaved`, `ontransferdeleted`).
    */
-  let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, startStep, ontransfersaved, ontransferdeleted, onclose }: {
+  let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, startStep, editRule, startRepeat = false, onrulesaved, ontransfersaved, ontransferdeleted, onclose }: {
     workspaceId: string;
     accounts: Account[];
     operation?: OperationValues & Partial<CategoryLabel>;
@@ -77,12 +77,18 @@
     payees?: Payee[] | null;
     /** The ids of the payees of the newest operations, for the "Recent" group of the selector. */
     recentPayees?: string[];
-    /** `message` replaces the toast of the page (a scoped edit, a changed rule). */
-    onsaved: (operation: OperationValues, created: boolean, occurrenceCount?: number, message?: string) => void;
+    /** `message` replaces the toast of the page (a scoped edit, a changed rule); `ruleChanged`: it is the rule that changed (the toast offers the list of recurrences). */
+    onsaved: (operation: OperationValues, created: boolean, occurrenceCount?: number, message?: string, ruleChanged?: boolean) => void;
     /** `scoped` is given for an occurrence: how far the deletion goes, and the browser's today. */
     ondelete?: (operation: OperationValues, scoped?: { scope: Scope; today: string }) => void;
     /** Opens an occurrence straight on the scope step of its deletion (the Delete key of a list row). */
     startStep?: "delete";
+    /** The Recurrences page edits a rule without an occurrence: the id of its Schedule, and the dialog opens as the rule editor. */
+    editRule?: string;
+    /** A new item that repeats: the "Repeat" block is on when the dialog opens (the "Add a recurrence" button). */
+    startRepeat?: boolean;
+    /** The rule editor opened with `editRule` was saved: the toast text. */
+    onrulesaved?: (message: string) => void;
     ontransfersaved?: (transfer: StoredTransfer, created: boolean) => void;
     ontransferdeleted?: () => void;
     onclose: () => void;
@@ -98,7 +104,7 @@
   const initial = untrack(() => operation);
   const initialTransfer = untrack(() => transfer);
   /** An existing item keeps its kind: the switch is offered on creation only. */
-  const editing = initial !== undefined || initialTransfer !== undefined;
+  const editing = initial !== undefined || initialTransfer !== undefined || untrack(() => editRule) !== undefined;
   let mode = $state<"operation" | "transfer">(initialTransfer ? "transfer" : "operation");
   const asTransfer = $derived(mode === "transfer");
   const initialMark = initial ? markOfRow({ categoryName: null, categorySwatch: null, subcategoryName: null, ...initial }) : null;
@@ -136,7 +142,9 @@
   let counts = $state<ScopeCounts | null>(null);
   let schedule = $state<ScheduleValues | null>(null);
   let scheduleCounts = $state<ScheduleCounts | null>(null);
-  let repeatOn = $state(false);
+  let repeatOn = $state(untrack(() => startRepeat));
+  /** Opened on a rule from the page: the Schedule is being read. */
+  let ruleLoading = $state(untrack(() => editRule) !== undefined);
   let repeatFields = $state(newRepeatFields());
   let repeatSubmitted = $state(false);
   const repeating = $derived((repeatOn && !asTransfer && !occurrence) || ruleMode);
@@ -172,7 +180,19 @@
     if (initial && occurrence) void loadScopes().then(() => {
       if (startStep === "delete" && counts) void openScope("delete");
     });
+    if (editRule !== undefined) void openRule(editRule);
   });
+
+  /** The rule editor straight from the Recurrences page: reads the Schedule and what it holds, then turns the form into the editor. */
+  async function openRule(id: string) {
+    const [s, sc] = await Promise.all([fetchSchedule(workspaceId, id).catch(() => null), fetchScheduleScopes(workspaceId, id, today).catch(() => null)]);
+    schedule = s;
+    scheduleCounts = sc;
+    ruleLoading = false;
+    if (!s || !sc) formError = "error_generic";
+    else if (!sc.upcoming) formError = "recur_rule_ended";
+    else startRuleEditor();
+  }
 
   /** What the occurrence belongs to: its rule, and how many occurrences each scope reaches. */
   async function loadScopes() {
@@ -402,7 +422,8 @@
       busy = false;
     }
     if ("code" in out) return showError(out.code);
-    onsaved(initial!, false, undefined, updatedText(upcoming.count, out.detached));
+    if (initial) onsaved(initial, false, undefined, updatedText(upcoming.count, out.detached), true);
+    else onrulesaved?.(updatedText(upcoming.count, out.detached));
     dialog.close();
   }
 
@@ -523,7 +544,8 @@
       </div>
     {/if}
 
-    <div class="sheet-body" style:display={view === "scope" ? "none" : undefined}>
+    {#if ruleLoading}<p class="sheet-body m-0 text-ink-muted" role="status">{m.recur_page_loading()}</p>{/if}
+    <div class="sheet-body" style:display={view === "scope" || ruleLoading ? "none" : undefined}>
       {#if cleared && storedEstimated && !ruleMode}
         <p class="sheet-wide note-banner" role="note" data-testid="estimated-point-note">{m.estimated_dialog_point_note()}</p>
       {/if}
@@ -647,9 +669,13 @@
             {#if occurrence.exception}<span class="text-sm text-ink-muted">{m.recur_exception_note()}</span>{/if}
             {#if schedule && scheduleCounts}
               {#if upcoming}
-                <div class="repeat-actions"><button type="button" class="btn btn-secondary" data-testid="edit-rule" onclick={startRuleEditor}>{m.recur_edit_rule()}</button></div>
+                <div class="repeat-actions">
+                  <button type="button" class="btn btn-secondary" data-testid="edit-rule" onclick={startRuleEditor}>{m.recur_edit_rule()}</button>
+                  <a class="repeat-all" data-testid="see-all-recurrences" href={recurrencesPath(workspaceId)}>{m.recur_see_all()}</a>
+                </div>
               {:else}
                 <span class="text-sm text-ink-muted">{m.recur_rule_ended()}</span>
+                <div class="repeat-actions"><a class="repeat-all" data-testid="see-all-recurrences" href={recurrencesPath(workspaceId)}>{m.recur_see_all()}</a></div>
               {/if}
             {/if}
           </div>
@@ -688,12 +714,12 @@
         {#if editing && !ruleMode}
           <button type="button" class="btn btn-danger mr-auto" onclick={remove}>{m.operation_delete()}</button>
         {/if}
-        {#if ruleMode}
+        {#if ruleMode && initial}
           <button type="button" class="btn btn-secondary" onclick={leaveRuleEditor}>{m.recur_back_to_occurrence()}</button>
         {:else}
           <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>
         {/if}
-        <button type="submit" class="btn btn-primary" disabled={busy || noTarget}>{editing ? m.account_save_submit() : m.operation_add_submit()}</button>
+        <button type="submit" class="btn btn-primary" disabled={busy || noTarget || ruleLoading || (editRule !== undefined && !ruleMode)}>{editing ? m.account_save_submit() : m.operation_add_submit()}</button>
       {/if}
     </footer>
   </form>
