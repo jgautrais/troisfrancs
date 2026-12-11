@@ -182,6 +182,15 @@ export interface OccurrenceRow {
   exception: boolean;
 }
 
+/** What the Recurrences page shows of a Schedule's Occurrences at a given day. `nextDate`: the earliest open one (null when none). */
+export interface OccurrenceTally {
+  scheduleId: string;
+  nextDate: string | null;
+  upcoming: number;
+  exceptions: number;
+  settled: number;
+}
+
 /** The fields an Occurrence takes from its Schedule. */
 export type OccurrenceContent = Pick<ScheduleView, "accountId" | "amount" | "description" | "payeeId" | "categoryId" | "subcategoryId"> & { targetAccountId?: string | null };
 
@@ -208,6 +217,8 @@ export interface ScheduleQueries {
   occurrences(scheduleId: string): Promise<OccurrenceRow[]>;
   /** Points every Occurrence (both sides of a Transfer) dated `date` or earlier: Cleared, and no longer estimated (pointing and estimated never go together). Answers how many rows. */
   settleThrough(scheduleId: string, date: string): Promise<number>;
+  /** One grouped read for every Schedule of the workspace that still has an Occurrence: open (neither dated before `today` nor Cleared), exceptions among them, and Settled ones. */
+  tallyOccurrences(today: string): Promise<OccurrenceTally[]>;
   /** Deletes the open Occurrences (neither dated before `today` nor Cleared) whose slot is `fromSlot` or later; the exceptions only with `exceptions`. Answers how many. */
   removeOpen(scheduleId: string, query: { fromSlot: string; today: string; exceptions: boolean }): Promise<number>;
   /** Detaches the open exceptions from `fromSlot` on: they become ordinary operations. Answers how many. */
@@ -849,6 +860,20 @@ function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "update"
         .orderBy(asc(operation.slot)),
     settleThrough: async (scheduleId, date) =>
       (await db.update(operation).set({ cleared: true, estimated: false, updatedAt: new Date() }).where(and(attached(scheduleId), lte(operation.date, date))).returning({ id: operation.id })).length,
+    tallyOccurrences: (today) => {
+      const open = sql`(${operation.cleared} = false and ${operation.date} >= ${today})`;
+      return db
+        .select({
+          scheduleId: sql<string>`${operation.scheduleId}`,
+          nextDate: sql<string | null>`min(${operation.date}) filter (where ${open})`,
+          upcoming: sql<number>`count(*) filter (where ${open})`.mapWith(Number),
+          exceptions: sql<number>`count(*) filter (where ${open} and ${operation.exception})`.mapWith(Number),
+          settled: sql<number>`count(*) filter (where not ${open})`.mapWith(Number),
+        })
+        .from(operation)
+        .where(and(eq(operation.workspaceId, workspaceId), isNotNull(operation.scheduleId), oncePerOccurrence))
+        .groupBy(operation.scheduleId);
+    },
     removeOpen: async (scheduleId, { fromSlot, today, exceptions }) => {
       const rows = await db
         .delete(operation)

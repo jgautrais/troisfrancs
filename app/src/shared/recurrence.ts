@@ -88,15 +88,3 @@ export function firstOpenSlot(occurrences: readonly { date: string; slot: string
   }
   return first?.slot;
 }
-
-/** The day before `day`: where the old Schedule ends when a split falls on `day`. */
-export function dayBefore(day: string): string {
-  const [y, m, d] = parts(day);
-  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-}
-
-/** The day after `day`. */
-export function dayAfter(day: string): string {
-  const [y, m, d] = parts(day);
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-}

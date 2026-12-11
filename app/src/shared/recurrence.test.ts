@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dayBefore, endAfterOccurrences, firstOpenSlot, horizonOf, isSettled, slotAt, slotsUntil, type RecurrenceRule } from "./recurrence";
+import { endAfterOccurrences, firstOpenSlot, horizonOf, isSettled, slotAt, slotsUntil, type RecurrenceRule } from "./recurrence";
 
 const rule = (r: Partial<RecurrenceRule> & Pick<RecurrenceRule, "start" | "frequency">): RecurrenceRule => ({ interval: 1, end: null, ...r });
 
@@ -79,10 +79,4 @@ test("the first open slot skips the Settled ones, a Cleared future one included,
   expect(firstOpenSlot([], "2026-12-10")).toBeUndefined();
   // A single Occurrence.
   expect(firstOpenSlot([o("2027-01-31")], "2026-12-10")).toBe("2027-01-31");
-});
-
-test("the day before crosses months, years and leap days", () => {
-  expect(dayBefore("2027-03-01")).toBe("2027-02-28");
-  expect(dayBefore("2028-03-01")).toBe("2028-02-29");
-  expect(dayBefore("2027-01-01")).toBe("2026-12-31");
 });

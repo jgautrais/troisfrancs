@@ -1,11 +1,11 @@
-import { isValidDay } from "../../shared/day";
-import { dayAfter, dayBefore, firstOpenSlot, horizonOf, isSettled, slotsUntil } from "../../shared/recurrence";
+import { addDays, isValidDay } from "../../shared/day";
+import { firstOpenSlot, horizonOf, isSettled, slotsUntil } from "../../shared/recurrence";
 import { staysInRange } from "./balance-range";
 import { deleteOperation, parseOperationFields, updateChecked, insertChecked, type OperationWriteQueries } from "./operations";
-import { check, parseRule, SLOTS_MAX, utcToday, type RuleFields } from "./schedules";
+import { checkScheduleContent, parseRule, SLOTS_MAX, utcToday, type RuleFields } from "./schedules";
 import { applyTransferUpdate, checkTransferContent, parseTransferFields } from "./transfers";
-import type { OccurrenceContent, OperationInput, OperationView, ScheduleQueries, ScheduleView, TransferInput, TransferQueries, TransferView, WorkspaceScope } from "./scoped";
-import type { Failure, Outcome } from "./service";
+import type { OccurrenceContent, OccurrenceRow, OperationInput, OperationView, ScheduleQueries, ScheduleView, TransferInput, TransferQueries, TransferView, WorkspaceScope } from "./scoped";
+import { parseObject, type Failure, type Outcome } from "./service";
 
 /**
  * Editing and deleting Occurrences. The scope of a write on an Occurrence:
@@ -89,7 +89,7 @@ interface SplitRequest {
  * The new Schedule keeps the anchor day of the old one, unless the start Date moves.
  * Settled Occurrences are never touched.
  */
-async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitRequest, today: string, serverToday: string): Promise<Outcome<Split>> {
+async function splitSchedule(q: Queries, old: ScheduleView, cutSlot: string, req: SplitRequest, today: string, serverToday: string): Promise<Outcome<Split>> {
   const { content } = req;
   const merged: OccurrenceContent = { ...req.base };
   for (const key of CONTENT_KEYS) if (content[key] !== undefined) (merged as Record<string, unknown>)[key] = content[key];
@@ -109,11 +109,11 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
   const anchorDay = startMoved ? Number(startDate.slice(8, 10)) : old.anchorDay;
 
   const isTransfer = merged.targetAccountId != null;
-  let filed: Outcome<Awaited<ReturnType<typeof check>> extends Outcome<infer V> ? V : never>;
+  let filed: Outcome<Awaited<ReturnType<typeof checkScheduleContent>> extends Outcome<infer V> ? V : never>;
   if (isTransfer) {
     const t = await checkTransferContent(q.accounts, { accountId: merged.accountId, targetAccountId: merged.targetAccountId as string, amount: merged.amount, description: merged.description ?? null });
     filed = t.ok ? { ok: true, value: { ...t.value, payeeId: null, categoryId: null, subcategoryId: null } } : t;
-  } else filed = await check(q.accounts, q.categories, q.subcategories, q.payees, merged);
+  } else filed = await checkScheduleContent(q.accounts, q.categories, q.subcategories, q.payees, merged);
   if (!filed.ok) return filed;
   if (!isTransfer && merged.accountId !== old.accountId) {
     const [from, to] = [await q.accounts.get(old.accountId), await q.accounts.get(merged.accountId)];
@@ -140,7 +140,7 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
     if (ruleChanged) await clearAway();
     next = await q.schedules.update(old.id, target);
   } else {
-    await q.schedules.update(old.id, { endDate: dayBefore(cutSlot) });
+    await q.schedules.update(old.id, { endDate: addDays(cutSlot, -1) });
     next = await q.schedules.insert(target);
     if (!next) return fail("account_not_found", 404);
     if (ruleChanged) await clearAway();
@@ -152,7 +152,7 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
     await q.schedules.applyContent(next.id, { fromSlot: cutSlot, today }, { ...merged, estimated: next.estimated });
     // An end brought forward: what lies beyond it goes (the open exceptions become ordinary operations).
     if (next.endDate !== null) {
-      const beyond = dayAfter(next.endDate);
+      const beyond = addDays(next.endDate, 1);
       removed += await q.schedules.removeOpen(next.id, { fromSlot: beyond, today, exceptions: false });
       detached += await q.schedules.detachOpenExceptions(next.id, { fromSlot: beyond, today });
     }
@@ -191,7 +191,7 @@ async function split(q: Queries, old: ScheduleView, cutSlot: string, req: SplitR
 }
 
 /** Counts of the open Occurrences of a Schedule from a slot: how many, and how many of them are exceptions. */
-function countOpen(rows: { date: string; slot: string; cleared: boolean; exception: boolean }[], from: string, today: string) {
+function countOpenFrom(rows: { date: string; slot: string; cleared: boolean; exception: boolean }[], from: string, today: string) {
   const open = rows.filter((r) => r.slot >= from && !isSettled(r, today));
   return { count: open.length, exceptions: open.filter((r) => r.exception).length };
 }
@@ -215,12 +215,11 @@ export interface ScopeCounts {
 
 type CountsOf = Pick<ScopeCounts, "upcoming" | "schedule">;
 
-async function countsOf(schedules: ScheduleQueries, scheduleId: string, today: string): Promise<CountsOf> {
-  const rows = await schedules.occurrences(scheduleId);
+function scopeCountsOf(rows: OccurrenceRow[], today: string): CountsOf {
   const from = firstOpenSlot(rows, today);
-  const all = countOpen(rows, "0001-01-01", today);
+  const all = countOpenFrom(rows, "0001-01-01", today);
   return {
-    upcoming: from === undefined ? null : { ...countOpen(rows, from, today), from },
+    upcoming: from === undefined ? null : { ...countOpenFrom(rows, from, today), from },
     schedule: { ...all, settled: rows.length - all.count },
   };
 }
@@ -233,7 +232,7 @@ export async function occurrenceScopes(scope: WorkspaceScope, id: string, todayR
   if (!op.scheduleId || !op.slot) return fail("scope_not_applicable", 422);
   const settled = isSettled(op, today.value);
   const rows = await scope.schedules.occurrences(op.scheduleId);
-  const { upcoming, schedule } = await countsOf(scope.schedules, op.scheduleId, today.value);
+  const { upcoming, schedule } = scopeCountsOf(rows, today.value);
   return {
     ok: true,
     value: {
@@ -241,7 +240,7 @@ export async function occurrenceScopes(scope: WorkspaceScope, id: string, todayR
       scheduleId: op.scheduleId,
       slot: op.slot,
       occurrence: { count: 1 },
-      following: settled ? null : countOpen(rows, op.slot, today.value),
+      following: settled ? null : countOpenFrom(rows, op.slot, today.value),
       upcoming: settled ? upcoming : null,
       schedule,
     },
@@ -252,7 +251,7 @@ export async function scheduleScopes(scope: WorkspaceScope, id: string, todayRaw
   const today = parseToday(todayRaw);
   if (!today.ok) return today;
   if (!(await scope.schedules.get(id))) return fail("schedule_not_found", 404);
-  return { ok: true, value: await countsOf(scope.schedules, id, today.value) };
+  return { ok: true, value: scopeCountsOf(await scope.schedules.occurrences(id), today.value) };
 }
 
 /** A Schedule of the Recurrences page: its rule, what it holds at `today`, and the names of what it points to. */
@@ -279,17 +278,16 @@ export async function listSchedulesAt(scope: WorkspaceScope, todayRaw: unknown):
   const [schedules, payees, categories, subcategories] = await Promise.all([scope.schedules.list(), scope.payees.list(), scope.categories.list(), scope.subcategories.list()]);
   const names = (rows: { id: string; name: string }[]) => new Map(rows.map((r) => [r.id, r.name]));
   const [payeeNames, categoryNames, subcategoryNames] = [names(payees), names(categories), names(subcategories)];
+  const tallies = new Map((await scope.schedules.tallyOccurrences(today.value)).map((t) => [t.scheduleId, t]));
   const out: ScheduleListing[] = [];
   for (const s of schedules) {
-    const rows = await scope.schedules.occurrences(s.id);
-    const open = rows.filter((r) => !isSettled(r, today.value));
-    const next = open.reduce<string | null>((min, r) => (min === null || r.date < min ? r.date : min), null);
+    const tally = tallies.get(s.id);
     out.push({
       ...s,
-      nextDate: next,
-      upcoming: open.length,
-      exceptions: open.filter((r) => r.exception).length,
-      settled: rows.length - open.length,
+      nextDate: tally?.nextDate ?? null,
+      upcoming: tally?.upcoming ?? 0,
+      exceptions: tally?.exceptions ?? 0,
+      settled: tally?.settled ?? 0,
       payeeName: s.payeeId ? (payeeNames.get(s.payeeId) ?? null) : null,
       categoryName: s.categoryId ? (categoryNames.get(s.categoryId) ?? null) : null,
       subcategoryName: s.subcategoryId ? (subcategoryNames.get(s.subcategoryId) ?? null) : null,
@@ -316,7 +314,10 @@ export async function editOperation(scope: WorkspaceScope, id: string, input: Ed
   if (!asked.ok) return asked;
   const parsed = parseOperationFields(fields);
   if (!parsed.ok) return parsed;
-  if (repeat !== undefined && (repeat === null || typeof repeat !== "object" || Array.isArray(repeat))) return fail("invalid_repeat", 400);
+  if (repeat !== undefined) {
+    const object = parseObject(repeat, "invalid_repeat");
+    if (!object.ok) return object;
+  }
   if (Object.keys(parsed.value).length === 0 && repeat === undefined) return fail("nothing_to_change", 400);
   const peek = await scope.operations.get(id);
   if (!peek) return fail("operation_not_found", 404);
@@ -352,12 +353,12 @@ export async function editOperation(scope: WorkspaceScope, id: string, input: Ed
       // The Date of the form is the Occurrence's own unless it moves: then the Schedule starts there.
       const moved = parsed.value.date !== undefined && parsed.value.date !== op.date;
       const { date: _date, cleared, ...content } = parsed.value;
-      out = await split(q, old, op.slot, { content, base: contentOf(op), startDate: moved ? parsed.value.date : undefined, rule, edited: { id, cleared } }, today.value, serverToday);
+      out = await splitSchedule(q, old, op.slot, { content, base: contentOf(op), startDate: moved ? parsed.value.date : undefined, rule, edited: { id, cleared } }, today.value, serverToday);
     } else {
       const from = firstOpenSlot(await q.schedules.occurrences(old.id), today.value);
       if (from === undefined) return fail("no_upcoming_occurrence", 422);
       const { date: _date, cleared: _cleared, ...content } = parsed.value;
-      out = await split(q, old, from, { content, base: contentOf(old), rule }, today.value, serverToday);
+      out = await splitSchedule(q, old, from, { content, base: contentOf(old), rule }, today.value, serverToday);
     }
     if (!out.ok) return out;
     const row = await q.operations.get(id);
@@ -388,7 +389,7 @@ export async function updateSchedule(scope: WorkspaceScope, id: string, input: E
     const from = firstOpenSlot(await q.schedules.occurrences(id), today.value);
     if (from === undefined) return fail("no_upcoming_occurrence", 422);
     const { date: _date, cleared: _cleared, ...content } = parsed.value;
-    return split(q, old, from, { content, base: contentOf(old), startDate: startDate as string | undefined, rule }, today.value, serverToday);
+    return splitSchedule(q, old, from, { content, base: contentOf(old), startDate: startDate as string | undefined, rule }, today.value, serverToday);
   });
 }
 
@@ -435,7 +436,10 @@ export async function editTransfer(scope: WorkspaceScope, id: string, input: Edi
   if (!asked.ok) return asked;
   const parsed = parseTransferFields(fields);
   if (!parsed.ok) return parsed;
-  if (repeat !== undefined && (repeat === null || typeof repeat !== "object" || Array.isArray(repeat))) return fail("invalid_repeat", 400);
+  if (repeat !== undefined) {
+    const object = parseObject(repeat, "invalid_repeat");
+    if (!object.ok) return object;
+  }
   if (Object.keys(parsed.value).length === 0 && repeat === undefined) return fail("nothing_to_change", 400);
   const peek = await scope.transfers.get(id);
   if (!peek) return fail("transfer_not_found", 404);
@@ -470,13 +474,13 @@ export async function editTransfer(scope: WorkspaceScope, id: string, input: Edi
       const moved = parsed.value.date !== undefined && parsed.value.date !== t.date;
       const { date: _date, cleared, sourceAccountId, ...rest } = parsed.value;
       const content = { ...rest, ...(sourceAccountId === undefined ? {} : { accountId: sourceAccountId }) } as TransferContentChanges;
-      out = await split(q, old, t.slot, { content, base: transferContentOf(t), startDate: moved ? parsed.value.date : undefined, rule, edited: { id: t.sourceOperationId, transferId: id, cleared } }, today.value, serverToday);
+      out = await splitSchedule(q, old, t.slot, { content, base: transferContentOf(t), startDate: moved ? parsed.value.date : undefined, rule, edited: { id: t.sourceOperationId, transferId: id, cleared } }, today.value, serverToday);
     } else {
       const from = firstOpenSlot(await q.schedules.occurrences(old.id), today.value);
       if (from === undefined) return fail("no_upcoming_occurrence", 422);
       const { date: _date, cleared: _cleared, sourceAccountId, ...rest } = parsed.value;
       const content = { ...rest, ...(sourceAccountId === undefined ? {} : { accountId: sourceAccountId }) } as TransferContentChanges;
-      out = await split(q, old, from, { content, base: contentOf(old), rule }, today.value, serverToday);
+      out = await splitSchedule(q, old, from, { content, base: contentOf(old), rule }, today.value, serverToday);
     }
     if (!out.ok) return out;
     const row = await q.transfers.get(id);
@@ -493,7 +497,7 @@ async function endFrom(q: Queries, old: ScheduleView, cutSlot: string, today: st
     await q.schedules.remove(old.id);
     return { deleted, detached, scheduleDeleted: true };
   }
-  await q.schedules.update(old.id, { endDate: dayBefore(cutSlot) });
+  await q.schedules.update(old.id, { endDate: addDays(cutSlot, -1) });
   return { deleted, detached: 0, scheduleDeleted: false };
 }
 
@@ -522,17 +526,26 @@ export async function removeOperation(scope: WorkspaceScope, id: string, query: 
     return deleteOperation(scope, id);
   }
   const mode = asked.value ?? "occurrence";
-  const todayArg = mode === "occurrence" ? ({ ok: true, value: "" } as const) : parseToday(query.today);
-  if (!todayArg.ok) return todayArg;
+  const reach = parseReach(mode, query.today);
+  if (!reach.ok) return reach;
   return transact(scope, async (q) => {
     const op = await q.operations.get(id);
     if (!op?.scheduleId || !op.slot) return fail("operation_not_found", 404);
     if (op.transfer) return fail("transfer_side", 409);
-    return removeOccurrence(q, { scheduleId: op.scheduleId, slot: op.slot, date: op.date, cleared: op.cleared, remove: async () => void (await q.operations.remove(id)) }, mode, todayArg.value);
+    return removeOccurrence(q, { scheduleId: op.scheduleId, slot: op.slot, date: op.date, cleared: op.cleared, remove: async () => void (await q.operations.remove(id)) }, reach.value);
   });
 }
 
-interface Subject {
+/** How far a deletion reaches: the Occurrence alone needs no `today`, the other scopes do (400 `invalid_today`). */
+type Reach = { mode: "occurrence" } | { mode: "following" | "upcoming"; today: string };
+
+function parseReach(mode: Scope, rawToday: unknown): Outcome<Reach> {
+  if (mode === "occurrence") return { ok: true, value: { mode } };
+  const today = parseToday(rawToday);
+  return today.ok ? { ok: true, value: { mode, today: today.value } } : today;
+}
+
+interface OccurrenceToDelete {
   scheduleId: string;
   slot: string;
   date: string;
@@ -542,17 +555,18 @@ interface Subject {
 }
 
 /** The scopes of a deletion, for an Occurrence of operations or of Transfers. */
-async function removeOccurrence(q: Queries, subject: Subject, mode: Scope, today: string): Promise<Outcome<Deleted>> {
-  if (mode === "occurrence") {
-    await subject.remove();
-    await q.schedules.skip(subject.scheduleId, subject.slot);
-    return { ok: true, value: { deleted: 1, detached: 0, scheduleId: subject.scheduleId, scheduleDeleted: false } };
+async function removeOccurrence(q: Queries, occurrence: OccurrenceToDelete, reach: Reach): Promise<Outcome<Deleted>> {
+  if (reach.mode === "occurrence") {
+    await occurrence.remove();
+    await q.schedules.skip(occurrence.scheduleId, occurrence.slot);
+    return { ok: true, value: { deleted: 1, detached: 0, scheduleId: occurrence.scheduleId, scheduleDeleted: false } };
   }
-  const settled = isSettled(subject, today);
+  const { mode, today } = reach;
+  const settled = isSettled(occurrence, today);
   if ((mode === "following") === settled) return fail("scope_not_applicable", 422);
-  const old = await q.schedules.get(subject.scheduleId);
+  const old = await q.schedules.get(occurrence.scheduleId);
   if (!old) return fail("schedule_not_found", 404);
-  const from = mode === "following" ? subject.slot : firstOpenSlot(await q.schedules.occurrences(old.id), today);
+  const from = mode === "following" ? occurrence.slot : firstOpenSlot(await q.schedules.occurrences(old.id), today);
   if (from === undefined) return fail("no_upcoming_occurrence", 422);
   const out = await endFrom(q, old, from, today);
   return { ok: true, value: { deleted: out.deleted, detached: out.detached, scheduleId: out.scheduleDeleted ? null : old.id, scheduleDeleted: out.scheduleDeleted } };
@@ -572,12 +586,12 @@ export async function removeTransfer(scope: WorkspaceScope, id: string, query: {
     return transact(scope, async (q) => ((await q.transfers.remove(id)) ? { ok: true, value: null } : fail("transfer_not_found", 404)));
   }
   const mode = asked.value ?? "occurrence";
-  const todayArg = mode === "occurrence" ? ({ ok: true, value: "" } as const) : parseToday(query.today);
-  if (!todayArg.ok) return todayArg;
+  const reach = parseReach(mode, query.today);
+  if (!reach.ok) return reach;
   return transact(scope, async (q) => {
     const t = await q.transfers.get(id);
     if (!t?.scheduleId || !t.slot) return fail("transfer_not_found", 404);
-    return removeOccurrence(q, { scheduleId: t.scheduleId, slot: t.slot, date: t.date, cleared: t.cleared, remove: async () => void (await q.transfers.remove(id)) }, mode, todayArg.value);
+    return removeOccurrence(q, { scheduleId: t.scheduleId, slot: t.slot, date: t.date, cleared: t.cleared, remove: async () => void (await q.transfers.remove(id)) }, reach.value);
   });
 }
 
@@ -614,6 +628,17 @@ export function stopSchedule(scope: WorkspaceScope, id: string, todayRaw: unknow
   });
 }
 
+/** The `restore` object of a creation: the Schedule, the skipped slot and whether the Occurrence comes back as an exception. */
+function parseRestore(raw: unknown): Outcome<{ scheduleId: string; slot: string; exception: boolean | undefined }> {
+  const object = parseObject(raw, "invalid_restore");
+  if (!object.ok) return object;
+  const { scheduleId, slot, exception } = object.value;
+  if (typeof scheduleId !== "string" || scheduleId === "") return fail("schedule_not_found", 404);
+  if (!isValidDay(slot)) return fail("invalid_slot", 400);
+  if (exception !== undefined && typeof exception !== "boolean") return fail("invalid_restore", 400);
+  return { ok: true, value: { scheduleId, slot, exception } };
+}
+
 /**
  * Undoes the deletion of one Occurrence (`POST /operations` with `restore: {scheduleId, slot, exception?}`): the
  * operation is created again with the fields of the request, attached to its Schedule at that slot, and the slot is no
@@ -621,11 +646,9 @@ export function stopSchedule(scope: WorkspaceScope, id: string, todayRaw: unknow
  */
 export function restoreOccurrence(scope: WorkspaceScope, input: EditBody): Promise<Outcome<OperationView>> {
   const { restore, ...fields } = input;
-  if (restore === null || typeof restore !== "object" || Array.isArray(restore)) return Promise.resolve(fail("invalid_restore", 400));
-  const { scheduleId, slot, exception } = restore as { scheduleId?: unknown; slot?: unknown; exception?: unknown };
-  if (typeof scheduleId !== "string" || scheduleId === "") return Promise.resolve(fail("schedule_not_found", 404));
-  if (!isValidDay(slot)) return Promise.resolve(fail("invalid_slot", 400));
-  if (exception !== undefined && typeof exception !== "boolean") return Promise.resolve(fail("invalid_restore", 400));
+  const target = parseRestore(restore);
+  if (!target.ok) return Promise.resolve(target);
+  const { scheduleId, slot, exception } = target.value;
   const parsed = parseOperationFields(fields);
   if (!parsed.ok) return Promise.resolve(parsed);
   return transact(scope, async (q) => {
@@ -643,11 +666,9 @@ export function restoreOccurrence(scope: WorkspaceScope, input: EditBody): Promi
 /** As `restoreOccurrence` for a Transfer (`POST /transfers` with `restore`): both operations come back, attached at that slot. */
 export function restoreTransferOccurrence(scope: WorkspaceScope, input: EditBody): Promise<Outcome<TransferView>> {
   const { restore, ...fields } = input;
-  if (restore === null || typeof restore !== "object" || Array.isArray(restore)) return Promise.resolve(fail("invalid_restore", 400));
-  const { scheduleId, slot, exception } = restore as { scheduleId?: unknown; slot?: unknown; exception?: unknown };
-  if (typeof scheduleId !== "string" || scheduleId === "") return Promise.resolve(fail("schedule_not_found", 404));
-  if (!isValidDay(slot)) return Promise.resolve(fail("invalid_slot", 400));
-  if (exception !== undefined && typeof exception !== "boolean") return Promise.resolve(fail("invalid_restore", 400));
+  const target = parseRestore(restore);
+  if (!target.ok) return Promise.resolve(target);
+  const { scheduleId, slot, exception } = target.value;
   const parsed = parseTransferFields(fields);
   if (!parsed.ok) return Promise.resolve(parsed);
   const { sourceAccountId, targetAccountId, amount, date, description, cleared, estimated } = parsed.value;
