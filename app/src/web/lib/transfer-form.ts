@@ -27,6 +27,12 @@ export interface TransferValues {
   cleared: boolean;
   /** Absent from an answer that predates the flag. */
   estimated?: boolean;
+  /** The Schedule this transfer is an Occurrence of, its slot, and whether it follows the Schedule no more; absent for an ordinary transfer. */
+  scheduleId?: string | null;
+  slot?: string | null;
+  exception?: boolean;
+  /** Id of an operation of the transfer (the row it was opened from): what the scope calls read. */
+  operationId?: string;
 }
 
 /** The body of the API for a creation. */
@@ -114,6 +120,10 @@ export function transferChanges(fields: TransferFields, stored: TransferValues):
 
 /** The transfer behind one of its two sides in a list: the negative side is the source. */
 export function transferFromRow(row: {
+  id?: string;
+  scheduleId?: string | null;
+  slot?: string | null;
+  exception?: boolean;
   accountId: string;
   amount: number;
   date: string;
@@ -132,6 +142,8 @@ export function transferFromRow(row: {
     description: row.description,
     cleared: row.cleared,
     estimated: row.estimated === true,
+    ...(row.scheduleId ? { scheduleId: row.scheduleId, slot: row.slot ?? null, exception: row.exception === true } : {}),
+    ...(row.id ? { operationId: row.id } : {}),
   };
 }
 

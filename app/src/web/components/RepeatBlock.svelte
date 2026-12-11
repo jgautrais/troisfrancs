@@ -12,7 +12,7 @@
    * on the rule (every N units, end) with its sentence. The page owns the fields and the errors; the block shows an
    * error once its field was left, or after a save attempt (`submitted`).
    */
-  let { on = $bindable(), fields = $bindable(), start, today, existing, errors, submitted, fixed = false }: {
+  let { on = $bindable(), fields = $bindable(), start, today, existing, errors, submitted, fixed = false, transfer = false }: {
     on: boolean;
     fields: RepeatFields;
     /** Date of the first occurrence (the date field of the dialog). */
@@ -24,6 +24,8 @@
     submitted: boolean;
     /** The rule editor: the block is always on and has no switch. */
     fixed?: boolean;
+    /** The block repeats a transfer: the note on an existing one says "transfer". */
+    transfer?: boolean;
   } = $props();
 
   const locale = $derived(currentLocale.value);
@@ -101,7 +103,7 @@
       <div class="repeat-sentence">
         <p class="repeat-rule" role="status" data-testid="repeat-sentence">{sentence}</p>
         <p class="repeat-hint" data-testid="repeat-hint">{hint}</p>
-        {#if existing}<p class="repeat-hint">{m.recur_become_first()}</p>{/if}
+        {#if existing}<p class="repeat-hint">{transfer ? m.recur_become_first_transfer() : m.recur_become_first()}</p>{/if}
       </div>
     </div>
   {/if}

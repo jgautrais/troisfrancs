@@ -1,4 +1,6 @@
 import { createOperation, deleteOccurrence, deleteOperation, type Restore } from "./operations-api";
+import { createTransfer } from "./transfers-api";
+import type { TransferBody } from "./transfer-form";
 import type { Scope } from "./recurrence-scope";
 import { restorePayload, withoutGoneLevel, withoutPayee, type OperationValues } from "./operation-form";
 import { recurrencesPath } from "./routes";
@@ -56,6 +58,14 @@ export interface FlowApi {
   createOperation: typeof createOperation;
   deleteOperation: typeof deleteOperation;
   deleteOccurrence: typeof deleteOccurrence;
+  /** Puts a deleted occurrence of a recurring transfer back (the undo of the dialog). */
+  createTransfer?: typeof createTransfer;
+}
+
+/** What the dialog tells the flow once a transfer is deleted: how many occurrences went, and how to put back the only one. */
+export interface TransferDeletion {
+  count: number;
+  undo?: { body: TransferBody; restore: Restore };
 }
 
 /** The message of an undo that had to leave something out: the payee, a category level, or both. */
@@ -148,16 +158,44 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
     host.toast(undoToast(t.deleted, t.undo, () => restore(operation)));
   }
 
-  /** A transfer saved in the dialog: the toast, a flash on its source side, and the lists and balances again. */
-  function transferSaved(transfer: { sourceOperationId: string }) {
-    host.toast(plainToast(texts().transferSaved));
+  /**
+   * A transfer saved in the dialog: the toast (`message` replaces it: a scoped edit, a changed rule; a recurrence that was
+   * created says how many occurrences it made), a flash on its source side, and the lists and balances again.
+   */
+  function transferSaved(transfer: { sourceOperationId: string }, _created?: boolean, occurrenceCount?: number, message?: string, ruleChanged?: boolean) {
+    const t = texts();
+    const go = () => (host.navigate ?? ((path: string) => location.assign(path)))(recurrencesPath(host.workspaceId()));
+    if (ruleChanged && message) host.toast(undoToast(message, t.seeRecurrences, go));
+    else host.toast(plainToast(message ?? (occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.transferSaved)));
     host.flash(transfer.sourceOperationId);
     host.refresh();
   }
 
-  /** A transfer deleted from the dialog (both sides are gone). */
-  function transferDeleted() {
-    host.toast(plainToast(texts().transferDeleted));
+  async function restoreTransfer(undo: NonNullable<TransferDeletion["undo"]>) {
+    let out: Awaited<ReturnType<typeof createTransfer>>;
+    try {
+      out = await (api.createTransfer ?? createTransfer)(host.workspaceId(), { ...undo.body, restore: undo.restore });
+    } catch {
+      out = { code: "network" };
+    }
+    const t = texts();
+    if ("code" in out) return host.toast(plainToast(t.restoreError));
+    host.toast(plainToast(t.restored));
+    host.flash(out.transfer.sourceOperationId);
+    host.refresh();
+  }
+
+  /**
+   * A transfer deleted from the dialog (both sides are gone). One occurrence of a recurrence offers the undo; several at
+   * once say how many went.
+   */
+  function transferDeleted(deletion?: TransferDeletion) {
+    const t = texts();
+    if (deletion && deletion.count > 1) host.toast(plainToast(t.occurrencesDeleted(deletion.count)));
+    else if (deletion?.undo) {
+      const undo = deletion.undo;
+      host.toast(undoToast(t.deleted, t.undo, () => restoreTransfer(undo)));
+    } else host.toast(plainToast(t.transferDeleted));
     host.refresh();
   }
 

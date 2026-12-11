@@ -52,7 +52,7 @@
   const sorted = $derived(sortSchedules(items ?? []));
   const accountOf = (accountId: string) => accounts.find((a) => a.id === accountId);
   const countText = (n: number) => (n === 1 ? m.recur_page_count_one() : m.recur_page_count_many({ count: n }));
-  const nameOf = (s: ScheduleItem) => scheduleLabel(s);
+  const nameOf = (s: ScheduleItem) => scheduleLabel(s, s.targetAccountId ? m.xfer_row_label() : "");
 
   async function load() {
     failed = false;
@@ -184,7 +184,8 @@
           {@const ended = isEnded(s)}
           {@const open = confirming?.id === s.id ? confirming : null}
           {@const counts = confirmCounts(s)}
-          {@const sub = scheduleSubline(s)}
+          {@const target = s.targetAccountId ? accountOf(s.targetAccountId) : undefined}
+          {@const sub = scheduleSubline(s, m.xfer_row_label())}
           <tr class="rule" class:ended class:confirming={open} data-rule={s.id} data-ended={ended ? "" : undefined}>
             <td class="c-date">
               <span class="sr-only">{m.recur_col_next()} : </span>
@@ -195,11 +196,18 @@
               {#if sub}<span class="sub" title={sub}>{sub}</span>{/if}
             </td>
             <td class="c-account">
-              {#if account}<span class="account" title={account.name}><span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name">{account.name}</span></span>{/if}
+              {#if account && target}
+                <span class="account" title={m.xfer_row_merged({ from: account.name, to: target.name })}>
+                  <span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">{account.name}</span>
+                  <span aria-hidden="true">→</span>
+                  <span class="dot" style:background-color={swatchColor(target.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">{target.name}</span>
+                  <span class="sr-only">{m.xfer_row_merged_sr({ from: account.name, to: target.name })}</span>
+                </span>
+              {:else if account}<span class="account" title={account.name}><span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name">{account.name}</span></span>{/if}
             </td>
             <td class="c-frequency"><span class="mlabel" aria-hidden="true">{m.recur_page_frequency_line({ value: "" })}</span><span class="sr-only mlabel-sr">{m.recur_col_frequency()} : </span>{scheduleFrequency(s, texts)}</td>
             <td class="c-end"><span class="mlabel" aria-hidden="true">{m.recur_page_end_line({ value: "" })}</span><span class="sr-only mlabel-sr">{m.recur_col_end()} : </span>{scheduleEnd(s, texts)}</td>
-            <td class="c-amount num"><span class="sr-only">{m.recur_col_amount()} : </span><Amount value={s.amount} currency={account?.currency ?? "EUR"} size="small" estimated={s.estimated} /></td>
+            <td class="c-amount num"><span class="sr-only">{m.recur_col_amount()} : </span><Amount value={s.amount} currency={account?.currency ?? "EUR"} size="small" estimated={s.estimated} neutral={!!s.targetAccountId} /></td>
             <td class="c-actions">
               <span class="actions">
                 {#if !ended}

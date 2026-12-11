@@ -4,8 +4,11 @@ import { ruleFieldsOfSchedule, ruleSentenceStart, type ScheduleRule } from "./re
 /** A Schedule as `GET /schedules?today=` lists it: its default content, its rule, and what it holds today. */
 export interface ScheduleItem extends ScheduleRule {
   id: string;
+  /** The account of each occurrence; the source account of a schedule of transfers. */
   accountId: string;
-  /** Signed, minor units. */
+  /** The account a transfer reaches (`amount` is then absolute); null or absent for a schedule of transactions. */
+  targetAccountId?: string | null;
+  /** Signed, minor units (absolute for a transfer). */
   amount: number;
   description: string | null;
   payeeId: string | null;
@@ -34,10 +37,12 @@ export function sortSchedules(items: readonly ScheduleItem[]): ScheduleItem[] {
 }
 
 /** What names the rule: its description, or its payee when it has none. */
-export const scheduleLabel = (s: Pick<ScheduleItem, "description" | "payeeName">): string => s.description?.trim() || s.payeeName || "";
+export const scheduleLabel = (s: Pick<ScheduleItem, "description" | "payeeName">, transferLabel = ""): string => s.description?.trim() || s.payeeName || transferLabel;
 
 /** Under the label: the payee (when the description is the label) and the category, "Payee · Category › Subcategory". */
-export function scheduleSubline(s: Pick<ScheduleItem, "description" | "payeeName" | "categoryName" | "subcategoryName">): string {
+export function scheduleSubline(s: Pick<ScheduleItem, "description" | "payeeName" | "categoryName" | "subcategoryName"> & { targetAccountId?: string | null }, transferLabel = ""): string {
+  // A transfer has no payee and no category: the line says what it is ("Virement"), when a description names it.
+  if (s.targetAccountId) return s.description?.trim() ? transferLabel : "";
   const parts: string[] = [];
   if (s.description?.trim() && s.payeeName) parts.push(s.payeeName);
   if (s.categoryName) parts.push(s.subcategoryName ? `${s.categoryName} › ${s.subcategoryName}` : s.categoryName);

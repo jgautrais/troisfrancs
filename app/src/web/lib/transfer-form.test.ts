@@ -92,6 +92,14 @@ describe("a transfer from one of its sides", () => {
   });
 });
 
+describe("an occurrence of a recurring transfer", () => {
+  test("the dialog value carries the Schedule, the slot, the exception and the row it was opened from", () => {
+    const row = { id: "o1", accountId: "b", amount: 500, date: "2026-12-01", description: null, cleared: false, scheduleId: "s1", slot: "2026-12-01", exception: true, transfer: { id: "t", counterpartAccountId: "a" } };
+    expect(transferFromRow(row)).toMatchObject({ id: "t", sourceAccountId: "a", targetAccountId: "b", scheduleId: "s1", slot: "2026-12-01", exception: true, operationId: "o1" });
+    expect(transferFromRow({ ...row, scheduleId: null })).not.toHaveProperty("scheduleId");
+  });
+});
+
 describe("error codes", () => {
   test("each code of the API gets a field and a message", () => {
     expect(transferErrorKey("currency_mismatch")).toEqual({ field: "target", key: "transfer_error_currency" });

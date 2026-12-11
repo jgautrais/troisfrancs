@@ -214,8 +214,8 @@ export async function updateAccount(workspaceId: string, id: string, changes: Pa
 }
 
 /** Null on success, else the error code. */
-export async function deleteAccount(workspaceId: string, id: string, name: string): Promise<string | null> {
-  const out = await workspaceCall(`${accountsPath(workspaceId)}/${encodeURIComponent(id)}`, "DELETE", { name });
+export async function deleteAccount(workspaceId: string, id: string, name: string, today = localToday()): Promise<string | null> {
+  const out = await workspaceCall(`${accountsPath(workspaceId)}/${encodeURIComponent(id)}`, "DELETE", { name, today });
   return out.ok ? null : out.code;
 }
 

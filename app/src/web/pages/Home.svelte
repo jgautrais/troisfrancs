@@ -32,6 +32,7 @@
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationText from "../components/OperationText.svelte";
+  import RecurMark from "../components/RecurMark.svelte";
   import { fetchPayees, type Payee } from "../lib/payees-api";
   import { recentPayeeIds } from "../lib/payee-picker";
   import { operationErrorKey, operationText, threadOf } from "../lib/operation-form";
@@ -405,7 +406,7 @@
               {:else}
                 <!-- A merged row is the source side: its account is the source, the counterpart the target. A transfer: its description (or "Virement") for the merged row; "Virement vers X" / "depuis X" for a side alone. -->
                 {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (row.description?.trim() || m.xfer_row_label())}
-                <button type="button" class="op-link op-text thread" title={rowText(row)} onclick={() => edit(row)}><span class="thread-p" data-solo={kind.kind === "side" && row.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && row.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{row.description}</span>{/if}</button>
+                <button type="button" class="op-link op-text thread" title={rowText(row)} onclick={() => edit(row)}><span class="thread-p" data-solo={kind.kind === "side" && row.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && row.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{row.description}</span>{/if}{#if row.scheduleId}<RecurMark exception={!!row.exception} />{/if}</button>
               {/if}
               {#if days > 0}
                 <span class="op-tag op-tag-late">{m.home_late_tag({ days })}</span><span class="sr-only">{m.home_late_sr()}</span>

@@ -190,3 +190,28 @@ test("a saved transfer shows its toast, flashes its source side and reloads; a d
   flow.transferDeleted();
   expect(log.slice(3)).toEqual(["toast:transfer deleted", "refresh"]);
 });
+
+test("a transfer deleted from the dialog: one occurrence offers the undo that restores it at its slot, several say how many went", async () => {
+  const calls: unknown[] = [];
+  const { flow, log, toasts } = setup({ createTransfer: async (_w, body) => (calls.push(body), { transfer: { id: "t2", sourceAccountId: "a", targetAccountId: "b", amount: 5, date: "2026-12-01", description: null, cleared: false, sourceOperationId: "s2", targetOperationId: "g2" } }) });
+  const body = { sourceAccountId: "a", targetAccountId: "b", amount: 5, date: "2026-12-01", description: null, cleared: false };
+  flow.transferDeleted({ count: 1, undo: { body, restore: { scheduleId: "s", slot: "2026-12-01", exception: false } } });
+  expect(log).toEqual(["toast:deleted", "refresh"]);
+  toasts[0].action!.run();
+  await Bun.sleep(5);
+  expect(calls).toEqual([{ ...body, restore: { scheduleId: "s", slot: "2026-12-01", exception: false } }]);
+  expect(log.slice(2)).toEqual(["toast:restored", "flash:s2", "refresh"]);
+  flow.transferDeleted({ count: 4 });
+  expect(log.at(-2)).toBe("toast:4 occurrences deleted");
+  flow.transferSaved({ sourceOperationId: "s9" }, true, 12);
+  expect(log.at(-3)).toBe("toast:repeat 12");
+});
+
+test("a changed rule of a transfer offers the list of recurrences, as for an operation", () => {
+  const { flow, log, toasts } = setup();
+  flow.transferSaved({ sourceOperationId: "s1" }, false, undefined, "rule updated", true);
+  expect(log[0]).toBe("toast:rule updated");
+  expect(toasts[0].action?.label).toBe("see all");
+  toasts[0].action!.run();
+  expect(log.some((l) => l.startsWith("go:") && l.endsWith("/recurrences"))).toBe(true);
+});

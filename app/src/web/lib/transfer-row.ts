@@ -17,6 +17,9 @@ export interface TransferRowFields {
   /** The amount is approximate. */
   estimated?: boolean;
   transfer?: { id: string; counterpartAccountId: string } | null;
+  /** The Schedule the transfer is an Occurrence of (on both sides), and whether it follows it no more. */
+  scheduleId?: string | null;
+  exception?: boolean;
   merged?: boolean;
   counterpartAccountName?: string | null;
   counterpartAccountColor?: string | null;

@@ -54,6 +54,7 @@
   import Amount from "../components/Amount.svelte";
   import TokenFilter from "../components/TokenFilter.svelte";
   import OperationText from "../components/OperationText.svelte";
+  import RecurMark from "../components/RecurMark.svelte";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
   import AddOperationButton from "../components/AddOperationButton.svelte";
@@ -396,10 +397,10 @@
         return;
       case "Delete":
       case "Backspace":
-        if (operation?.scheduleId && !operation.transfer) {
-          // An occurrence is deleted through its scope: the dialog opens on that step.
+        if (operation?.scheduleId) {
+          // An occurrence (a recurring transfer included) is deleted through its scope: the dialog opens on that step.
           event.preventDefault();
-          dialog = { operation, startStep: "delete" };
+          dialog = { ...dialogFor(operation), startStep: "delete" };
           return;
         }
         if (operation) {
@@ -607,7 +608,7 @@
               <!-- A transfer: "Virement vers X" / "Virement depuis X" for a side alone, its description (or "Virement") for the merged row, whose accounts are in the account cell. -->
               {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (r.description?.trim() || m.xfer_row_label())}
               <button type="button" class="jr-link thread" title={transferSentence(r, sentenceTexts)} onclick={() => (dialog = dialogFor(r))}>
-                <span class="thread-p" data-solo={kind.kind === "side" && r.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && r.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{r.description}</span>{/if}
+                <span class="thread-p" data-solo={kind.kind === "side" && r.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && r.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{r.description}</span>{/if}{#if r.scheduleId}<RecurMark exception={!!r.exception} />{/if}
               </button>
             {/if}
             {#if !grouped && r.date > today}<span class="jr-tag">{m.day_upcoming()}</span>{/if}

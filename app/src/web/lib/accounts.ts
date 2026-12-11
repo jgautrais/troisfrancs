@@ -18,6 +18,8 @@ export function sortAccounts<T extends Account>(accounts: T[]): T[] {
 export interface AccountWithBalances extends Account {
   /** Transfers with this account as source or target: they become plain operations when it is deleted. */
   transferCount: number;
+  /** Upcoming occurrences of recurring transfers: they are deleted with the account. */
+  upcomingTransferCount?: number;
   /** Opening balance plus the operations up to today. */
   balance: number;
   /** Opening balance plus the cleared operations, whatever their date. */

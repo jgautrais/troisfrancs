@@ -47,6 +47,7 @@
   let typed = $state("");
   /** Transfers the deletion turns into plain operations (the list was read when the dialog opened). */
   const transferCount = $derived(list?.accounts.find((a) => a.id === account?.id)?.transferCount ?? 0);
+  const upcomingTransfers = $derived(list?.accounts.find((a) => a.id === account?.id)?.upcomingTransferCount ?? 0);
   const canDelete = $derived(!!account && accountConfirmationMatches(typed, account.name));
   const nameInvalid = $derived(["account_error_empty", "account_error_too_long", "account_error_taken", "account_error_name_invalid"].includes(error ?? ""));
   const currencyChanged = $derived(!!account && currency !== account.currency);
@@ -128,6 +129,11 @@
     <form class="flex flex-col gap-4" onsubmit={confirmDelete}>
       <h2 id="account-dialog-title" class="text-xl">{m.account_delete_title({ name: account.name })}</h2>
       <p class="alert alert-danger">{m.account_delete_warning()}</p>
+      {#if upcomingTransfers > 0}
+        <p class="text-sm" data-testid="account-delete-recurring">
+          {upcomingTransfers === 1 ? m.account_delete_recurring_one() : m.account_delete_recurring_many({ count: upcomingTransfers })}
+        </p>
+      {/if}
       {#if transferCount > 0}
         <p class="text-sm" data-testid="account-delete-transfers">
           {transferCount === 1 ? m.account_delete_transfers_one({ name: account.name }) : m.account_delete_transfers_many({ count: transferCount, name: account.name })}

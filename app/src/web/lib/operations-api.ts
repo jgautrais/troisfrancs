@@ -80,6 +80,8 @@ export async function repeatOperation(workspaceId: string, id: string, rule: Rep
 export interface ScheduleValues extends ScheduleRule {
   id: string;
   accountId: string;
+  /** The account the money reaches when each occurrence is a transfer (`accountId` is then the source, `amount` absolute); null otherwise. */
+  targetAccountId?: string | null;
   amount: number;
   description: string | null;
   payeeId: string | null;

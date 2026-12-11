@@ -189,3 +189,90 @@ test("the transfer mode shows an API refusal in words, and fits a 390 px screen"
     await context.close();
   }
 });
+
+const dayFrom = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+test("a transfer is repeated, its occurrences carry the icon, and 'this occurrence and the following' cuts the recurrence", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Rex Repeat", "rex-repeat-transfer@example.com");
+  try {
+    await addAccount(page, workspaceId, "Main", 100000);
+    await addAccount(page, workspaceId, "Savings", 50000);
+    await page.goto(`/w/${workspaceId}/operations`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    const dialog = page.locator("dialog.sheet");
+    await dialog.locator(".mode-option", { hasText: "Transfer" }).click();
+    await dialog.locator("#operation-amount").pressSequentially("5000");
+    await dialog.getByLabel("Description").fill("Monthly saving");
+    await chooseAccount(dialog, "From account", /Main/);
+    await chooseAccount(dialog, "To account", /Savings/);
+    await dialog.getByLabel("Date", { exact: true }).fill(dayFrom(2));
+    await dialog.getByRole("switch", { name: "Repeat" }).check({ force: true });
+    await dialog.getByLabel("Frequency").selectOption("week");
+    await dialog.getByLabel("End", { exact: true }).selectOption("count");
+    await dialog.getByLabel("Number of occurrences").fill("4");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".toast")).toContainText("Recurrence created: 4 occurrences.");
+
+    // One merged row per occurrence, each with the icon.
+    const rows = page.locator('[role="row"][data-op]').filter({ hasText: "Monthly saving" });
+    await expect(rows).toHaveCount(4);
+    await expect(rows.getByTestId("recur-icon")).toHaveCount(4);
+    const schedules = async () => (await (await page.request.get(`/api/workspaces/${workspaceId}/schedules`)).json()) as { amount: number; targetAccountId: string | null; endDate: string | null }[];
+    expect(await schedules()).toHaveLength(1);
+    expect((await schedules())[0]).toMatchObject({ amount: 5000, targetAccountId: expect.any(String) });
+
+    // Edit the second occurrence "and the following": a new recurrence starts there.
+    await rows.nth(2).getByRole("button", { name: /Monthly saving/ }).click();
+    await expect(dialog.getByRole("heading", { name: "Edit the transfer" })).toBeVisible();
+    await expect(dialog.getByTestId("repeat-part-of")).toContainText("This transfer is part of a recurrence");
+    await expect(dialog.getByTestId("repeat-part-sentence")).toContainText("4 upcoming");
+    const amount = dialog.locator("#operation-amount");
+    await amount.click();
+    for (let i = 0; i < 8; i++) await amount.press("Backspace");
+    await amount.pressSequentially("8000");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const step = dialog.getByTestId("scope-step");
+    await expect(dialog.getByRole("heading", { name: "Apply the changes to" })).toBeVisible();
+    await step.getByRole("radio", { name: /This occurrence and the following/ }).check({ force: true });
+    await expect(dialog.getByTestId("scope-statement")).toHaveText("3 occurrences will be changed");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".toast")).toContainText("Recurrence changed: 3 upcoming occurrences updated.");
+    await expect.poll(async () => (await schedules()).map((s) => s.amount).sort()).toEqual([5000, 8000]);
+    await expect(rows).toHaveCount(4);
+
+    // The Recurrences page lists both rules with their two accounts, and edits a rule of transfers.
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    const rule = page.locator("tr[data-rule]").filter({ hasText: "Monthly saving" });
+    await expect(rule).toHaveCount(2);
+    await expect(rule.first().locator(".c-account")).toContainText("Main");
+    await expect(rule.first().locator(".c-account")).toContainText("Savings");
+    await expect(rule.first()).toContainText("Transfer");
+    await rule.first().getByRole("button", { name: /Edit/ }).click();
+    await expect(dialog.getByTestId("rule-scope-note")).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "To account" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(`/w/${workspaceId}/operations`);
+    await page.waitForLoadState("networkidle");
+
+    // Delete one occurrence alone, and bring it back with Undo.
+    await rows.nth(3).getByRole("button", { name: /Monthly saving/ }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog.getByRole("heading", { name: "Delete an occurrence" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete 1 occurrence" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(rows).toHaveCount(3);
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await expect(rows).toHaveCount(4);
+  } finally {
+    await context.close();
+  }
+});

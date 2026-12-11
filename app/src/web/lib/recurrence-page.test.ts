@@ -46,6 +46,9 @@ describe("labels", () => {
   test("the sub-line holds the payee (when it is not the label) then the category", () => {
     expect(scheduleSubline(item({ payeeName: "Agence", categoryName: "Logement", subcategoryName: "Loyer" }))).toBe("Agence · Logement › Loyer");
     expect(scheduleSubline(item({ description: null, payeeName: "EDF", categoryName: "Logement" }))).toBe("Logement");
+    expect(scheduleSubline(item({ targetAccountId: "b" }), "Virement")).toBe("Virement");
+    expect(scheduleSubline(item({ targetAccountId: "b", description: null }), "Virement")).toBe("");
+    expect(scheduleLabel(item({ description: null, payeeName: null }), "Virement")).toBe("Virement");
     expect(scheduleSubline(item())).toBe("");
   });
 });
