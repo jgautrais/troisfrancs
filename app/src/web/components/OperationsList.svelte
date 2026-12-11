@@ -226,7 +226,7 @@
   const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
 
   // ---- Dialog, toast, flash, announcements ----
-  let dialog = $state<{ operation?: OperationRow; transfer?: TransferValues } | null>(null);
+  let dialog = $state<{ operation?: OperationRow; transfer?: TransferValues; startStep?: "delete" } | null>(null);
   let toast = $state<ToastData | null>(null);
   let flashId = $state<string | null>(null);
   let announce = $state("");
@@ -264,6 +264,7 @@
       transferSaved: m.transfer_saved(),
       repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
       transferDeleted: m.transfer_deleted(),
+      occurrencesDeleted: (count: number) => (count === 1 ? m.recur_toast_deleted_one() : m.recur_toast_deleted_many({ count })),
     }),
   );
   const { saved, remove } = flow;
@@ -378,6 +379,12 @@
         return;
       case "Delete":
       case "Backspace":
+        if (operation?.scheduleId && !operation.transfer) {
+          // An occurrence is deleted through its scope: the dialog opens on that step.
+          event.preventDefault();
+          dialog = { operation, startStep: "delete" };
+          return;
+        }
         if (operation) {
           event.preventDefault();
           const next = rowElements()[rowElements().indexOf(row!) + 1];
@@ -651,7 +658,7 @@
 
 {#if dialog}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} transfer={dialog.transfer} transferSourceId={accountId ?? ""} accountId={newOperationAccountId} {today}
+    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} startStep={dialog.startStep} transfer={dialog.transfer} transferSourceId={accountId ?? ""} accountId={newOperationAccountId} {today}
       bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
       bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
       onsaved={saved} ondelete={remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={() => (dialog = null)} />

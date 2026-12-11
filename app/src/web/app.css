@@ -400,6 +400,28 @@
   .repeat-rule { margin: 0; font-family: var(--font-display); font-weight: var(--weight-medium); font-size: var(--text-base); color: var(--ink); overflow-wrap: anywhere; }
   .repeat-hint { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--ink-muted); }
   .repeat-part { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); background: var(--bg-band); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
+  .repeat-part-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+  .recur-icon-start { flex: none; width: 14px; height: 14px; margin-top: 4px; color: var(--ink-muted); }
+  .repeat-part .repeat-rule { margin: 0; }
+  .repeat-upcoming { font-weight: var(--weight-regular); font-size: var(--text-sm); color: var(--ink-muted); }
+  .repeat-actions { margin-top: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .repeat-note { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); font-size: var(--text-sm); background: var(--bg-band); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  /* Scope step of an edit or a deletion of an occurrence (DESIGN.md, "Scope of an edit or a deletion"). */
+  .scope-fieldset { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+  .scope-card { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-1); align-items: start; min-height: 2.75rem; padding: var(--space-3); cursor: pointer; border: 1px solid var(--line-input); border-radius: var(--radius-card); }
+  .scope-card:has(input:checked) { background: var(--bg-band); border-color: var(--ink); outline: 1px solid var(--ink); }
+  .scope-card:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .scope-card.scope-disabled { cursor: not-allowed; opacity: 0.6; }
+  .scope-radio { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); grid-row: 1; }
+  .scope-title { grid-column: 2; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+  .scope-count { grid-column: 3; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); white-space: nowrap; padding-top: 3px; }
+  .scope-help { grid-column: 2 / -1; font-size: var(--text-sm); color: var(--ink-muted); overflow-wrap: anywhere; }
+  @media (max-width: 480px) { .scope-count { grid-column: 2; grid-row: 2; white-space: normal; padding-top: 0; } .scope-help { grid-row: 3; } }
+  .scope-statement { margin: 0; padding: var(--space-3); font-weight: var(--weight-medium); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .scope-statement-danger { border-color: var(--alert-danger); }
+  .btn-danger-solid { color: var(--bg-paper); background: var(--alert-danger); border-color: var(--alert-danger); }
+  .btn-danger-solid:hover { filter: brightness(0.92); }
+  .btn-danger-solid:disabled { opacity: 0.6; cursor: not-allowed; }
   .recur-icon { display: inline-block; width: 14px; height: 14px; margin-left: var(--space-1); color: var(--ink-muted); vertical-align: -2px; flex: none; }
   /* Switch Transaction / Transfer: two radio cells side by side, the chosen one filled with ink (DESIGN.md). */
   .mode-switch { min-width: 0; margin: 0; padding: 0; border: 0; }

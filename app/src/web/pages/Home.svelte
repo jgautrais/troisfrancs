@@ -304,6 +304,7 @@
       transferSaved: m.transfer_saved(),
       repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
       transferDeleted: m.transfer_deleted(),
+      occurrencesDeleted: (count: number) => (count === 1 ? m.recur_toast_deleted_one() : m.recur_toast_deleted_many({ count })),
     }),
   );
 

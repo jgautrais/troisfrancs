@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import type { Account } from "../lib/accounts";
-  import { createOperation, repeatOperation, updateOperation } from "../lib/operations-api";
+  import { createOperation, fetchOccurrenceScopes, fetchSchedule, fetchScheduleScopes, repeatOperation, updateOperation, updateSchedule, type ScheduleValues } from "../lib/operations-api";
   import { createTransfer, deleteTransfer, updateTransfer, type StoredTransfer } from "../lib/transfers-api";
   import {
     newTransferFields,
@@ -23,6 +23,7 @@
   import { reconcileFiling } from "../lib/category-picker";
   import {
     DESCRIPTION_MAX,
+    operationText,
     compatibleAccounts,
     newOperationFields,
     operationErrorKey,
@@ -36,7 +37,9 @@
   import { horizonOf, INTERVAL_MAX } from "../../shared/recurrence";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
-  import { newRepeatFields, repeatBody, repeatErrorKey, createdSlots, validateRepeat, type RepeatField } from "../lib/recurrence-form";
+  import { newRepeatFields, repeatBody, repeatErrorKey, createdSlots, ruleSentence, validateRepeat, type RepeatField } from "../lib/recurrence-form";
+  import { ruleFieldsOfSchedule, ruleSentenceStart, scheduleBody, scopeBody, scopeErrorKey, scopeOptions, type ScheduleCounts, type Scope, type ScopeCounts } from "../lib/recurrence-scope";
+  import { ruleTexts } from "./rule-texts";
   import { categoriesPath, payeesPath } from "../lib/routes";
   import { datePicker } from "../actions/date-picker";
   import AmountInput from "./AmountInput.svelte";
@@ -55,7 +58,7 @@
    * only), an existing one when `transfer` is given (the entry point of the lists: `transferFromRow`). A transfer is
    * saved and deleted by the dialog itself (`ontransfersaved`, `ontransferdeleted`).
    */
-  let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, ontransfersaved, ontransferdeleted, onclose }: {
+  let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, startStep, ontransfersaved, ontransferdeleted, onclose }: {
     workspaceId: string;
     accounts: Account[];
     operation?: OperationValues & Partial<CategoryLabel>;
@@ -74,8 +77,12 @@
     payees?: Payee[] | null;
     /** The ids of the payees of the newest operations, for the "Recent" group of the selector. */
     recentPayees?: string[];
-    onsaved: (operation: OperationValues, created: boolean, occurrenceCount?: number) => void;
-    ondelete?: (operation: OperationValues) => void;
+    /** `message` replaces the toast of the page (a scoped edit, a changed rule). */
+    onsaved: (operation: OperationValues, created: boolean, occurrenceCount?: number, message?: string) => void;
+    /** `scoped` is given for an occurrence: how far the deletion goes, and the browser's today. */
+    ondelete?: (operation: OperationValues, scoped?: { scope: Scope; today: string }) => void;
+    /** Opens an occurrence straight on the scope step of its deletion (the Delete key of a list row). */
+    startStep?: "delete";
     ontransfersaved?: (transfer: StoredTransfer, created: boolean) => void;
     ontransferdeleted?: () => void;
     onclose: () => void;
@@ -120,10 +127,19 @@
   let busy = $state(false);
   /** An occurrence of a recurrence cannot be repeated again: the switch gives way to a note (the rule is edited elsewhere). */
   const occurrence = initial?.scheduleId ? { exception: initial.exception === true } : null;
+  /** The rule editor: the same dialog turned to the Schedule of the occurrence (DESIGN.md, "Editing an occurrence and its rule"). */
+  let ruleMode = $state(false);
+  /** The step of the dialog: the form, or the scope of an edit or a deletion of an occurrence. */
+  let view = $state<"form" | "scope">("form");
+  let scopeKind = $state<"edit" | "delete">("edit");
+  let chosen = $state<Scope>("occurrence");
+  let counts = $state<ScopeCounts | null>(null);
+  let schedule = $state<ScheduleValues | null>(null);
+  let scheduleCounts = $state<ScheduleCounts | null>(null);
   let repeatOn = $state(false);
   let repeatFields = $state(newRepeatFields());
   let repeatSubmitted = $state(false);
-  const repeating = $derived(repeatOn && !asTransfer && !occurrence);
+  const repeating = $derived((repeatOn && !asTransfer && !occurrence) || ruleMode);
   const repeatErrors = $derived(repeating ? validateRepeat(repeatFields, date) : []);
 
   const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
@@ -153,7 +169,92 @@
     dialog.showModal();
     document.getElementById(fieldIds.amount)?.focus();
     if (!categories) void loadCategories();
+    if (initial && occurrence) void loadScopes().then(() => {
+      if (startStep === "delete" && counts) void openScope("delete");
+    });
   });
+
+  /** What the occurrence belongs to: its rule, and how many occurrences each scope reaches. */
+  async function loadScopes() {
+    if (!initial?.scheduleId) return;
+    const [c, s, sc] = await Promise.all([
+      fetchOccurrenceScopes(workspaceId, initial.id, today).catch(() => null),
+      fetchSchedule(workspaceId, initial.scheduleId).catch(() => null),
+      fetchScheduleScopes(workspaceId, initial.scheduleId, today).catch(() => null),
+    ]);
+    counts = c;
+    schedule = s;
+    scheduleCounts = sc;
+  }
+
+  const locale = $derived(currentLocale.value);
+  const bannerSentence = $derived(schedule ? ruleSentence(ruleFieldsOfSchedule(schedule), ruleSentenceStart(schedule), ruleTexts(locale)) : "");
+  const upcomingCount = $derived(scheduleCounts?.schedule.count ?? 0);
+  const upcoming = $derived(scheduleCounts?.upcoming ?? null);
+  const options = $derived(counts ? scopeOptions(counts) : []);
+  const chosenCount = $derived(options.find((o) => o.scope === chosen)?.count ?? 1);
+  const scopeText = (key: string, count?: number) => (m as unknown as Record<string, (input?: Record<string, unknown>) => string>)[key]({ count });
+  const countText = (n: number) => (n === 1 ? m.recur_scope_count_one() : m.recur_scope_count_many({ count: n }));
+  const updatedText = (count: number, detached = 0) =>
+    (count === 1 ? m.recur_toast_rule_updated_one() : m.recur_toast_rule_updated_many({ count })) +
+    (detached === 0 ? "" : detached === 1 ? m.recur_toast_detached_one() : m.recur_toast_detached_many({ count: detached }));
+
+  /** Shows the scope step; the first card (this occurrence alone, the least destructive) is chosen. */
+  async function openScope(kind: "edit" | "delete") {
+    if (!counts) {
+      busy = true;
+      await loadScopes();
+      busy = false;
+      if (!counts) {
+        formError = "error_generic";
+        return;
+      }
+    }
+    scopeKind = kind;
+    chosen = "occurrence";
+    formError = null;
+    view = "scope";
+    await tick();
+    (dialog.querySelector('input[name="recur-scope"]:checked') as HTMLElement | null)?.focus();
+  }
+
+  function backToForm() {
+    view = "form";
+    formError = null;
+  }
+
+  /** The fields of the occurrence, kept while the rule editor shows those of the Schedule. */
+  let occurrenceFields: { date: string; description: string; account: string; amount: number | null; filing: Filing; payeeId: string | null; estimated: boolean; repeat: typeof repeatFields } | null = null;
+
+  function startRuleEditor() {
+    if (!schedule || !upcoming) return;
+    occurrenceFields = { date, description, account, amount, filing, payeeId, estimated, repeat: repeatFields };
+    date = upcoming.from;
+    description = schedule.description ?? "";
+    account = schedule.accountId;
+    amount = schedule.amount;
+    filing = { categoryId: schedule.categoryId, subcategoryId: schedule.subcategoryId };
+    payeeId = schedule.payeeId;
+    estimated = schedule.estimated;
+    cleared = false;
+    repeatFields = ruleFieldsOfSchedule(schedule);
+    errors = [];
+    formError = null;
+    repeatSubmitted = false;
+    ruleMode = true;
+    void tick().then(() => document.getElementById(fieldIds.amount)?.focus());
+  }
+
+  function leaveRuleEditor() {
+    if (!occurrenceFields) return;
+    ({ date, description, account, amount, filing, payeeId, estimated } = occurrenceFields);
+    repeatFields = occurrenceFields.repeat;
+    cleared = initial?.cleared ?? false;
+    errors = [];
+    formError = null;
+    ruleMode = false;
+    void tick().then(() => document.getElementById(fieldIds.amount)?.focus());
+  }
 
   async function loadCategories() {
     const tree = (await fetchCategories(workspaceId).catch(() => null))?.categories ?? null;
@@ -247,10 +348,69 @@
     dialog.close();
   }
 
+  /** Shows the errors of a failed write: back on the form when a field is to blame. */
+  async function showError(code: string) {
+    const scoped = scopeErrorKey(code);
+    if (scoped) {
+      if (scoped.field) {
+        view = "form";
+        errors = [{ field: scoped.field, key: scoped.key }];
+        return focusFirstError();
+      }
+      formError = scoped.key;
+      return;
+    }
+    const repeatError = repeatErrorKey(code);
+    if (repeatError?.field === "date") {
+      view = "form";
+      errors = [{ field: "date", key: repeatError.key }];
+      return focusFirstError();
+    }
+    if (repeatError?.field) {
+      view = "form";
+      repeatSubmitted = true;
+      formError = repeatError.key;
+      await tick();
+      return document.getElementById(repeatIds[repeatError.field])?.focus();
+    }
+    if (repeatError) {
+      formError = repeatError.key;
+      return;
+    }
+    const { field, key } = operationErrorKey(code);
+    if (field === "category") await dropGoneLevel(code);
+    if (field === "payee") await dropGonePayee();
+    if (code === "description_or_payee_required") await dropPayeeIfGone();
+    if (field) {
+      view = "form";
+      errors = [{ field, key }];
+    } else formError = key;
+    return focusFirstError();
+  }
+
+  /** The rule editor's save: the content, the rule and the default of the upcoming occurrences, in one write on the Schedule. */
+  async function saveRule(fields: Parameters<typeof validateOperationForm>[0]) {
+    if (!schedule || !upcoming) return;
+    busy = true;
+    const { date: _date, cleared: _cleared, ...content } = operationPayload(fields, { categoryId: schedule.categoryId, subcategoryId: schedule.subcategoryId, payeeId: schedule.payeeId, description: schedule.description, estimated: schedule.estimated });
+    let out: Awaited<ReturnType<typeof updateSchedule>>;
+    try {
+      out = await updateSchedule(workspaceId, schedule.id, scheduleBody(content, repeatFields, estimated, date === upcoming.from ? undefined : date, today));
+    } catch {
+      out = { code: "network" };
+    } finally {
+      busy = false;
+    }
+    if ("code" in out) return showError(out.code);
+    onsaved(initial!, false, undefined, updatedText(upcoming.count, out.detached));
+    dialog.close();
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     formError = null;
+    if (view === "scope") return confirmScope();
     if (asTransfer) return saveTransfer();
     const fields = { date, description, accountId: account, amount, negative: false, cleared, estimated, filing, payeeId };
     formError = null;
@@ -261,13 +421,33 @@
       await tick();
       return document.getElementById(repeatIds[repeatErrors[0].field])?.focus();
     }
+    if (ruleMode) return saveRule(fields);
+    // An occurrence is saved through its scope: the choice comes first.
+    if (occurrence && view === "form") return openScope("edit");
+    return submit(occurrence ? chosen : null);
+  }
+
+  /** The scope step's confirmation: the save of the form, or the deletion, with the scope chosen. */
+  async function confirmScope() {
+    if (scopeKind === "delete") {
+      if (!initial) return;
+      ondelete?.(initial, { scope: chosen, today });
+      dialog.close();
+      return;
+    }
+    return submit(chosen);
+  }
+
+  /** Writes the form: `scope` is set for an occurrence (the dialog has gone through the scope step). */
+  async function submit(scope: Scope | null) {
+    const fields = { date, description, accountId: account, amount, negative: false, cleared, estimated, filing, payeeId };
     busy = true;
     const rule = repeating ? repeatBody(repeatFields, estimated) : null;
     let out: Awaited<ReturnType<typeof createOperation>>;
     let occurrenceCount: number | undefined;
     try {
       out = initial
-        ? await updateOperation(workspaceId, initial.id, operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description, estimated: initial.estimated }))
+        ? await updateOperation(workspaceId, initial.id, scopeBody(operationPayload(fields, { categoryId: initial.categoryId, subcategoryId: initial.subcategoryId, payeeId: initial.payeeId, description: initial.description, estimated: initial.estimated }), scope, today))
         : await createOperation(workspaceId, rule ? { ...operationPayload(fields), repeat: rule } : operationPayload(fields));
       if (rule && initial && !("code" in out)) {
         const made = await repeatOperation(workspaceId, initial.id, rule);
@@ -279,31 +459,11 @@
     } finally {
       busy = false;
     }
-    if ("code" in out) {
-      const repeatError = repeatErrorKey(out.code);
-      if (repeatError?.field === "date") {
-        errors = [{ field: "date", key: repeatError.key }];
-        return focusFirstError();
-      }
-      if (repeatError?.field) {
-        repeatSubmitted = true;
-        formError = repeatError.key;
-        await tick();
-        return document.getElementById(repeatIds[repeatError.field])?.focus();
-      }
-      if (repeatError) {
-        formError = repeatError.key;
-        return;
-      }
-      const { field, key } = operationErrorKey(out.code);
-      if (field === "category") await dropGoneLevel(out.code);
-      if (field === "payee") await dropGonePayee();
-      if (out.code === "description_or_payee_required") await dropPayeeIfGone();
-      if (field) errors = [{ field, key }];
-      else formError = key;
-      return focusFirstError();
-    }
-    onsaved(out.operation, !initial, occurrenceCount);
+    if ("code" in out) return showError(out.code);
+    let message: string | undefined;
+    if (scope === "occurrence" && out.operation.exception && !occurrence?.exception) message = m.recur_toast_exception();
+    else if (scope === "following" || scope === "upcoming") message = updatedText(chosenCount);
+    onsaved(out.operation, !initial, occurrenceCount, message);
     dialog.close();
   }
 
@@ -316,6 +476,7 @@
   function remove() {
     if (initialTransfer) return void removeTransfer();
     if (!initial) return;
+    if (occurrence) return void openScope("delete");
     ondelete?.(initial);
     dialog.close();
   }
@@ -337,12 +498,33 @@
 <dialog bind:this={dialog} class="sheet" aria-labelledby="operation-dialog-title" {onclose} {onkeydown} onclick={onbackdrop}>
   <form bind:this={form} class="sheet-form" onsubmit={save} novalidate>
     <header class="sheet-head">
-      <h2 id="operation-dialog-title" class="m-0 text-xl">{asTransfer ? (initialTransfer ? m.transfer_dialog_edit_title() : m.transfer_dialog_new_title()) : initial ? m.operation_dialog_edit_title() : m.operation_dialog_new_title()}</h2>
+      <h2 id="operation-dialog-title" class="m-0 text-xl">{view === "scope" ? (scopeKind === "delete" ? m.recur_scope_title_delete() : m.recur_scope_title_edit()) : ruleMode ? m.recur_rule_title() : asTransfer ? (initialTransfer ? m.transfer_dialog_edit_title() : m.transfer_dialog_new_title()) : initial ? m.operation_dialog_edit_title() : m.operation_dialog_new_title()}</h2>
       <button type="button" class="sheet-close" aria-label={m.operation_close()} onclick={() => dialog.close()}>×</button>
     </header>
 
-    <div class="sheet-body">
-      {#if cleared && storedEstimated}
+    {#if view === "scope" && initial}
+      <div class="sheet-body" data-testid="scope-step">
+        <p class="sheet-wide m-0 font-semibold [overflow-wrap:anywhere]">{operationText(initial)}</p>
+        <fieldset class="sheet-wide scope-fieldset">
+          <legend class="label mb-2 p-0">{m.recur_scope_legend()}</legend>
+          {#each options as option (option.scope)}
+            <label class="scope-card" class:scope-disabled={option.disabled}>
+              <input type="radio" name="recur-scope" class="scope-radio" value={option.scope} bind:group={chosen} disabled={option.disabled} />
+              <span class="scope-title">{scopeText(`recur_scope_${option.scope}`)}</span>
+              <span class="scope-count">{option.disabled ? m.recur_scope_count_none() : countText(option.count)}</span>
+              <span class="scope-help">{scopeText(`recur_scope_${option.scope}_${scopeKind}`)}</span>
+            </label>
+          {/each}
+        </fieldset>
+        <p class="sheet-wide scope-statement" class:scope-statement-danger={scopeKind === "delete"} role="status" data-testid="scope-statement">
+          {scopeText(`recur_scope_statement_${scopeKind}_${chosenCount === 1 ? "one" : "many"}`, chosenCount)}
+        </p>
+        {#if formError}<p class="sheet-wide alert alert-danger" role="alert">{text(formError)}</p>{/if}
+      </div>
+    {/if}
+
+    <div class="sheet-body" style:display={view === "scope" ? "none" : undefined}>
+      {#if cleared && storedEstimated && !ruleMode}
         <p class="sheet-wide note-banner" role="note" data-testid="estimated-point-note">{m.estimated_dialog_point_note()}</p>
       {/if}
       {#if !editing}
@@ -362,7 +544,7 @@
       {/if}
 
       <div class="sheet-wide">
-        {#key mode}
+        {#key `${mode}${ruleMode}`}
           <AmountInput id={fieldIds.amount} label={m.operation_field_amount()} bind:value={amount} {currency} negative={!initial && !asTransfer} unsigned={asTransfer} showEmpty={errorOf("amount") !== undefined && amount === null} />
         {/key}
         {#if errorOf("amount") && amount !== null}<p class="mt-2 text-sm text-danger" role="alert">{text(errorOf("amount")!.key)}</p>{/if}
@@ -425,7 +607,7 @@
       {/if}
 
       <div class="flex flex-col gap-2" class:sheet-wide={asTransfer}>
-        <label class="label" for={fieldIds.date}>{repeating ? m.recur_first_date_label() : m.operation_field_date()}</label>
+        <label class="label" for={fieldIds.date}>{ruleMode ? m.recur_next_date_label() : repeating ? m.recur_first_date_label() : m.operation_field_date()}</label>
         <input id={fieldIds.date} type="date" class="input" use:datePicker bind:value={date}
           aria-invalid={errorOf("date") ? "true" : undefined}
           aria-describedby={errorOf("date") ? "operation-date-error" : undefined}
@@ -444,20 +626,44 @@
       {/if}
 
       {#if !asTransfer}
-        {#if occurrence}
+        {#if ruleMode}
+          <div class="sheet-wide repeat-note" data-testid="rule-scope-note">
+            <p class="m-0 font-semibold">{m.recur_scope_note_title()}</p>
+            {#if upcoming}<p class="m-0">{upcoming.count === 1 ? m.recur_scope_note_count_one({ date: formatDayShort(upcoming.from, locale) }) : m.recur_scope_note_count_many({ count: upcoming.count, date: formatDayShort(upcoming.from, locale) })}</p>{/if}
+            <p class="m-0 text-ink-muted">{m.recur_scope_note_help()}</p>
+            {#if upcoming && upcoming.exceptions > 0}<p class="m-0 text-ink-muted">{upcoming.exceptions === 1 ? m.recur_scope_note_detach_one() : m.recur_scope_note_detach_many({ count: upcoming.exceptions })}</p>{/if}
+            {#if counts?.settled}<p class="m-0 text-ink-muted">{m.recur_scope_note_settled()}</p>{/if}
+          </div>
+          <RepeatBlock bind:on={repeatOn} bind:fields={repeatFields} start={date} {today} existing={false} errors={repeatErrors} submitted={repeatSubmitted} fixed />
+        {:else if occurrence}
           <div class="sheet-wide repeat-part" data-testid="repeat-part-of">
-            <span class="font-semibold">{m.recur_part_of()}</span>
+            <span class="repeat-part-head">
+              <svg class="recur-icon-start" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M11.5 7a4.5 4.5 0 1 1-1.4-3.25" /><path d="M10.6 1v3h-3" /></svg>
+              <span class="font-semibold">{m.recur_part_of()}</span>
+            </span>
+            {#if schedule}
+              <p class="repeat-rule" data-testid="repeat-part-sentence">{bannerSentence}{#if scheduleCounts}{" "}<span class="repeat-upcoming">{upcomingCount === 1 ? m.recur_banner_upcoming_one() : m.recur_banner_upcoming_many({ count: upcomingCount })}</span>{/if}</p>
+            {/if}
             {#if occurrence.exception}<span class="text-sm text-ink-muted">{m.recur_exception_note()}</span>{/if}
+            {#if schedule && scheduleCounts}
+              {#if upcoming}
+                <div class="repeat-actions"><button type="button" class="btn btn-secondary" data-testid="edit-rule" onclick={startRuleEditor}>{m.recur_edit_rule()}</button></div>
+              {:else}
+                <span class="text-sm text-ink-muted">{m.recur_rule_ended()}</span>
+              {/if}
+            {/if}
           </div>
         {:else}
           <RepeatBlock bind:on={repeatOn} bind:fields={repeatFields} start={date} {today} existing={!!initial} errors={repeatErrors} submitted={repeatSubmitted} />
         {/if}
       {/if}
 
+      {#if !ruleMode}
       <label class="sheet-wide pointed-field">
         <PointingBox checked={cleared} label={m.operation_field_cleared()} onchange={pointedChanged} />
         <span class="text-ink">{m.operation_field_cleared()}</span>
       </label>
+      {/if}
 
       <div class="sheet-wide flex flex-col">
         <label class="pointed-field">
@@ -471,11 +677,24 @@
     </div>
 
     <footer class="sheet-foot">
-      {#if editing}
-        <button type="button" class="btn btn-danger mr-auto" onclick={remove}>{m.operation_delete()}</button>
+      {#if view === "scope"}
+        <button type="button" class="btn btn-secondary" onclick={backToForm}>{m.recur_scope_back()}</button>
+        {#if scopeKind === "delete"}
+          <button type="submit" class="btn btn-danger-solid" disabled={busy}>{chosenCount === 1 ? m.recur_scope_delete_one() : m.recur_scope_delete_many({ count: chosenCount })}</button>
+        {:else}
+          <button type="submit" class="btn btn-primary" disabled={busy}>{m.account_save_submit()}</button>
+        {/if}
+      {:else}
+        {#if editing && !ruleMode}
+          <button type="button" class="btn btn-danger mr-auto" onclick={remove}>{m.operation_delete()}</button>
+        {/if}
+        {#if ruleMode}
+          <button type="button" class="btn btn-secondary" onclick={leaveRuleEditor}>{m.recur_back_to_occurrence()}</button>
+        {:else}
+          <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>
+        {/if}
+        <button type="submit" class="btn btn-primary" disabled={busy || noTarget}>{editing ? m.account_save_submit() : m.operation_add_submit()}</button>
       {/if}
-      <button type="button" class="btn btn-secondary" onclick={() => dialog.close()}>{m.account_cancel()}</button>
-      <button type="submit" class="btn btn-primary" disabled={busy || noTarget}>{editing ? m.account_save_submit() : m.operation_add_submit()}</button>
     </footer>
   </form>
 </dialog>

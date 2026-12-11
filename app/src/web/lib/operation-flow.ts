@@ -1,4 +1,5 @@
-import { createOperation, deleteOperation } from "./operations-api";
+import { createOperation, deleteOccurrence, deleteOperation, type Restore } from "./operations-api";
+import type { Scope } from "./recurrence-scope";
 import { restorePayload, withoutGoneLevel, withoutPayee, type OperationValues } from "./operation-form";
 import { plainToast, undoToast, type ToastData } from "./toast";
 
@@ -28,6 +29,8 @@ export interface FlowTexts {
   transferDeleted: string;
   /** "Recurrence created: 12 occurrences."; absent where the page cannot create one. */
   repeatCreated?: (count: number) => string;
+  /** "11 occurrences deleted.": several occurrences went at once (no undo). */
+  occurrencesDeleted: (count: number) => string;
 }
 
 /** What the flow asks of the page that hosts the dialog. */
@@ -47,6 +50,7 @@ export interface FlowHost {
 export interface FlowApi {
   createOperation: typeof createOperation;
   deleteOperation: typeof deleteOperation;
+  deleteOccurrence: typeof deleteOccurrence;
 }
 
 /** The message of an undo that had to leave something out: the payee, a category level, or both. */
@@ -67,16 +71,17 @@ function restoredText(t: FlowTexts, payeeDropped: boolean, dropped: "category" |
  * deleted meanwhile (422), it comes back without that level; when its payee was, it comes back without it and keeps
  * the payee's name as its description if it had none. The message says so.
  */
-export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowApi = { createOperation, deleteOperation }) {
-  function saved(operation: OperationValues, _created?: boolean, occurrenceCount?: number) {
+export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowApi = { createOperation, deleteOperation, deleteOccurrence }) {
+  function saved(operation: OperationValues, _created?: boolean, occurrenceCount?: number, message?: string) {
     const t = texts();
-    host.toast(plainToast(occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.saved));
+    host.toast(plainToast(message ?? (occurrenceCount !== undefined && t.repeatCreated ? t.repeatCreated(occurrenceCount) : t.saved)));
     host.flash(operation.id);
     host.refresh();
   }
 
   async function restore(operation: OperationValues) {
-    let body: ReturnType<typeof restorePayload> = restorePayload(operation);
+    const restoring: Restore | null = operation.scheduleId && operation.slot ? { scheduleId: operation.scheduleId, slot: operation.slot, exception: operation.exception === true } : null;
+    let body: ReturnType<typeof restorePayload> & { restore?: Restore } = restoring ? { ...restorePayload(operation), restore: restoring } : restorePayload(operation);
     let dropped: "category" | "subcategory" | null = null;
     let payeeDropped = false;
     let out: Awaited<ReturnType<typeof createOperation>>;
@@ -109,10 +114,20 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
     host.refresh();
   }
 
-  async function remove(operation: OperationValues) {
+  /**
+   * Deletes an operation. An occurrence goes with a scope: itself alone (the date is skipped, and the undo puts it back at
+   * its slot), or from this one on (several at once: a message with their number, no undo).
+   */
+  async function remove(operation: OperationValues, scoped?: { scope: Scope; today: string }) {
     let code: string | null;
+    let deleted = 1;
+    const asked = scoped ?? (operation.scheduleId ? { scope: "occurrence" as const, today: "" } : undefined);
     try {
-      code = await api.deleteOperation(host.workspaceId(), operation.id);
+      if (asked && operation.scheduleId) {
+        const out = await api.deleteOccurrence(host.workspaceId(), operation.id, asked.scope, asked.today);
+        code = "code" in out ? out.code : null;
+        if (!("code" in out)) deleted = out.deleted;
+      } else code = await api.deleteOperation(host.workspaceId(), operation.id);
     } catch {
       code = "network";
     }
@@ -122,6 +137,7 @@ export function operationFlow(host: FlowHost, texts: () => FlowTexts, api: FlowA
       return;
     }
     host.refresh();
+    if (asked && asked.scope !== "occurrence") return host.toast(plainToast(t.occurrencesDeleted(deleted)));
     host.toast(undoToast(t.deleted, t.undo, () => restore(operation)));
   }
 

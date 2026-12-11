@@ -2,6 +2,7 @@ import { workspaceCall } from "./api";
 import type { OperationValues } from "./operation-form";
 import type { CategoryLabel } from "./category-mark";
 import type { RepeatBody } from "./recurrence-form";
+import type { ScheduleCounts, ScheduleRule, Scope, ScopeCounts } from "./recurrence-scope";
 
 /** One row of the list, as the API answers: the operation and what the table shows of its account. */
 export interface OperationRow extends OperationValues, CategoryLabel {
@@ -44,13 +45,20 @@ export type OperationBody = Omit<OperationValues, "id" | "categoryId" | "subcate
   payeeId?: string | null;
 };
 
+/** Where a deleted occurrence goes back to: its Schedule and slot (the slot stops being skipped). */
+export interface Restore {
+  scheduleId: string;
+  slot: string;
+  exception?: boolean;
+}
+
 /** Each call returns the operation as stored, or the error code of the server ("network" when unreachable). */
-export async function createOperation(workspaceId: string, input: OperationBody & { repeat?: RepeatBody }): Promise<{ operation: OperationValues } | { code: string }> {
+export async function createOperation(workspaceId: string, input: OperationBody & { repeat?: RepeatBody; restore?: Restore }): Promise<{ operation: OperationValues } | { code: string }> {
   const out = await workspaceCall(base(workspaceId), "POST", input);
   return out.ok ? { operation: out.body } : { code: out.code };
 }
 
-export async function updateOperation(workspaceId: string, id: string, changes: Partial<OperationBody>): Promise<{ operation: OperationValues } | { code: string }> {
+export async function updateOperation(workspaceId: string, id: string, changes: Partial<OperationBody> & { scope?: Scope; today?: string }): Promise<{ operation: OperationValues } | { code: string }> {
   const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}`, "PATCH", changes);
   return out.ok ? { operation: out.body } : { code: out.code };
 }
@@ -65,4 +73,53 @@ export async function deleteOperation(workspaceId: string, id: string): Promise<
 export async function repeatOperation(workspaceId: string, id: string, rule: RepeatBody): Promise<{ occurrenceCount: number } | { code: string }> {
   const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}/repeat`, "POST", rule);
   return out.ok ? { occurrenceCount: out.body.occurrenceCount } : { code: out.code };
+}
+
+/** A Schedule as the API answers (`GET /schedules/:id`): its default content and its rule. */
+export interface ScheduleValues extends ScheduleRule {
+  id: string;
+  accountId: string;
+  amount: number;
+  description: string | null;
+  payeeId: string | null;
+  categoryId: string | null;
+  subcategoryId: string | null;
+}
+
+const schedulePath = (workspaceId: string, id: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/schedules/${encodeURIComponent(id)}`;
+
+export async function fetchSchedule(workspaceId: string, id: string): Promise<ScheduleValues | null> {
+  const out = await workspaceCall(schedulePath(workspaceId, id), "GET");
+  return out.ok ? out.body : null;
+}
+
+/** What each scope of an edit or a deletion reaches, for the Occurrence `id`; null when the request fails. */
+export async function fetchOccurrenceScopes(workspaceId: string, id: string, today: string): Promise<ScopeCounts | null> {
+  const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}/scopes?today=${today}`, "GET");
+  return out.ok ? out.body : null;
+}
+
+/** The open Occurrences of a Schedule (what the rule editor changes); null when the request fails. */
+export async function fetchScheduleScopes(workspaceId: string, id: string, today: string): Promise<ScheduleCounts | null> {
+  const out = await workspaceCall(`${schedulePath(workspaceId, id)}/scopes?today=${today}`, "GET");
+  return out.ok ? out.body : null;
+}
+
+/** What a scoped deletion removed, and the Settled occurrences it left as ordinary operations. */
+export interface Deleted {
+  deleted: number;
+  detached: number;
+}
+
+/** Deletes an occurrence with a scope; the browser's today goes with the scopes that need it. */
+export async function deleteOccurrence(workspaceId: string, id: string, scope: Scope, today: string): Promise<Deleted | { code: string }> {
+  const query = scope === "occurrence" ? "scope=occurrence" : `scope=${scope}&today=${today}`;
+  const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}?${query}`, "DELETE");
+  return out.ok ? { deleted: out.body.deleted, detached: out.body.detached } : { code: out.code };
+}
+
+/** The rule editor's save (`PATCH /schedules/:id`): how many occurrences were created, removed and detached. */
+export async function updateSchedule(workspaceId: string, id: string, body: object): Promise<{ created: number; removed: number; detached: number } | { code: string }> {
+  const out = await workspaceCall(schedulePath(workspaceId, id), "PATCH", body);
+  return out.ok ? { created: out.body.created, removed: out.body.removed, detached: out.body.detached } : { code: out.code };
 }

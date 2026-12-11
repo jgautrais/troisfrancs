@@ -40,6 +40,8 @@ export interface OperationValues {
   payeeName: string | null;
   /** The recurrence this operation is an occurrence of; null or absent for an ordinary operation. */
   scheduleId?: string | null;
+  /** The date this occurrence was planned for, whatever its `date` became. */
+  slot?: string | null;
   /** An occurrence changed on its own: it no longer follows its recurrence. */
   exception?: boolean;
 }

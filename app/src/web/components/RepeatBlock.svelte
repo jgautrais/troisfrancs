@@ -1,17 +1,18 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import { FREQUENCIES, INTERVAL_MAX, OCCURRENCES_MAX, horizonOf } from "../../shared/recurrence";
+  import { ruleTexts } from "./rule-texts";
   import { datePicker } from "../actions/date-picker";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
-  import { ruleHint, ruleSentence, type EndKind, type RepeatError, type RepeatField, type RepeatFields, type RuleTexts } from "../lib/recurrence-form";
+  import { ruleHint, ruleSentence, type EndKind, type RepeatError, type RepeatField, type RepeatFields } from "../lib/recurrence-form";
 
   /**
    * The "Repeat" block of the operation dialog (DESIGN.md, "Repeat in the operation dialog"): the switch, and while it is
    * on the rule (every N units, end) with its sentence. The page owns the fields and the errors; the block shows an
    * error once its field was left, or after a save attempt (`submitted`).
    */
-  let { on = $bindable(), fields = $bindable(), start, today, existing, errors, submitted }: {
+  let { on = $bindable(), fields = $bindable(), start, today, existing, errors, submitted, fixed = false }: {
     on: boolean;
     fields: RepeatFields;
     /** Date of the first occurrence (the date field of the dialog). */
@@ -21,6 +22,8 @@
     existing: boolean;
     errors: RepeatError[];
     submitted: boolean;
+    /** The rule editor: the block is always on and has no switch. */
+    fixed?: boolean;
   } = $props();
 
   const locale = $derived(currentLocale.value);
@@ -34,22 +37,7 @@
 
   const plural = $derived(fields.interval.trim() === "1" ? "one" : "many");
   const unitLabel = (frequency: string) => text(`recur_unit_${frequency}_${plural}`);
-  const intl = (options: Intl.DateTimeFormatOptions, day: string) => new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-
-  const texts: RuleTexts = $derived({
-    every: (frequency, interval) => text(`recur_every_${frequency}_${interval === 1 ? "one" : "many"}`, { n: interval }),
-    on: (frequency, day) =>
-      frequency === "day" ? null
-      : frequency === "week" ? m.recur_on_weekday({ weekday: intl({ weekday: "long" }, day) })
-      : frequency === "month" ? m.recur_on_monthday({ day: Number(day.slice(8, 10)) })
-      : m.recur_on_yearday({ date: intl({ day: "numeric", month: "long" }, day) }),
-    end: (kind, endDate, count) =>
-      kind === "date" ? m.recur_end_sentence_date({ date: formatDayShort(endDate, locale) })
-      : kind === "count" ? (count === 1 ? m.recur_end_sentence_count_one() : m.recur_end_sentence_count_many({ count }))
-      : m.recur_end_sentence_none(),
-    shortMonth: m.recur_note_short_month(),
-    leapDay: m.recur_note_leap(),
-  });
+  const texts = $derived(ruleTexts(locale));
   const sentence = $derived(ruleSentence(fields, start, texts));
   const hint = $derived.by(() => {
     const h = ruleHint(fields, start, today);
@@ -67,6 +55,7 @@
 </script>
 
 <div class="sheet-wide repeat" data-testid="repeat-block">
+  {#if !fixed}
   <label class="repeat-switch">
     <input type="checkbox" role="switch" class="sr-only" bind:checked={on} aria-describedby="repeat-state" data-testid="repeat-switch" />
     <span class="repeat-track" aria-hidden="true"><span class="repeat-thumb"></span></span>
@@ -75,8 +64,9 @@
       <span id="repeat-state" class="repeat-state">{on ? m.recur_state_on() : m.recur_state_off()}</span>
     </span>
   </label>
+  {/if}
 
-  {#if on}
+  {#if on || fixed}
     <div class="repeat-card" role="group" aria-label={m.recur_rule_label()}>
       <div class="repeat-line">
         <span class="repeat-word">{m.recur_every()}</span>

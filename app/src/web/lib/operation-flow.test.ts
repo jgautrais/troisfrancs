@@ -7,7 +7,7 @@ const texts: FlowTexts = {
   saved: "saved", deleted: "deleted", undo: "undo", deleteError: "delete error", restored: "restored",
   restoredNoCategory: "no category", restoredNoSubcategory: "no subcategory", restoredNoPayee: "no payee", restoredNoPayeeNamed: "no payee, named", restoredNoPayeeCategory: "no payee nor category",
   restoredNoPayeeSubcategory: "no payee nor subcategory", restoredNoPayeeNamedCategory: "no payee nor category, named",
-  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted", repeatCreated: (n) => `repeat ${n}`,
+  restoredNoPayeeNamedSubcategory: "no payee nor subcategory, named", restoreError: "restore error", transferSaved: "transfer saved", transferDeleted: "transfer deleted", repeatCreated: (n) => `repeat ${n}`, occurrencesDeleted: (n) => `${n} occurrences deleted`,
 };
 const op: OperationValues = { id: "o1", accountId: "a1", amount: -500, date: "2026-12-01", description: "Pain", cleared: false, categoryId: "c1", subcategoryId: "s1", payeeId: null, payeeName: null };
 
@@ -17,7 +17,7 @@ function setup(api: Partial<FlowApi> = {}) {
   const flow = operationFlow(
     { workspaceId: () => "w", toast: (t) => { toasts.push(t); log.push(`toast:${t.message}`); }, flash: (id) => log.push(`flash:${id}`), refresh: () => log.push("refresh"), categoriesChanged: () => log.push("categories"), payeesChanged: () => log.push("payees") },
     () => texts,
-    { createOperation: async () => ({ operation: { ...op, id: "new" } }), deleteOperation: async () => null, ...api },
+    { createOperation: async () => ({ operation: { ...op, id: "new" } }), deleteOperation: async () => null, deleteOccurrence: async () => ({ deleted: 1, detached: 0 }), ...api },
   );
   return { flow, log, toasts };
 }
@@ -122,6 +122,50 @@ test("the undo says so when both the payee and a category level are gone, whatev
     await flow.restore({ ...op, description, payeeId: "p1", payeeName: "Boulangerie" });
     expect(toasts[0].message).toBe(expected);
   }
+});
+
+const occ: OperationValues = { ...op, scheduleId: "sch1", slot: "2026-12-01", exception: true };
+
+test("a save can bring its own message", () => {
+  const { flow, log } = setup();
+  flow.saved(op, false, undefined, "Occurrence saved: it no longer follows the recurrence.");
+  expect(log).toEqual(["toast:Occurrence saved: it no longer follows the recurrence.", "flash:o1", "refresh"]);
+});
+
+test("deleting one occurrence skips its date, and the undo puts it back at its slot", async () => {
+  const calls: unknown[][] = [];
+  const bodies: Record<string, unknown>[] = [];
+  const { flow, log, toasts } = setup({
+    deleteOccurrence: async (...args) => { calls.push(args); return { deleted: 1, detached: 0 }; },
+    createOperation: async (_w, body) => { bodies.push(body); return { operation: { ...op, id: "new" } }; },
+  });
+  await flow.remove(occ, { scope: "occurrence", today: "2026-12-10" });
+  expect(calls).toEqual([["w", "o1", "occurrence", "2026-12-10"]]);
+  expect(log).toEqual(["refresh", "toast:deleted"]);
+  toasts[0].action!.run();
+  await Bun.sleep(5);
+  expect(bodies[0]).toMatchObject({ restore: { scheduleId: "sch1", slot: "2026-12-01", exception: true }, amount: -500 });
+  expect(log.slice(2)).toEqual(["toast:restored", "flash:new", "refresh"]);
+});
+
+test("an occurrence deleted from the list, with no scope chosen, is the occurrence alone", async () => {
+  const calls: unknown[][] = [];
+  const { flow } = setup({ deleteOccurrence: async (...args) => { calls.push(args); return { deleted: 1, detached: 0 }; } });
+  await flow.remove(occ);
+  expect(calls[0].slice(2, 3)).toEqual(["occurrence"]);
+});
+
+test("deleting this occurrence and the following ones says how many went, with no undo", async () => {
+  const { flow, log, toasts } = setup({ deleteOccurrence: async () => ({ deleted: 11, detached: 0 }) });
+  await flow.remove(occ, { scope: "following", today: "2026-12-10" });
+  expect(log).toEqual(["refresh", "toast:11 occurrences deleted"]);
+  expect(toasts[0].action).toBeUndefined();
+});
+
+test("a failed scoped deletion only shows the error", async () => {
+  const { flow, log } = setup({ deleteOccurrence: async () => ({ code: "scope_not_applicable" }) });
+  await flow.remove(occ, { scope: "following", today: "2026-12-10" });
+  expect(log).toEqual(["toast:delete error"]);
 });
 
 test("a saved transfer shows its toast, flashes its source side and reloads; a deleted one reloads", () => {

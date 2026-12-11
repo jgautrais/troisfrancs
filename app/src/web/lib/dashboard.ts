@@ -23,6 +23,8 @@ export interface HomeOperation extends CategoryLabel {
   estimated?: boolean;
   /** The recurrence this operation is an occurrence of; null or absent for an ordinary operation. */
   scheduleId?: string | null;
+  /** The date this occurrence was planned for, whatever its `date` became. */
+  slot?: string | null;
   /** An occurrence changed on its own. */
   exception?: boolean;
   /** Set on each side of a transfer, null for an ordinary operation. */
