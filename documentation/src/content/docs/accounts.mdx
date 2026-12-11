@@ -67,6 +67,8 @@ To delete an account, open it, select **Delete**, and retype its name (capital l
 
 A transfer has two sides, one on each account. Deleting an account removes its side only; the other side stays, with the money it moved, so the balance of the other account does not change. That side becomes a plain transaction, no longer linked to anything, described "Virement vers" or "Virement depuis" followed by the name of the deleted account (these two words stay in French in every language). It keeps its date, its amount and its cleared box, and you can edit it like any transaction, give it a category or a payee included.
 
+A [recurrence](/recurring-transactions/) of the deleted account is deleted with it. That includes a recurring transfer whose source **or** target is the account: its upcoming occurrences disappear from the other account too, and its settled occurrences become plain transactions as described above. The deletion dialog counts the upcoming occurrences it will delete, separately from the transfers that become plain transactions.
+
 The deletion dialog says how many transfers are concerned ("2 transfers will become plain transactions on the other accounts…") before you retype the name.
 
 ## Isolation

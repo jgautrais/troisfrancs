@@ -39,6 +39,20 @@ The amount takes the currency of the source. Press **Ctrl+Enter** (or Cmd+Enter)
 
 Tick **Estimated** when the amount of a transfer is only approximate. The mark belongs to the transfer, not to one side: both sides are estimated, they are edited and deleted together, and clearing the transfer confirms the amount for both. Ticking the box of an estimated transfer opens the **Confirm the amount** dialog, as for any [estimated transaction](/transactions/#estimated-amounts); the amount you confirm is the one of both sides. The estimated sides count in the projected balance of both accounts, which then starts with **≈**.
 
+## Repeat a transfer
+
+A monthly saving comes back like a rent. In the sheet of a transfer, new or existing, turn on **Repeat**: the **Rule** card is the one of [recurring transactions](/recurring-transactions/#repeat-a-transaction) (every, end, and the **Estimated** default). The date becomes the date of the first occurrence, and an existing transfer becomes the first occurrence, with its own date, without being duplicated.
+
+**Each occurrence is a whole transfer**: both sides, dated the same day, with the same amount, the same cleared box and the same estimated mark. Clearing or changing an occurrence always concerns the transfer, never one side alone. The occurrences are created up to the end of next year, and more are added as time goes by, exactly as for a transaction. A transfer that repeats keeps the rules of any transfer: both accounts in the same currency, no category and no payee.
+
+## Recognise and change an occurrence
+
+In the lists, an occurrence of a repeating transfer shows the **↻** icon after its description, on its row and on each of its two sides. Opened, it shows the banner "This transfer is part of a recurrence" with the rule as a sentence, and **Edit the recurrence**, as for a transaction.
+
+Changing or deleting an occurrence opens the same second step as for a transaction: **This occurrence only** (it becomes an exception, or its date is skipped), **This occurrence and the following** (the recurrence is cut, or ends the day before) or, from a settled occurrence, **The upcoming occurrences**. See [Change or delete an occurrence](/recurring-transactions/#change-or-delete-an-occurrence) for the details. Clearing an occurrence settles it and does not make it an exception. The recurrence editor also changes the source, the target and the amount of the upcoming occurrences.
+
+After deleting a single occurrence, **Undo** puts the whole transfer back.
+
 ## Edit and delete a transfer
 
 Select a transfer in any list, or press Enter on its row: it opens in transfer mode, with its own title ("Edit the transfer") and no **Type** switch. The switch exists at creation only: **a transaction is never converted into a transfer, nor a transfer into a transaction**. To change one into the other, delete it and enter it again.
@@ -73,6 +87,10 @@ The Summary leaves out a transfer between two selected accounts, and shows the o
 ## When an account is deleted
 
 Deleting an account does not delete the other side of its transfers: it stays as a plain transaction described "Virement vers" or "Virement depuis" and the name of the deleted account. See [Accounts with transfers](/accounts/#accounts-with-transfers).
+
+## When an account is deleted, and repeating transfers
+
+A recurrence of transfers belongs to its two accounts. Deleting **either** the source or the target deletes the recurrence and its upcoming occurrences, on both accounts. The occurrences that are settled (before today, or cleared) stay: on the account that remains, each becomes a plain transaction described "Virement vers" or "Virement depuis", as above.
 
 ## Limits
 
