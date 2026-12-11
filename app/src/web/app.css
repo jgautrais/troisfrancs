@@ -688,6 +688,10 @@
   .sum-total, .sum-avg { border-left: 1px solid var(--line); }
   .sum-avg { color: var(--ink-muted); }
   .sum-dash { color: var(--ink-faint); }
+  /* A figure resting on an estimate (DESIGN.md, "Propagation"): italic and the estimated colour, also over the muted colours of future months and of the Average. */
+  .sum-table .sum-est, .sum-table .sum-est.sum-dash { font-style: italic; color: var(--estimated); }
+  /* Transfers are neutral: an estimated net is italic but stays in ink. */
+  .sum-table tbody[data-direction="transfer"] .sum-est, .sum-table tbody[data-direction="transfer"] .sum-est.sum-dash { color: var(--ink); }
   .sum-sechead th, .sum-sechead td { background: var(--bg-sunken); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
   .sum-subtotal th, .sum-subtotal td, .sum-balance th, .sum-balance td { font-weight: 600; border-top: 1px solid var(--line-strong); }
   .sum-table td[data-month="current"], .sum-table th[data-month="current"] { background: var(--bg-active); color: var(--ink); }
@@ -715,12 +719,12 @@
     .sum-table { font-size: var(--text-xs); }
     .sum-table { width: max-content; }
     .sum-table th, .sum-table td { height: 2.75rem; padding-inline: var(--space-2); }
-    .sum-table .sum-num { padding-inline: 1px; letter-spacing: -0.03em; }
+    .sum-table .sum-num { padding-inline: 1px var(--space-1); letter-spacing: -0.03em; }
     .sum-table .sum-name { padding-inline: var(--space-1); }
     .sum-table .sum-tag { overflow-wrap: anywhere; }
     .sum-name { width: 6.5rem; min-width: 6.5rem; max-width: 6.5rem; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
     .sum-chevron { min-width: 1.5rem; width: 1.5rem; margin-left: 0; vertical-align: middle; }
-    .sum-name-link { height: auto; min-height: 2.75rem; line-height: 1.2; white-space: normal; padding-block: var(--space-2); box-sizing: border-box; }
+    .sum-name-link { display: inline-flex; align-items: center; height: auto; min-height: 2.75rem; line-height: 1.2; white-space: normal; padding-block: var(--space-2); box-sizing: border-box; }
     .sum-label { display: inline-block; max-width: calc(100% - 1.5rem); vertical-align: middle; overflow: visible; text-overflow: clip; }
     .sum-label.sum-indent { max-width: 100%; padding-left: var(--space-1); }
     .sum-sub-label { padding-left: var(--space-3); }

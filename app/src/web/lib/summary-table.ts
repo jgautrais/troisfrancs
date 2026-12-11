@@ -8,6 +8,8 @@ export interface SummaryApiRow {
   subcategoryId: string | null;
   direction: "in" | "out";
   total: number;
+  /** How many of the summed operations are estimated; the sum stays exact. */
+  estimated: number;
 }
 
 /** One cell of the API answer for transfers: the signed net, in minor units, with one account outside the selection in one month. */
@@ -18,6 +20,8 @@ export interface SummaryTransferRow {
   accountId: string;
   /** Positive: money came into the selection; negative: it left. Never 0. */
   total: number;
+  /** How many of the summed transfer sides are estimated. */
+  estimated: number;
 }
 
 export type RowKind = "category" | "subcategory" | "none";
@@ -28,6 +32,10 @@ export interface Line {
   total: number;
   /** Total over the number of months, rounded to the minor unit. */
   average: number;
+  /** Per month: the cell holds at least one estimated operation, or a term that does. */
+  marks: boolean[];
+  /** Some cell is marked: the Total and the Average rest on an estimate too. */
+  estimated: boolean;
 }
 
 export interface SummaryRowView extends Line {
@@ -122,10 +130,17 @@ function add(a: number, b: number): number {
   return sum;
 }
 
-const line = (cells: number[]): Line => {
+/** The cells of a line and which of them rest on an estimate; the mark goes to the Total and the Average when any cell has it. */
+const line = (cells: number[], marks: boolean[]): Line => {
   const total = cells.reduce(add, 0);
-  return { cells, total, average: averageMinor(total, cells.length) };
+  return { cells, total, average: averageMinor(total, cells.length), marks, estimated: marks.some(Boolean) };
 };
+
+/** A month-by-month series: sums and estimate marks. */
+interface Series {
+  sums: number[];
+  marks: boolean[];
+}
 
 /**
  * The table of the Summary from the API rows. Throws a RangeError when a total leaves the safe integer range. `tree` is the categories in display order (the order is not redone here).
@@ -140,10 +155,11 @@ export function buildSummary(
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const known = new Map(tree.map((c) => [c.id, c]));
   const zeros = () => months.map(() => 0);
+  const empty = (): Series => ({ sums: zeros(), marks: months.map(() => false) });
 
   const sectionOf = (direction: "in" | "out"): SummarySection => {
     // Cells per key: category id (or null) -> subcategory id (or null) -> months.
-    const cells = new Map<string | null, Map<string | null, number[]>>();
+    const cells = new Map<string | null, Map<string | null, Series>>();
     for (const r of rows) {
       const i = monthIndex.get(r.month);
       if (r.direction !== direction || i === undefined) continue;
@@ -152,19 +168,27 @@ export function buildSummary(
       const category = r.categoryId;
       if (r.subcategoryId !== null && (category === null || !known.get(category)!.subcategories.some((s) => s.id === r.subcategoryId))) continue;
       const subcategory = r.subcategoryId;
-      const subs = cells.get(category) ?? new Map<string | null, number[]>();
-      const months_ = subs.get(subcategory) ?? zeros();
-      months_[i] = add(months_[i], r.total);
-      subs.set(subcategory, months_);
+      const subs = cells.get(category) ?? new Map<string | null, Series>();
+      const series = subs.get(subcategory) ?? empty();
+      series.sums[i] = add(series.sums[i], r.total);
+      series.marks[i] ||= r.estimated > 0;
+      subs.set(subcategory, series);
       cells.set(category, subs);
     }
-    const sum = (lists: number[][]) => zeros().map((_, i) => lists.reduce((a, l) => add(a, l[i]), 0));
-    const rowOf = (kind: RowKind, id: string | null, name: string, swatch: string | null, lines: number[][], subrows: SummaryRowView[] = []): SummaryRowView => ({
+    const sum = (lists: Series[]): Series => ({
+      sums: zeros().map((_, i) => lists.reduce((a, l) => add(a, l.sums[i]), 0)),
+      marks: months.map((_, i) => lists.some((l) => l.marks[i])),
+    });
+    const lineOf = (lists: Series[]) => {
+      const total = sum(lists);
+      return line(total.sums, total.marks);
+    };
+    const rowOf = (kind: RowKind, id: string | null, name: string, swatch: string | null, lines: Series[], subrows: SummaryRowView[] = []): SummaryRowView => ({
       kind,
       id,
       name,
       swatch,
-      ...line(sum(lines)),
+      ...lineOf(lines),
       subrows,
     });
 
@@ -180,17 +204,18 @@ export function buildSummary(
     }
     const none = cells.get(null);
     if (none) out.push(rowOf("none", null, "", null, [...none.values()]));
-    return { direction, rows: out, totals: line(sum(out.map((r) => r.cells))) };
+    return { direction, rows: out, totals: lineOf(out.map((r) => ({ sums: r.cells, marks: r.marks }))) };
   };
 
   // Transfers: one net row per account outside the selection, in the order of the accounts list (an unknown one last).
-  const nets = new Map<string, number[]>();
+  const nets = new Map<string, Series>();
   for (const t of transfers) {
     const i = monthIndex.get(t.month);
     if (i === undefined) continue;
-    const cells = nets.get(t.accountId) ?? zeros();
-    cells[i] = add(cells[i], t.total);
-    nets.set(t.accountId, cells);
+    const net = nets.get(t.accountId) ?? empty();
+    net.sums[i] = add(net.sums[i], t.total);
+    net.marks[i] ||= t.estimated > 0;
+    nets.set(t.accountId, net);
   }
   const order = (id: string) => {
     const at = accounts.findIndex((a) => a.id === id);
@@ -198,19 +223,25 @@ export function buildSummary(
   };
   const transferRows: TransferRowView[] = [...nets]
     .sort(([a], [b]) => order(a) - order(b))
-    .map(([accountId, cells]) => {
-      const l = line(cells);
+    .map(([accountId, net]) => {
+      const l = line(net.sums, net.marks);
       return { accountId, name: accounts.find((a) => a.id === accountId)?.name ?? "", direction: l.total > 0 ? "in" : l.total < 0 ? "out" : "even", ...l };
     });
   const transferSection: TransferSection | null =
-    transferRows.length === 0 ? null : { rows: transferRows, totals: line(zeros().map((_, i) => transferRows.reduce((a, r) => add(a, r.cells[i]), 0))) };
+    transferRows.length === 0
+      ? null
+      : { rows: transferRows, totals: line(zeros().map((_, i) => transferRows.reduce((a, r) => add(a, r.cells[i]), 0)), months.map((_, i) => transferRows.some((r) => r.marks[i]))) };
 
   const income = sectionOf("in");
   const expenses = sectionOf("out");
   return {
     sections: [income, expenses],
     transfers: transferSection,
-    balance: line(income.totals.cells.map((c, i) => add(add(c, -expenses.totals.cells[i]), transferSection?.totals.cells[i] ?? 0))),
+    // The balance rests on an estimate in a month as soon as one of its terms does.
+    balance: line(
+      income.totals.cells.map((c, i) => add(add(c, -expenses.totals.cells[i]), transferSection?.totals.cells[i] ?? 0)),
+      months.map((_, i) => income.totals.marks[i] || expenses.totals.marks[i] || (transferSection?.totals.marks[i] ?? false)),
+    ),
     isEmpty: rows.length === 0 && transferSection === null,
   };
 }

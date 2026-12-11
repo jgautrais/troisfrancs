@@ -196,6 +196,7 @@
   "summary_currency_label": "Devise",
   "summary_accounts_label": "Comptes",
   "summary_empty_cell": "aucune opération",
+  "summary_estimated_title": "{amount}, dont des montants estimés",
   "home_edit": "Modifier",
   "account_not_found_title": "Compte introuvable",
   "account_not_found_text": "Ce compte n'existe pas dans ce portefeuille, ou il a été supprimé.",

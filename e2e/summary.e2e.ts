@@ -215,3 +215,60 @@ test("the Summary shows the transfers crossing the selection as signed net rows,
   await expect(page.locator("[data-op]")).toHaveCount(2);
   await context.close();
 });
+
+test("an estimated operation marks its cell, its totals and the balance of its month only; the cell opens the estimated operations of that cell", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Esther Estimate", "esther-est@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (path: string, data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json()).id as string;
+  const main = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 });
+  const health = await make("categories", { name: "Health", swatch: "blue" });
+  const post = (data: object) => page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId: main, cleared: false, description: "x", ...data }, headers: from });
+  // January: one estimated and one exact Health expense; February and December: an exact one (December is a future month).
+  expect((await post({ amount: -1000, date: `${year}-01-05`, categoryId: health, estimated: true })).status()).toBe(201);
+  expect((await post({ amount: -500, date: `${year}-01-20`, categoryId: health })).status()).toBe(201);
+  expect((await post({ amount: -300, date: `${year}-02-02`, categoryId: health })).status()).toBe(201);
+  expect((await post({ amount: -200, date: `${year}-12-30`, categoryId: health })).status()).toBe(201);
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const table = summary.locator("[data-summary-table]");
+  await expect(table).toBeVisible();
+  const row = table.locator(`[data-row="out:${health}"]`);
+  const marked = (cells: ReturnType<typeof row.locator>, i: number) => expect(cells.nth(i)).toHaveAttribute("data-estimated", "");
+  const plain = (cells: ReturnType<typeof row.locator>, i: number) => expect(cells.nth(i)).not.toHaveAttribute("data-estimated", "");
+  const cells = row.locator("td");
+  // The cell, the Total and the Average of the row, the section total and the balance of January; nothing else.
+  await marked(cells, 0);
+  await plain(cells, 1);
+  await plain(cells, 11);
+  await marked(cells, 12);
+  await marked(cells, 13);
+  const sectionTotal = table.locator('[data-total="out"] td');
+  const balance = table.locator('[data-total="balance"] td');
+  for (const c of [sectionTotal, balance]) {
+    await marked(c, 0);
+    await plain(c, 1);
+    await plain(c, 11);
+    await marked(c, 12);
+  }
+  await expect(table.locator('[data-total="in"] td[data-estimated]')).toHaveCount(0);
+  await expect(cells.nth(0).locator(".sum-est")).toHaveCSS("font-style", "italic");
+  await expect(summary.locator('[data-note="estimated-legend"]')).toBeVisible();
+  // The sums are the exact ones, the title says why the figure is marked.
+  await expect(cells.nth(0).getByRole("link")).toHaveAttribute("title", /€15\.00.*estimated/);
+  // The marked cell lists the estimated operations of that cell only (shareable address); the exact cell and the row name list them all.
+  await cells.nth(0).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/operations\\?.*category=${health}.*est=1|/operations\\?.*est=1.*category=${health}`));
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  await page.goBack();
+  await cells.nth(1).getByRole("link").click();
+  await expect(page).not.toHaveURL(/est=1/);
+  await expect(page.locator("[data-op]")).toHaveCount(1);
+  await page.goBack();
+  await row.locator("th").getByRole("link", { name: "Health" }).click();
+  await expect(page).not.toHaveURL(/est=1/);
+  await expect(page.locator("[data-op]")).toHaveCount(4);
+  await context.close();
+});

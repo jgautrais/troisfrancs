@@ -11,12 +11,13 @@ const cat = (id: string, name: string, subs: string[] = []): CategoryNode => ({
   subcategories: subs.map((s) => ({ id: `${id}-${s}`, categoryId: id, name: s, operationCount: 0 })),
 });
 const tree = [cat("c1", "Santé", ["Dentiste", "Pharmacie"]), cat("c2", "Maison")];
-const row = (month: number, categoryId: string | null, subcategoryId: string | null, direction: "in" | "out", total: number): SummaryApiRow => ({
+const row = (month: number, categoryId: string | null, subcategoryId: string | null, direction: "in" | "out", total: number, estimated = 0): SummaryApiRow => ({
   month: `2026-${String(month).padStart(2, "0")}`,
   categoryId,
   subcategoryId,
   direction,
   total,
+  estimated,
 });
 
 test("the months of a year are twelve consecutive 'YYYY-MM'", () => {
@@ -166,7 +167,7 @@ const accounts = [
   { id: "a2", name: "Livret", color: "green" },
   { id: "a3", name: "Espèces", color: "red" },
 ];
-const move = (month: number, accountId: string, total: number): SummaryTransferRow => ({ month: `2026-${String(month).padStart(2, "0")}`, accountId, total });
+const move = (month: number, accountId: string, total: number): SummaryTransferRow => ({ month: `2026-${String(month).padStart(2, "0")}`, accountId, total, estimated: 0 });
 
 test("no transfer, no Transfers section", () => {
   expect(buildSummary([row(1, "c1", null, "out", 5)], tree, months, [], accounts).transfers).toBeNull();
@@ -214,4 +215,53 @@ test("scrollEdges: nothing hidden when the table fits, the right edge at the sta
   expect(scrollEdges(200, 1241, 768)).toEqual({ before: true, after: true });
   expect(scrollEdges(473, 1241, 768)).toEqual({ before: true, after: false });
   expect(scrollEdges(0, 769, 768)).toEqual({ before: false, after: false });
+});
+
+test("a cell with an estimated operation is marked; the mark climbs to its parent row, the Total, the Average, the section total and the balance", () => {
+  const t = buildSummary(
+    [row(1, "c1", "c1-Dentiste", "out", 500, 1), row(1, "c1", "c1-Pharmacie", "out", 100), row(2, "c2", null, "out", 70), row(1, "c2", null, "in", 900)],
+    tree,
+    months,
+  );
+  const [income, expenses] = t.sections;
+  const sante = expenses.rows[0];
+  expect(sante.subrows.map((s) => s.marks[0])).toEqual([true, false]);
+  expect(sante.marks.map((m, i) => (m ? i : -1)).filter((i) => i >= 0)).toEqual([0]);
+  expect([sante.estimated, sante.subrows[0].estimated, sante.subrows[1].estimated]).toEqual([true, true, false]);
+  const maison = expenses.rows[1];
+  expect([maison.estimated, maison.marks.some(Boolean)]).toEqual([false, false]);
+  expect(expenses.totals.marks.map(Number)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(expenses.totals.estimated).toBe(true);
+  expect(income.totals.estimated).toBe(false);
+  expect(t.balance.marks.map(Number)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(t.balance.estimated).toBe(true);
+  // The sums stay exact: the mark changes nothing in them.
+  expect(expenses.totals.total).toBe(670);
+  expect(t.balance.total).toBe(900 - 670);
+});
+
+test("nothing is marked without an estimated operation, whatever the dates", () => {
+  const t = buildSummary([row(11, "c1", null, "out", 500), row(1, null, null, "in", 9)], tree, months);
+  for (const l of [...t.sections.flatMap((s) => [...s.rows, s.totals]), t.balance]) {
+    expect(l.estimated).toBe(false);
+    expect(l.marks.some(Boolean)).toBe(false);
+  }
+});
+
+test("an estimated transfer marks its net, the transfer total and the balance of its month only", () => {
+  const t = buildSummary(
+    [row(1, "c1", null, "in", 1000)],
+    tree,
+    months,
+    [
+      { month: "2026-02", accountId: "a2", total: -400, estimated: 1 },
+      { month: "2026-03", accountId: "a2", total: -60, estimated: 0 },
+    ],
+    [{ id: "a2", name: "Livret" }],
+  );
+  expect(t.transfers!.rows[0].marks.map(Number).slice(0, 4)).toEqual([0, 1, 0, 0]);
+  expect(t.transfers!.totals.marks.map(Number).slice(0, 4)).toEqual([0, 1, 0, 0]);
+  expect(t.balance.marks.map(Number).slice(0, 4)).toEqual([0, 1, 0, 0]);
+  expect(t.balance.estimated).toBe(true);
+  expect(t.sections[0].totals.estimated).toBe(false);
 });

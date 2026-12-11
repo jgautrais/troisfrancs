@@ -196,6 +196,7 @@
   "summary_currency_label": "Currency",
   "summary_accounts_label": "Accounts",
   "summary_empty_cell": "no operations",
+  "summary_estimated_title": "{amount}, includes estimated amounts",
   "home_edit": "Edit",
   "account_not_found_title": "Account not found",
   "account_not_found_text": "This account does not exist in this workspace, or it was deleted.",
