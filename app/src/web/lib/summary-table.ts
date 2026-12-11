@@ -106,6 +106,19 @@ export function monthState(month: string, today: string): "past" | "current" | "
   return month < now ? "past" : month > now ? "future" : "current";
 }
 
+/**
+ * The months of the table the recurrences are not computed for: those that end after `horizon` ("YYYY-MM-DD", from the
+ * server; null: nothing to say). The month the horizon falls in counts as covered once the horizon is its last day.
+ */
+export function monthsBeyondHorizon(months: readonly string[], horizon: string | null): string[] {
+  if (horizon === null) return [];
+  return months.filter((month) => {
+    const [y, mo] = month.split("-").map(Number);
+    const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+    return last > horizon;
+  });
+}
+
 /** Integer division rounded half away from zero, in BigInt: the sums are never turned into a float. */
 function divideRounded(numerator: number, denominator: bigint): number {
   const n = BigInt(numerator);

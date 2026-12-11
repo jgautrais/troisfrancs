@@ -23,7 +23,7 @@ The **Period** menu offers:
 
 - the current year (the default);
 - the **Last 12 months**: twelve months ending with the current month, included;
-- any past year that has at least one transaction, and the next year when transactions are already dated in it.
+- any past year that has at least one transaction, and the next year when transactions are already dated in it. When a [recurrence](/recurring-transactions/) has no end, any later year with transactions is offered too (see [Months beyond the recurrences](#months-beyond-the-recurrences)).
 
 There is no free date range. "Current" comes from the date of your device.
 
@@ -76,6 +76,10 @@ A figure with no estimated transaction is never marked, and neither is a transac
 ## Months to come
 
 All twelve months of the period are shown. The current month is highlighted and marked "current"; the months after it are muted and marked "upcoming". Transactions dated in the future count in every figure, so the table also tells what you have planned. "Current" comes from the date of your device.
+
+## Months beyond the recurrences
+
+A [recurring transaction](/recurring-transactions/) with no end is created ahead of time up to the end of next year, and more occurrences are created as time goes by. A month after that date can therefore miss occurrences that are not created yet. When a rule goes on past that date, such months are tagged "partial" in their heading, and a line under the table says "Partial months: recurrences computed until" followed by that date. The date comes from troisfrancs, not from your device. Nothing is shown for months that are fully covered, or when no rule goes on past that date. Reading the Summary never creates a transaction.
 
 ## Rounding
 

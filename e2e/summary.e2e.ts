@@ -275,3 +275,36 @@ test("an estimated operation marks its cell, its totals and the balance of its m
   await expect(page.locator("[data-op]")).toHaveCount(4);
   await context.close();
 });
+
+test("a period past the horizon of the recurrences says how far they are computed; the covered ones say nothing", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Hugo Horizon", "hugo-horizon@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (path: string, data: object) => (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json();
+  const main = (await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 })).id as string;
+  // A rule with no end: its occurrences stop at the end of next year. One plain operation makes the year after next an offered period.
+  const rule = await page.request.post(`/api/workspaces/${workspaceId}/schedules`, { data: { accountId: main, amount: -9000, startDate: `${year}-01-05`, frequency: "month", description: "Rent" }, headers: from });
+  expect(rule.status()).toBe(201);
+  await make("operations", { accountId: main, amount: -100, date: `${year + 2}-03-10`, description: "Far", cleared: false });
+  const summary = page.locator('[data-section="summary"]');
+  const note = summary.locator('[data-note="horizon"]');
+  // Next year is covered to its last day: no mention.
+  await page.goto(`/w/${workspaceId}?period=${year + 1}`);
+  await page.waitForLoadState("networkidle");
+  await expect(summary.locator("[data-summary-table]")).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(summary.locator("[data-beyond-horizon]")).toHaveCount(0);
+  // The year after: every month is past the horizon (31 December of next year).
+  await page.goto(`/w/${workspaceId}?period=${year + 2}`);
+  await page.waitForLoadState("networkidle");
+  await expect(summary.locator("[data-summary-table]")).toBeVisible();
+  await expect(note).toHaveText(`Partial months: recurrences computed until 31/12/${year + 1}.`);
+  await expect(summary.locator("[data-beyond-horizon]")).toHaveCount(12);
+  await expect(summary.locator("[data-beyond-horizon]").first()).toBeVisible();
+  // Readable on a phone, and the page does not scroll sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(note).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});

@@ -703,6 +703,7 @@
   .sum-frame { position: relative; }
   .sum-frame:has(.sum-scroll[data-after])::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 3px; background: var(--ink); pointer-events: none; }
   .sum-scroll[data-before] .sum-name { border-right: 2px solid var(--ink); }
+  .sum-horizon { margin: 0; padding: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
   .sum-hint { display: none; margin: 0; padding: var(--space-2) 0 0; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
   .sum-frame:has(.sum-scroll[data-before], .sum-scroll[data-after]) .sum-hint { display: block; }
   .sum-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }

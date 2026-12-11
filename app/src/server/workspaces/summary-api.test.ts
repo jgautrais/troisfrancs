@@ -7,6 +7,7 @@ import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { generateSetupToken } from "../setup-token";
 import { createTestDatabase } from "../test-db";
+import { utcToday } from "./schedules";
 import { createIsolationFixture, expectWorkspaceIsolated, type IsolationUser } from "./isolation";
 
 const BASE_URL = "http://tf.test";
@@ -350,4 +351,27 @@ test("each cell counts its estimated operations beside its exact sum, transfers 
   // The sums are those of an answer without any estimated operation: the counter is beside them, never in them.
   expect((await summary(f.a, period)).body.rows.find((r: any) => r.direction === "out" && r.month === "2026-01").total).toBe(1300);
   expect((await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=USD")).body.rows).toEqual([{ month: "2026-01", categoryId: null, subcategoryId: null, direction: "out", total: 5, estimated: 1 }]);
+});
+
+test("the answer carries the horizon of the recurrences while a Schedule is open ended, null otherwise, and reading creates no row", async () => {
+  const { f, api, base, account, summary } = await fresh();
+  const acc = await account(f.a, "Courant");
+  const countRows = async () => {
+    const [ops, schedules] = await Promise.all([api(f.a, "GET", `${base(f.a)}/operations?pageSize=1`), api(f.a, "GET", `${base(f.a)}/schedules`)]);
+    return [ops.body.total, schedules.body.length];
+  };
+  const horizon = `${Number(utcToday().slice(0, 4)) + 1}-12-31`;
+  expect((await summary(f.a, "from=2026-01-01&to=2026-12-31")).body.recurrenceHorizon).toBeNull();
+  const ended = await api(f.a, "POST", `${base(f.a)}/schedules`, { accountId: acc, amount: -500, startDate: utcToday(), frequency: "month", occurrences: 3, description: "Fini" });
+  expect(ended.status).toBe(201);
+  expect((await summary(f.a, "from=2026-01-01&to=2026-12-31")).body.recurrenceHorizon).toBeNull(); // its last Occurrence is within the horizon
+  const open = await api(f.a, "POST", `${base(f.a)}/schedules`, { accountId: acc, amount: -900, startDate: utcToday(), frequency: "month", description: "Sans fin" });
+  expect(open.status).toBe(201);
+  const before = await countRows();
+  const read = await summary(f.a, "from=2026-01-01&to=2030-12-31");
+  expect(read.status).toBe(200);
+  expect(read.body.recurrenceHorizon).toBe(horizon);
+  expect(await countRows()).toEqual(before);
+  // Isolation: another workspace has no Schedule.
+  expect((await summary(f.b, "from=2026-01-01&to=2026-12-31")).body.recurrenceHorizon).toBeNull();
 });

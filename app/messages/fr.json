@@ -192,6 +192,8 @@
   "summary_collapse": "Replier {name}",
   "summary_current": "en cours",
   "summary_future": "à venir",
+  "summary_horizon_tag": "partiel",
+  "summary_horizon_note": "Mois partiels : récurrences calculées jusqu'au {date}.",
   "summary_scroll_hint": "Faire défiler le tableau pour voir la suite",
   "summary_period_label": "Période",
   "summary_period_rolling": "12 derniers mois",

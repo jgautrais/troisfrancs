@@ -8,6 +8,7 @@
   import TokenFilter from "./TokenFilter.svelte";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
+  import { formatDayShort } from "../lib/day-format";
   import { currencyDigits, formatAmount } from "../../shared/money";
   import {
     averageMinor,
@@ -15,6 +16,7 @@
     defaultWindow,
     formatUnits,
     monthState,
+    monthsBeyondHorizon,
     scrollEdges,
     toUnits,
     type Line,
@@ -41,10 +43,12 @@
   let months = $state<string[]>([]);
   /** The currency of the table, and what the workspace offers: from the last answer. */
   let currency = $state<string | null>(null);
+  /** The day the recurrences are computed up to, from the server; null when no Schedule goes on past it. */
+  let horizon = $state<string | null>(null);
   let facets = $state<SummaryFacets>({ years: [], currencies: [] });
   const cur = $derived(currency ?? "");
   const digits = $derived(currencyDigits(cur || "EUR"));
-  const years = $derived(offeredYears(facets.years, currentYear));
+  const years = $derived(offeredYears(facets.years, currentYear, horizon !== null));
   /** The value of the period selector: a year, or "12m". */
   const periodValue = $derived(nav.period === "rolling" ? "12m" : String(nav.period ?? currentYear));
   /** Expanded categories, "<section>:<id>". Never persisted, never in the URL. */
@@ -77,6 +81,7 @@
         if (fixed.period !== asked.period || fixed.currency !== asked.currency || fixed.accounts.join() !== asked.accounts.join()) return onnav(fixed, true);
         facets = { years: answer.years, currencies: answer.currencies };
         currency = answer.currency;
+        horizon = answer.recurrenceHorizon ?? null;
         months = list;
         try {
           table = buildSummary(answer.rows, tree.categories, list, answer.transfers, known ?? []);
@@ -135,6 +140,8 @@
   }
   /** A figure of the table rests on an estimate: the legend explains the italics. */
   const hasEstimated = $derived(table !== null && table !== "error" && (table.balance.estimated || table.sections.some((s) => s.totals.estimated) || (table.transfers?.totals.estimated ?? false)));
+  /** The months past the horizon: their recurring operations are not all created yet, so they say so. */
+  const partial = $derived(new Set(monthsBeyondHorizon(months, horizon)));
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
 
   /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all when the page is wide enough, else it scrolls and says so (`data-before`, `data-after`). */
@@ -247,6 +254,7 @@
               <th scope="col" class="sum-num" data-col={month} data-month={state} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
                 <a class="sum-link sum-link-head" href={href({ month })}>{headLabel(month, i)}</a>
                 {#if state !== "past"}<span class="sum-tag">{state === "current" ? m.summary_current() : m.summary_future()}</span>{/if}
+                {#if partial.has(month)}<span class="sum-tag sum-partial" data-beyond-horizon>{m.summary_horizon_tag()}</span>{/if}
               </th>
             {/each}
             <th scope="col" class="sum-num sum-total">{m.summary_total()}</th>
@@ -313,6 +321,9 @@
         </tfoot>
       </table>
     </div>
+    {#if horizon !== null && partial.size > 0}
+      <p class="sum-horizon" data-note="horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
+    {/if}
     <p class="sum-hint" aria-hidden="true">{m.summary_scroll_hint()}</p>
     </div>
   {/if}

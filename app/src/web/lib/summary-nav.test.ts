@@ -16,6 +16,7 @@ import {
 test("the offered years: the current one, past years with operations, the next one only when it has operations", () => {
   expect(offeredYears([2022, 2024], 2026)).toEqual([2026, 2024, 2022]);
   expect(offeredYears([2026, 2027, 2030], 2026)).toEqual([2027, 2026]);
+  expect(offeredYears([2026, 2027, 2030], 2026, true)).toEqual([2030, 2027, 2026]);
   expect(offeredYears([], 2026)).toEqual([2026]);
   expect(offeredYears([2025, 2025], 2026)).toEqual([2026, 2025]);
 });

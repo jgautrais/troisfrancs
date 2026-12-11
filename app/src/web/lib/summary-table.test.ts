@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsOfYear, scrollEdges, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsBeyondHorizon, monthsOfYear, scrollEdges, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -264,4 +264,14 @@ test("an estimated transfer marks its net, the transfer total and the balance of
   expect(t.balance.marks.map(Number).slice(0, 4)).toEqual([0, 1, 0, 0]);
   expect(t.balance.estimated).toBe(true);
   expect(t.sections[0].totals.estimated).toBe(false);
+});
+
+test("monthsBeyondHorizon lists the months that end after the horizon, none without one", () => {
+  expect(monthsBeyondHorizon(monthsOfYear(2027), "2027-12-31")).toEqual([]);
+  expect(monthsBeyondHorizon(monthsOfYear(2028), "2027-12-31")).toEqual(monthsOfYear(2028));
+  expect(monthsBeyondHorizon([...monthsOfYear(2027).slice(9), ...monthsOfYear(2028).slice(0, 2)], "2027-12-31")).toEqual(["2028-01", "2028-02"]);
+  expect(monthsBeyondHorizon(monthsOfYear(2028), null)).toEqual([]);
+  // A horizon inside a month leaves that month partial; the leap February ends on the 29th.
+  expect(monthsBeyondHorizon(["2028-01", "2028-02", "2028-03"], "2028-02-28")).toEqual(["2028-02", "2028-03"]);
+  expect(monthsBeyondHorizon(["2028-02", "2028-03"], "2028-02-29")).toEqual(["2028-03"]);
 });

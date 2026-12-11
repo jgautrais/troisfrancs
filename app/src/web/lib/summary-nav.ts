@@ -47,9 +47,12 @@ export function summaryNavSearch(nav: SummaryNav): string {
   return text ? `?${text}` : "";
 }
 
-/** The years the selector offers, most recent first: this year, past years with operations, next year if it has some. */
-export function offeredYears(years: readonly number[], currentYear: number): number[] {
-  const set = new Set(years.filter((y) => y < currentYear || y === currentYear + 1));
+/**
+ * The years the selector offers, most recent first: this year, past years with operations, next year if it has some.
+ * While recurrences go on past their horizon (`recurring`), any later year with operations too: its months say how far they are computed.
+ */
+export function offeredYears(years: readonly number[], currentYear: number, recurring = false): number[] {
+  const set = new Set(years.filter((y) => y < currentYear || y === currentYear + 1 || (recurring && y > currentYear)));
   set.add(currentYear);
   return [...set].sort((a, b) => b - a);
 }
@@ -74,8 +77,8 @@ export function periodBounds(months: readonly string[]): { from: string; to: str
 export const defaultCurrencyOf = (currencies: SummaryFacets["currencies"]): string | null => currencies[0]?.currency ?? null;
 
 /** Values the workspace cannot honour fall back to the default; the default currency has no address of its own. */
-export function reconcileNav(nav: SummaryNav, facets: SummaryFacets, currentYear: number): SummaryNav {
-  const period = typeof nav.period === "number" && !offeredYears(facets.years, currentYear).includes(nav.period) ? null : nav.period;
+export function reconcileNav(nav: SummaryNav, facets: SummaryFacets & { recurrenceHorizon?: string | null }, currentYear: number): SummaryNav {
+  const period = typeof nav.period === "number" && !offeredYears(facets.years, currentYear, !!facets.recurrenceHorizon).includes(nav.period) ? null : nav.period;
   const known = facets.currencies.some((c) => c.currency === nav.currency);
   const currency = known && nav.currency !== defaultCurrencyOf(facets.currencies) ? nav.currency : "";
   return { period, currency, accounts: nav.accounts };

@@ -2,13 +2,15 @@ import { Hono } from "hono";
 import type { WorkspaceEnv } from "./routes";
 import { isValidDay } from "../../shared/day";
 import { ownsAccounts, parseAccountIds } from "./account-ids";
+import { horizonOf } from "../../shared/recurrence";
+import { utcToday } from "./schedules";
 
 /** Longest period the endpoint answers for (the interface asks for 12 months). */
 const MAX_DAYS = 3660;
 
 const invalid = { error: "invalid_query" } as const;
 
-/** `GET /:id/summary?from&to[&currency][&accountId=…]`: aggregated series of the workspace (of the accounts named by the repeated `accountId`, else of all) (see `OperationQueries.summary`), and, when a selection is named, the net of the transfers crossing its border (`transfers`), with the years and currencies it has operations in. */
+/** `GET /:id/summary?from&to[&currency][&accountId=…]`: aggregated series of the workspace (of the accounts named by the repeated `accountId`, else of all) (see `OperationQueries.summary`), and, when a selection is named, the net of the transfers crossing its border (`transfers`), with the years and currencies it has operations in, and `recurrenceHorizon`: the last day the recurring operations are created up to, when a Schedule goes on past it (else null). */
 export function summaryRoutes() {
   const routes = new Hono<WorkspaceEnv>();
   routes.get("/:id/summary", async (c) => {
@@ -32,9 +34,13 @@ export function summaryRoutes() {
       const first = facets.currencies[0]?.currency;
       return [facets, first === undefined ? empty : await operations.summary({ from, to, currency: first, accountIds })] as const;
     })();
+    // The day up to which the Occurrences exist while a Schedule keeps going past it (the daily refill extends them); null when
+    // none does. Only read: the Summary never creates an Occurrence.
+    const horizon = horizonOf(utcToday());
+    const recurrenceHorizon = (await scope.schedules.list()).some((s) => s.endDate === null || s.endDate > horizon) ? horizon : null;
     const currency = asked ?? facets.currencies[0]?.currency ?? null;
     // `accountIds`: the selection as applied (null: every account). `years` and `currencies` always cover the whole workspace.
-    return c.json({ from, to, currency, accountIds: accountIds ?? null, ...series, ...facets });
+    return c.json({ from, to, currency, accountIds: accountIds ?? null, ...series, ...facets, recurrenceHorizon });
   });
   return routes;
 }

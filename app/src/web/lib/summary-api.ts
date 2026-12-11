@@ -10,6 +10,8 @@ export interface SummaryAnswer extends SummaryFacets {
   rows: SummaryApiRow[];
   /** The nets of the transfers crossing the border of the selection (empty without a selection). */
   transfers: SummaryTransferRow[];
+  /** The last day the recurring operations are created up to ("YYYY-MM-DD"); null when no Schedule goes on past it. */
+  recurrenceHorizon: string | null;
 }
 
 /** The aggregated rows of a period (in `currency`, else in the most frequent one, of `accountIds`, else of every account) with the years and currencies of the workspace; null when the request fails. */
