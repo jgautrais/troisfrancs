@@ -88,13 +88,9 @@ export function sampleOperations(): Row[] {
   const rows: Row[] = [];
   const checking = (days: number, amount: number, description: string, cleared?: boolean) =>
     rows.push(op(PERSONAL, "Compte courant", days, amount, description, cleared));
-  for (const days of [-84, -54, -24, 6]) checking(days, 248_000, "Salaire");
-  for (const days of [-80, -50, -20, 10, 40]) checking(days, -78_000, "Loyer");
   for (const days of [-75, -45, -15, 15]) checking(days, -3_999, "Internet");
   for (const days of [-70, -40, -10, 20]) checking(days, -1_399, "Abonnement vidéo");
   for (const days of [-66, -36, -6, 24]) checking(days, -2_990, "Salle de sport");
-  checking(-9, -6_420, "Électricité");
-  checking(-5, -18_450, "Assurance habitation");
   checking(3, -4_500, "Forfait mobile");
   checking(-40, 5_400, "Remboursement mutuelle");
   for (let i = 0; i < 22; i++) {
@@ -151,24 +147,60 @@ export function sampleOperations(): Row[] {
 }
 
 /**
+ * Recurring operations of "Personnel": a monthly salary, an exact monthly rent, a monthly electricity bill that is
+ * estimated, a yearly insurance (each Occurrence is created up to the horizon, like in production: see `sampleSchedules`
+ * in `fixtures.ts`). Their past Occurrences are pointed, the following ones are to come. The monthly savings transfer
+ * is a Schedule of transfers: it is the `repeat` of a row of `sampleTransfers`.
+ */
+export function sampleSchedules(): Row[] {
+  const schedule = (startDays: number, frequency: "month" | "year", amount: number, description: string, extra: Row = {}): Row => ({
+    workspaceId: PERSONAL,
+    accountId: { $account: "Compte courant" },
+    startDate: { $days: startDays, $as: "date" },
+    frequency,
+    amount,
+    description,
+    payeeId: { $payee: PAYEE_OF[description] },
+    ...(CATEGORY_OF[description] ? { categoryId: { $category: CATEGORY_OF[description][0] } } : {}),
+    ...(CATEGORY_OF[description]?.[1] ? { subcategoryId: { $subcategory: CATEGORY_OF[description][1] } } : {}),
+    ...extra,
+  });
+  return [
+    schedule(-84, "month", 248_000, "Salaire"),
+    schedule(-80, "month", -78_000, "Loyer"),
+    // Starts today: its first estimated Occurrence is in the current month, not pointed, so the Summary of the current year shows an estimated figure.
+    schedule(0, "month", -6_420, "Électricité", { estimated: true }),
+    schedule(-5, "year", -18_450, "Assurance habitation"),
+  ];
+}
+
+/**
  * Transfers of "Personnel", created by the transfer service (both sides at once, one date and one cleared flag):
- * monthly savings (two cleared, one of today to clear), card refunds, and a future one without description.
+ * monthly savings (a Schedule of transfers: the past ones cleared, the next ones to come), card refunds, and a future one without description.
  * All between accounts of one currency (EUR). The operations "Virement..." of the list used to be written by hand, in pairs.
  */
 export function sampleTransfers(): Row[] {
-  const transfer = (source: string, target: string, days: number, amount: number, description?: string, cleared = days <= -3): Row => ({
-    workspaceId: PERSONAL,
-    sourceAccountId: { $account: source },
-    targetAccountId: { $account: target },
-    date: { $days: days, $as: "date" },
-    amount,
-    ...(description === undefined ? {} : { description }),
-    cleared,
-  });
+  return [...sampleSavings(), ...sampleOtherTransfers()];
+}
+
+/** The monthly savings of "Personnel": a Schedule of transfers started 60 days before the day of loading. */
+export function sampleSavings(): Row[] {
+  return [{ ...transferRow("Compte courant", "Livret A", -60, 20_000, "Épargne mensuelle"), repeat: { frequency: "month" } }];
+}
+
+const transferRow = (source: string, target: string, days: number, amount: number, description?: string, cleared = days <= -3): Row => ({
+  workspaceId: PERSONAL,
+  sourceAccountId: { $account: source },
+  targetAccountId: { $account: target },
+  date: { $days: days, $as: "date" },
+  amount,
+  ...(description === undefined ? {} : { description }),
+  cleared,
+});
+
+function sampleOtherTransfers(): Row[] {
+  const transfer = transferRow;
   return [
-    transfer("Compte courant", "Livret A", -60, 20_000, "Épargne mensuelle"),
-    transfer("Compte courant", "Livret A", -30, 20_000, "Épargne mensuelle"),
-    transfer("Compte courant", "Livret A", 0, 20_000, "Épargne mensuelle"),
     transfer("Compte courant", "Carte de crédit", -50, 30_000, "Remboursement carte"),
     transfer("Compte courant", "Carte de crédit", -20, 30_000, "Remboursement carte"),
     transfer("Compte courant", "Livret A", 15, 10_000),
@@ -228,4 +260,5 @@ export const devFixtures: FixtureSet = {
     operation: sampleOperations(),
   },
   transfers: sampleTransfers(),
+  schedules: sampleSchedules(),
 };

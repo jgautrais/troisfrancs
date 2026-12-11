@@ -406,3 +406,21 @@ test("a $category reference resolves whatever the spaces, accents and case it is
   const resolved = resolveSubcategories([sub], [{ id: "c1", name: "Café du coin", workspaceId: "w" }], []);
   expect(resolved[0].categoryId).toBe("c1");
 });
+
+test("a Schedule the service refuses fails the whole load, rows of the tables included", async () => {
+  const auth = createAuth({ database, baseUrl: "http://localhost:3000", secret: "fixtures-test-secret-fixtures-test-00" });
+  const before = (await database.db.execute(sql`select count(*)::int as n from financial_account`)) as unknown as { n: number }[];
+  await expect(
+    loadFixtures(
+      database,
+      {
+        accounts: [{ name: "Sched", email: "sched@example.com", password: "sched-password", role: "user" }],
+        tables: { financial_account: [{ workspaceId: { $workspace: "Personnel" }, name: "Sched account", color: "blue", currency: "EUR", openingBalance: 0 }] },
+        schedules: [{ workspaceId: { $workspace: "Personnel" }, accountId: { $account: "Sched account" }, startDate: { $days: 0, $as: "date" }, frequency: "fortnight", amount: -100, description: "X" }],
+      },
+      { today, auth },
+    ),
+  ).rejects.toThrow(/schedule #1: refused by the schedule service \(invalid_frequency\)/);
+  const after = (await database.db.execute(sql`select count(*)::int as n from financial_account`)) as unknown as { n: number }[];
+  expect(after[0].n).toBe(before[0].n);
+});

@@ -11,7 +11,8 @@ import { cleanName } from "../workspaces/service";
 import { defaultWorkspaceName } from "../workspaces";
 import { foldName } from "../../web/lib/unaccent";
 import { createScope } from "../workspaces/scoped";
-import { createTransfer } from "../workspaces/transfers";
+import { createRepeatedTransfer, createTransfer } from "../workspaces/transfers";
+import { createSchedule } from "../workspaces/schedules";
 import { appSettings, category, financialAccount, operation, payee, subcategory, user, workspace, workspaceMember } from "./schema";
 
 /**
@@ -48,10 +49,19 @@ export interface FixtureSet {
   /**
    * Transfers between two accounts of a workspace, created by the transfer service after the tables (never by two
    * independent operations): `workspaceId` (name or id), `sourceAccountId` and `targetAccountId` as `{ $account: name }`,
-   * `amount` (absolute, minor units), `date` (a relative date with `$as: "date"`), `description` and `cleared` (optional).
+   * `amount` (absolute, minor units), `date` (a relative date with `$as: "date"`), `description` and `cleared` (optional), and `repeat` (optional: `{ frequency, interval?, estimated? }`, the first date is the start of a Schedule of Transfers; every Occurrence dated 3 days before the day of loading or earlier is pointed).
    * A refused transfer fails the whole load.
    */
   transfers?: Record<string, unknown>[];
+  /**
+   * Recurring operations, created by the Schedule service after the tables, so that their Occurrences exist exactly as in
+   * production (every slot from `startDate` up to the horizon of `today`, which the daily refill extends afterwards):
+   * `workspaceId` (name or id), `accountId` as `{ $account: name }`, `startDate` (a relative date with `$as: "date"`),
+   * `amount` (signed, minor units), `frequency`, `interval`, `estimated` (default of the Occurrences), `description`, and
+   * optionally `payeeId` `{ $payee }`, `categoryId` `{ $category }` and `subcategoryId` `{ $subcategory }`. Every Occurrence
+   * dated 3 days before the day of loading or earlier (as for operations) is then pointed, and an estimated one confirmed by it. A refused Schedule fails the whole load.
+   */
+  schedules?: Record<string, unknown>[];
 }
 
 /**
@@ -457,12 +467,14 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
   }
   const resolveWorkspace = await workspaceResolver(database, setUserIds);
   const transferRows = resolveDates(resolveUsers(set.transfers ?? [], ids), today) as Row[];
+  const scheduleRows = resolveDates(set.schedules ?? [], today) as Row[];
   await database.db.transaction(async (tx) => {
     for (const [name, rows] of ready) {
       if (rows.length > 0) await tx.insert(FIXTURE_TABLES[name]).values(rows);
     }
-    if (transferRows.length === 0) return;
-    // The accounts exist now (the set's and the stored ones); the service runs in this transaction (a savepoint), so a refusal leaves nothing.
+    // The service runs in this transaction (a savepoint), so a refusal leaves nothing.
+    const inTx = (workspaceId: string) => createScope({ ...database, db: tx } as unknown as Database, workspaceId);
+    // The accounts exist now (the set's and the stored ones).
     const accounts = await tx.select({ id: financialAccount.id, name: financialAccount.name, workspaceId: financialAccount.workspaceId }).from(financialAccount);
     for (const [i, row] of transferRows.entries()) {
       const label = `transfer #${i + 1}`;
@@ -474,15 +486,53 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
         if (found.length !== 1) throw new Error(`Fixtures: ${label}: account "${ref.$account}" matches ${found.length} accounts of its workspace, expected exactly one`);
         return found[0].id;
       };
-      const out = await createTransfer(createScope({ ...database, db: tx } as unknown as Database, workspaceId), {
+      const content = {
         sourceAccountId: account(row.sourceAccountId),
         targetAccountId: account(row.targetAccountId),
         amount: row.amount,
         date: row.date,
         description: row.description,
         cleared: row.cleared,
-      });
+      };
+      // A `repeat` ({ frequency, interval?, estimated? }) makes the transfer a Schedule of Transfers, its past Occurrences pointed.
+      const out = row.repeat === undefined ? await createTransfer(inTx(workspaceId), content) : await createRepeatedTransfer(inTx(workspaceId), { ...content, repeat: row.repeat }, resolveRelativeDate({ $days: 0, $as: "date" }, today) as string);
       if (!out.ok) throw new Error(`Fixtures: ${label}: refused by the transfer service (${out.error})`);
+      if (row.repeat !== undefined && out.value.scheduleId) {
+        await inTx(workspaceId).schedules.settleThrough(out.value.scheduleId, resolveRelativeDate({ $days: -3, $as: "date" }, today) as string);
+      }
+    }
+    if (scheduleRows.length === 0) return;
+    const todayDay = resolveRelativeDate({ $days: 0, $as: "date" }, today) as string;
+    const pointedUntil = resolveRelativeDate({ $days: -3, $as: "date" }, today) as string;
+    const categories = await tx.select({ id: category.id, name: category.name, workspaceId: category.workspaceId }).from(category);
+    const subcategories = await tx.select({ id: subcategory.id, name: subcategory.name, categoryId: subcategory.categoryId }).from(subcategory);
+    const payees = await tx.select({ id: payee.id, name: payee.name, workspaceId: payee.workspaceId }).from(payee);
+    for (const [i, row] of scheduleRows.entries()) {
+      const label = `schedule #${i + 1}`;
+      const workspaceId = resolveWorkspace(row.workspaceId) as string;
+      const one = <T>(found: T[], what: string): T => {
+        if (found.length !== 1) throw new Error(`Fixtures: ${label}: ${what} matches ${found.length} of its workspace, expected exactly one`);
+        return found[0];
+      };
+      if (!isAccountRef(row.accountId)) throw new Error(`Fixtures: ${label}: accountId must be { $account: name }`);
+      const wantedAccount = row.accountId.$account.trim().toLowerCase();
+      const accountId = one(accounts.filter((a) => a.workspaceId === workspaceId && a.name.toLowerCase() === wantedAccount), `account "${row.accountId.$account}"`).id;
+      const named = <T extends { name: string; workspaceId: string }>(list: T[], name: string) => list.filter((x) => x.workspaceId === workspaceId && nameKey(x.name) === nameKey(name));
+      const picked: Row = {};
+      if (isPayeeRef(row.payeeId)) picked.payeeId = one(named(payees, row.payeeId.$payee), `payee "${row.payeeId.$payee}"`).id;
+      if (isCategoryRef(row.categoryId)) {
+        const found = one(named(categories, row.categoryId.$category), `category "${row.categoryId.$category}"`);
+        picked.categoryId = found.id;
+        if (isSubcategoryRef(row.subcategoryId)) {
+          const sub = row.subcategoryId.$subcategory;
+          picked.subcategoryId = one(subcategories.filter((s) => s.categoryId === found.id && nameKey(s.name) === nameKey(sub)), `subcategory "${sub}"`).id;
+        }
+      }
+      const { workspaceId: _w, accountId: _a, payeeId: _p, categoryId: _c, subcategoryId: _s, ...rest } = row;
+      const out = await createSchedule(inTx(workspaceId), { ...rest, accountId, ...picked }, todayDay);
+      if (!out.ok) throw new Error(`Fixtures: ${label}: refused by the schedule service (${out.error})`);
+      // Past Occurrences are pointed: an estimated one is confirmed by it (pointing and estimated never go together).
+      await inTx(workspaceId).schedules.settleThrough(out.value.schedule.id, pointedUntil);
     }
   });
 }
