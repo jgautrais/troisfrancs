@@ -672,10 +672,10 @@
   }
   .op-day[data-late="true"] .op-day-date { color: var(--alert-danger); }
   .op-tag { margin-left: var(--space-2); padding: 1px var(--space-2); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); }
-  .op-tag-late { color: var(--alert-danger); border-color: var(--alert-danger); text-transform: none; letter-spacing: normal; }
+  .op-tag-late { align-self: center; margin-left: 0; padding: 0 var(--space-1); font-size: var(--text-xs); line-height: 1.25; color: var(--alert-danger); border-color: var(--alert-danger); text-transform: none; letter-spacing: normal; }
   .op-row {
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) auto;
+    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 13rem) 8rem;
     column-gap: var(--space-3);
     align-items: center;
     min-height: 2.75rem;
