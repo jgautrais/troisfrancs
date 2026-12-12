@@ -1,10 +1,10 @@
 import { addDays, isValidDay } from "../../shared/day";
 import { firstOpenSlot, horizonOf, isSettled, slotsUntil } from "../../shared/recurrence";
 import { staysInRange } from "./balance-range";
-import { deleteOperation, parseOperationFields, updateChecked, insertChecked, type OperationWriteQueries } from "./operations";
+import { deleteOperation, parseOperationFields, updateChecked, insertChecked } from "./operations";
 import { checkScheduleContent, parseRule, SLOTS_MAX, utcToday, type RuleFields } from "./schedules";
 import { applyTransferUpdate, checkTransferContent, parseTransferFields } from "./transfers";
-import type { OccurrenceContent, OccurrenceRow, OperationInput, OperationView, ScheduleQueries, ScheduleView, TransferInput, TransferQueries, TransferView, WorkspaceScope } from "./scoped";
+import type { OccurrenceContent, OccurrenceRow, OperationInput, OperationView, ScheduleView, TransferInput, TransferView, ScopeQueries, WorkspaceScope } from "./scoped";
 import { parseObject, type Failure, type Outcome } from "./service";
 
 /**
@@ -17,8 +17,6 @@ import { parseObject, type Failure, type Outcome } from "./service";
 export const SCOPES = ["occurrence", "following", "upcoming"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Queries = OperationWriteQueries & { schedules: ScheduleQueries; transfers: TransferQueries };
-
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
 /** Thrown inside the transaction to undo what was written, once a check that needs the writes fails. */
@@ -29,10 +27,10 @@ class Rollback extends Error {
 }
 
 /** Runs `fn` under the workspace lock; a failed outcome rolls the whole transaction back (a plain return would commit it). */
-function transact<T>(scope: WorkspaceScope, fn: (q: Queries) => Promise<Outcome<T>>): Promise<Outcome<T>> {
+function transact<T>(scope: WorkspaceScope, fn: (q: ScopeQueries) => Promise<Outcome<T>>): Promise<Outcome<T>> {
   return scope
-    .locked(async (accounts, operations, categories, subcategories, payees, transfers, schedules) => {
-      const out = await fn({ accounts, operations, categories, subcategories, payees, schedules, transfers });
+    .locked(async (queries) => {
+      const out = await fn(queries);
       if (!out.ok) throw new Rollback(out);
       return out;
     })
@@ -90,7 +88,7 @@ interface SplitRequest {
  * The new Schedule keeps the anchor day of the old one, unless the start Date moves.
  * Settled Occurrences are never touched.
  */
-async function splitSchedule(q: Queries, old: ScheduleView, cutSlot: string, req: SplitRequest, today: string, serverToday: string): Promise<Outcome<Split>> {
+async function splitSchedule(q: ScopeQueries, old: ScheduleView, cutSlot: string, req: SplitRequest, today: string, serverToday: string): Promise<Outcome<Split>> {
   const { content } = req;
   const merged: OccurrenceContent = { ...req.base };
   for (const key of CONTENT_KEYS) if (content[key] !== undefined) (merged as Record<string, unknown>)[key] = content[key];
@@ -492,7 +490,7 @@ export async function editTransfer(scope: WorkspaceScope, id: string, input: Edi
 }
 
 /** Ends the Schedule the day before `cutSlot` and deletes its open Occurrences from there, exceptions included; from its first slot on, the Schedule goes. */
-async function endFrom(q: Queries, old: ScheduleView, cutSlot: string, today: string) {
+async function endFrom(q: ScopeQueries, old: ScheduleView, cutSlot: string, today: string) {
   const deleted = await q.schedules.removeOpen(old.id, { fromSlot: cutSlot, today, exceptions: true });
   await q.schedules.dropSkipped(old.id, cutSlot);
   if (cutSlot <= old.startDate) {
@@ -558,7 +556,7 @@ interface OccurrenceToDelete {
 }
 
 /** The scopes of a deletion, for an Occurrence of operations or of Transfers. */
-async function removeOccurrence(q: Queries, occurrence: OccurrenceToDelete, reach: Reach): Promise<Outcome<Deleted>> {
+async function removeOccurrence(q: ScopeQueries, occurrence: OccurrenceToDelete, reach: Reach): Promise<Outcome<Deleted>> {
   if (reach.mode === "occurrence") {
     await occurrence.remove();
     await q.schedules.skip(occurrence.scheduleId, occurrence.slot);

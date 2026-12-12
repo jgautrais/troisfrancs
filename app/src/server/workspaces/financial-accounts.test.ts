@@ -148,7 +148,7 @@ test("a refused name inside a locked scope rolls back to its savepoint only: the
   const { f, database } = await fresh();
   const scope = createScope(database, f.a.workspaceId);
   const input = { name: "Courant", color: "blue", currency: "EUR", openingBalance: 0 };
-  const out = await scope.locked(async (accounts) => {
+  const out = await scope.locked(async ({ accounts }) => {
     const first = await accounts.insert(input);
     const dup = await accounts.insert({ ...input, name: "COURANT" });
     const other = await accounts.insert({ ...input, name: "Livret" });

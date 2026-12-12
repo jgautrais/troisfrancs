@@ -62,7 +62,7 @@ export const slotsOf = (s: Pick<ScheduleView, "startDate" | "frequency" | "inter
  * Occurrences would push the balances out of the safe range (see `balance-range.ts`) is skipped with a warning.
  */
 export function refillWorkspace(scope: WorkspaceScope, today: string): Promise<number> {
-  return scope.locked(async (accounts, operations, _c, _s, _p, _t, schedules) => {
+  return scope.locked(async ({ accounts, operations, schedules }) => {
     let created = 0;
     let room: bigint | undefined;
     for (const s of await schedules.list()) {
@@ -159,7 +159,7 @@ export function createSchedule(scope: WorkspaceScope, input: ScheduleBody, today
   const parsed = prepare(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   const { fields, startDate, rule } = parsed.value;
-  return scope.locked(async (accounts, operations, categories, subcategories, payees, _t, schedules) => {
+  return scope.locked(async ({ accounts, operations, categories, subcategories, payees, schedules }) => {
     const filed = await checkScheduleContent(accounts, categories, subcategories, payees, fields);
     if (!filed.ok) return filed;
     return insertSchedule({ accounts, operations, schedules }, filed.value, startDate, rule, today);
@@ -223,7 +223,7 @@ export function createRepeatedOperation(scope: WorkspaceScope, input: OperationF
   const parsed = prepare({ ...fields, frequency, interval, endDate, occurrences, estimated: estimated ?? flags.value.estimated, startDate: fields.date });
   if (!parsed.ok) return Promise.resolve(parsed);
   const { fields: content, startDate, rule: ruleOf } = parsed.value;
-  return scope.locked(async (accounts, operations, categories, subcategories, payees, _t, schedules) => {
+  return scope.locked(async ({ accounts, operations, categories, subcategories, payees, schedules }) => {
     const filed = await checkScheduleContent(accounts, categories, subcategories, payees, content);
     if (!filed.ok) return filed;
     const made = await insertSchedule({ accounts, operations, schedules }, filed.value, startDate, ruleOf, today);
@@ -242,7 +242,7 @@ export function createRepeatedOperation(scope: WorkspaceScope, input: OperationF
  * One side of a transfer makes the whole transfer the first Occurrence of a Schedule of Transfers. 409 `already_recurring` for an Occurrence.
  */
 export function repeatOperation(scope: WorkspaceScope, operationId: string, input: RuleFields, today = utcToday()): Promise<Outcome<{ schedule: ScheduleView; occurrenceCount: number }>> {
-  return scope.locked(async (accounts, operations, _c, _s, _p, transfers, schedules) => {
+  return scope.locked(async ({ accounts, operations, transfers, schedules }) => {
     const current = await operations.get(operationId);
     if (!current) return fail("operation_not_found", 404);
     if (current.scheduleId) return fail("already_recurring", 409);

@@ -185,7 +185,7 @@ test("locked gives category and subcategory queries of the same transaction", as
   const { f, scopeOf } = await fresh();
   const scope = scopeOf(f.a);
   await expect(
-    scope.locked(async (_a, _o, categories, subcategories) => {
+    scope.locked(async ({ categories, subcategories }) => {
       const cat = (await categories.insert({ name: "Food", swatch: "blue" })) as { id: string };
       await subcategories.insert({ categoryId: cat.id, name: "Bread" });
       throw new Error("rollback");

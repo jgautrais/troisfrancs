@@ -47,7 +47,7 @@ async function fresh() {
     return made;
   };
   const transfer = async (sourceAccountId: string, targetAccountId: string, extra: Partial<{ amount: number; date: string; description: string | null; cleared: boolean }> = {}) => {
-    const made = await scope.locked((_a, _o, _c, _s, _p, transfers) => transfers.insert({ sourceAccountId, targetAccountId, amount: 5000, date: "2026-03-01", description: "Épargne", cleared: false, ...extra }));
+    const made = await scope.locked(({ transfers }) => transfers.insert({ sourceAccountId, targetAccountId, amount: 5000, date: "2026-03-01", description: "Épargne", cleared: false, ...extra }));
     if (!made) throw new Error("transfer refused");
     return made;
   };
@@ -223,7 +223,7 @@ test("transfers: currency, cleared and period filters apply to the pair", async 
   expect((await list("cleared=yes&type=transfer")).body.total).toBe(0);
   expect((await list("from=2026-03-06&type=transfer")).body.total).toBe(0);
   expect((await list("from=2026-03-05&to=2026-03-05&type=transfer")).body.total).toBe(1);
-  await scope.locked((_a, _o, _c, _s, _p, transfers) => transfers.update(t.id, { sourceAccountId: a.id, targetAccountId: b.id, amount: 5000, date: "2026-03-05", description: "Épargne", cleared: true }));
+  await scope.locked(({ transfers }) => transfers.update(t.id, { sourceAccountId: a.id, targetAccountId: b.id, amount: 5000, date: "2026-03-05", description: "Épargne", cleared: true }));
   const cleared = await list("cleared=yes&type=transfer");
   expect(cleared.body.total).toBe(1);
   expect(cleared.body.operations[0]).toMatchObject({ cleared: true, merged: true });

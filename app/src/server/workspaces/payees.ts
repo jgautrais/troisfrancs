@@ -32,7 +32,7 @@ export async function listPayees(scope: WorkspaceScope): Promise<{ payees: Payee
 export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {
   const name = cleanPayeeName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
-  return scope.locked(async (_a, _o, _c, _s, payees): Promise<Outcome<PayeeNode>> => {
+  return scope.locked(async ({ payees }): Promise<Outcome<PayeeNode>> => {
     if ((await payees.count()) >= PAYEES_MAX) return fail("limit_reached", 409);
     const row = await payees.insert({ name });
     return row === "name_taken" ? fail("name_taken", 409) : { ok: true, value: { ...row, ...NO_OPERATIONS } };
@@ -43,7 +43,7 @@ export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): P
 export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {
   const name = cleanPayeeName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
-  return scope.locked(async (_a, operations, _c, _s, payees): Promise<Outcome<PayeeNode>> => {
+  return scope.locked(async ({ operations, payees }): Promise<Outcome<PayeeNode>> => {
     const row = await payees.update(id, { name });
     if (row === undefined) return fail("payee_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
@@ -54,7 +54,7 @@ export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: u
 
 /** Deletes a payee for good; its operations stay without payee. Answers the counts the confirmation announced. */
 export function deletePayee(scope: WorkspaceScope, id: string): Promise<Outcome<PayeeCounts>> {
-  return scope.locked(async (_a, operations, _c, _s, payees, _t, schedules): Promise<Outcome<PayeeCounts>> => {
+  return scope.locked(async ({ operations, payees, schedules }): Promise<Outcome<PayeeCounts>> => {
     if (!(await payees.get(id))) return fail("payee_not_found", 404);
     // A Schedule identified by this payee alone would be left with neither description nor payee (as an operation would).
     if ((await schedules.countNamedByPayeeOnly(id)) > 0) return fail("payee_used_by_schedule", 422);

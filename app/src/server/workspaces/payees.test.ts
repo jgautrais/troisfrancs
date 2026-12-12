@@ -143,7 +143,7 @@ test("locked gives payee queries of the same transaction", async () => {
   const { f, scopeOf } = await fresh();
   const scope = scopeOf(f.a);
   await expect(
-    scope.locked(async (_a, _o, _c, _s, payees) => {
+    scope.locked(async ({ payees }) => {
       await payees.insert({ name: "Café" });
       throw new Error("rollback");
     }),

@@ -71,7 +71,7 @@ export function createCategory(scope: WorkspaceScope, input: Input): Promise<Out
   const name = cleanCategoryName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
   if (input.swatch !== undefined && !isSwatch(input.swatch)) return Promise.resolve(fail("invalid_swatch", 400));
-  return scope.locked(async (_a, _o, categories): Promise<Outcome<CategoryNode>> => {
+  return scope.locked(async ({ categories }): Promise<Outcome<CategoryNode>> => {
     const existing = await categories.list();
     if (existing.length >= CATEGORIES_MAX) return fail("limit_reached", 409);
     const swatch = (input.swatch as Swatch | undefined) ?? pickDefaultSwatch(existing.map((c) => c.swatch));
@@ -93,7 +93,7 @@ export function updateCategory(scope: WorkspaceScope, id: string, input: Input):
     changes.swatch = input.swatch;
   }
   if (Object.keys(changes).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (_a, operations, categories, subcategories): Promise<Outcome<CategoryNode>> => {
+  return scope.locked(async ({ operations, categories, subcategories }): Promise<Outcome<CategoryNode>> => {
     const row = await categories.update(id, changes);
     if (row === undefined) return fail("category_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
@@ -105,7 +105,7 @@ export function updateCategory(scope: WorkspaceScope, id: string, input: Input):
 
 /** Deletes a category and its subcategories for good; its operations stay, without category. Answers how many were touched. */
 export function deleteCategory(scope: WorkspaceScope, id: string): Promise<Outcome<{ operationCount: number }>> {
-  return scope.locked(async (_a, operations, categories): Promise<Outcome<{ operationCount: number }>> => {
+  return scope.locked(async ({ operations, categories }): Promise<Outcome<{ operationCount: number }>> => {
     if (!(await categories.get(id))) return fail("category_not_found", 404);
     const { byCategory } = await operations.categoryCounts(id);
     await categories.remove(id);
@@ -116,7 +116,7 @@ export function deleteCategory(scope: WorkspaceScope, id: string): Promise<Outco
 export function createSubcategory(scope: WorkspaceScope, categoryId: string, input: Input): Promise<Outcome<SubcategoryNode>> {
   const name = cleanCategoryName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
-  return scope.locked(async (_a, _o, categories, subcategories): Promise<Outcome<SubcategoryNode>> => {
+  return scope.locked(async ({ categories, subcategories }): Promise<Outcome<SubcategoryNode>> => {
     if (!(await categories.get(categoryId))) return fail("category_not_found", 404);
     if ((await subcategories.list(categoryId)).length >= SUBCATEGORIES_MAX) return fail("limit_reached", 409);
     const row = await subcategories.insert({ categoryId, name });
@@ -130,7 +130,7 @@ export function updateSubcategory(scope: WorkspaceScope, categoryId: string, id:
   if (input.categoryId !== undefined) return Promise.resolve(fail("category_locked", 400));
   const name = cleanCategoryName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
-  return scope.locked(async (_a, operations, _c, subcategories): Promise<Outcome<SubcategoryNode>> => {
+  return scope.locked(async ({ operations, subcategories }): Promise<Outcome<SubcategoryNode>> => {
     const current = await subcategories.get(id);
     if (!current || current.categoryId !== categoryId) return fail("subcategory_not_found", 404);
     const row = await subcategories.update(id, { name });
@@ -142,7 +142,7 @@ export function updateSubcategory(scope: WorkspaceScope, categoryId: string, id:
 
 /** Deletes a subcategory for good; its operations stay in their category. Answers how many were touched. */
 export function deleteSubcategory(scope: WorkspaceScope, categoryId: string, id: string): Promise<Outcome<{ operationCount: number }>> {
-  return scope.locked(async (_a, operations, _c, subcategories): Promise<Outcome<{ operationCount: number }>> => {
+  return scope.locked(async ({ operations, subcategories }): Promise<Outcome<{ operationCount: number }>> => {
     const current = await subcategories.get(id);
     if (!current || current.categoryId !== categoryId) return fail("subcategory_not_found", 404);
     const { bySubcategory } = await operations.categoryCounts(categoryId);

@@ -97,7 +97,7 @@ export function createAccount(scope: WorkspaceScope, input: Input): Promise<Outc
   if (input.currency !== undefined && !isCurrency(input.currency)) return Promise.resolve(fail("invalid_currency", 400));
   if (!isValidMinor(input.openingBalance)) return Promise.resolve(fail("invalid_opening_balance", 400));
   const openingBalance = input.openingBalance;
-  return scope.locked(async (accounts): Promise<Outcome<AccountView>> => {
+  return scope.locked(async ({ accounts }): Promise<Outcome<AccountView>> => {
     const existing = await accounts.list();
     if (existing.length >= ACCOUNTS_MAX) return fail("limit_reached", 409);
     if (existing.some((a) => a.name.toLowerCase() === name.toLowerCase())) return fail("name_taken", 409);
@@ -129,7 +129,7 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
     changes.openingBalance = input.openingBalance;
   }
   if (Object.keys(changes).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked(async (accounts, operations): Promise<Outcome<AccountView>> => {
+  return scope.locked(async ({ accounts, operations }): Promise<Outcome<AccountView>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
     // The workspace lock keeps a concurrent operation creation from slipping in between the check and the write.
@@ -157,7 +157,7 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
  * of each of its transfers becomes a plain operation ("Virement vers/depuis <name>"), in the same transaction.
  */
 export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown, todayRaw?: unknown): Promise<Outcome<null>> {
-  return scope.locked(async (accounts, _operations, _categories, _subcategories, _payees, transfers, schedules): Promise<Outcome<null>> => {
+  return scope.locked(async ({ accounts, transfers, schedules }): Promise<Outcome<null>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
     if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);

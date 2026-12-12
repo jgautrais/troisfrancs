@@ -137,7 +137,7 @@ export function createOperation(scope: WorkspaceScope, input: OperationFields): 
   if (!parsed.ok) return Promise.resolve(parsed);
   const { accountId, amount, date } = parsed.value;
   if (accountId === undefined || amount === undefined || date === undefined) return Promise.resolve(insertCheckedMissing(parsed.value));
-  return scope.locked((accounts, operations, categories, subcategories, payees) => insertChecked({ accounts, operations, categories, subcategories, payees }, parsed.value));
+  return scope.locked((queries) => insertChecked(queries, parsed.value));
 }
 
 /** The first missing field names the error, in the order of the form. */
@@ -181,12 +181,12 @@ export function updateOperation(scope: WorkspaceScope, id: string, input: Operat
   const parsed = parseOperationFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   if (Object.keys(parsed.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked((accounts, operations, categories, subcategories, payees) => updateChecked({ accounts, operations, categories, subcategories, payees }, id, parsed.value));
+  return scope.locked((queries) => updateChecked(queries, id, parsed.value));
 }
 
 /** Deletes an operation for good (409 `transfer_side` for one side of a transfer). */
 export function deleteOperation(scope: WorkspaceScope, id: string): Promise<Outcome<null>> {
-  return scope.locked(async (_accounts, operations): Promise<Outcome<null>> => {
+  return scope.locked(async ({ operations }): Promise<Outcome<null>> => {
     const current = await operations.get(id);
     if (!current) return fail("operation_not_found", 404);
     // One side of a transfer only goes with the other: the transfer endpoints are the way.

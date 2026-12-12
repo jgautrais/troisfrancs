@@ -67,7 +67,7 @@ export function createTransfer(scope: WorkspaceScope, input: TransferFields): Pr
   if (amount === undefined) return Promise.resolve(fail("invalid_amount", 400));
   if (date === undefined) return Promise.resolve(fail("invalid_date", 400));
   const full: TransferInput = { sourceAccountId, targetAccountId, amount, date, description: description ?? null, cleared: cleared ?? false, estimated: confirmed(cleared) ? false : (estimated ?? false) };
-  return scope.locked(async (accounts, operations, _categories, _subcategories, _payees, transfers): Promise<Outcome<TransferView>> => {
+  return scope.locked(async ({ accounts, operations, transfers }): Promise<Outcome<TransferView>> => {
     const refused = await checkAccounts(accounts, full);
     if (refused) return { ok: false, ...refused };
     // Both sides add their absolute amount to the total that must stay within the safe integers.
@@ -106,7 +106,7 @@ export function updateTransfer(scope: WorkspaceScope, id: string, input: Transfe
   const parsed = parseTransferFields(input);
   if (!parsed.ok) return Promise.resolve(parsed);
   if (Object.keys(parsed.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
-  return scope.locked((accounts, operations, _categories, _subcategories, _payees, transfers) => applyTransferUpdate({ accounts, operations, transfers }, id, parsed.value));
+  return scope.locked(({ accounts, operations, transfers }) => applyTransferUpdate({ accounts, operations, transfers }, id, parsed.value));
 }
 
 /** What a Schedule of Transfers holds, as the request gave it: source, target, absolute amount, optional description. */
@@ -141,7 +141,7 @@ export function createRepeatedTransfer(scope: WorkspaceScope, input: TransferFie
   const { frequency, interval, endDate, occurrences, estimated } = ruleFields.value as RuleFields;
   const rule = parseRule({ frequency, interval, endDate, occurrences, estimated: estimated ?? own }, date);
   if (!rule.ok) return Promise.resolve(rule);
-  return scope.locked(async (accounts, operations, _c, _s, _p, transfers, schedules): Promise<Outcome<TransferView>> => {
+  return scope.locked(async ({ accounts, operations, transfers, schedules }): Promise<Outcome<TransferView>> => {
     const filed = await checkTransferContent(accounts, { accountId: sourceAccountId, targetAccountId, amount, description: description ?? null });
     if (!filed.ok) return filed;
     const made = await insertSchedule({ accounts, operations, schedules }, { ...filed.value, payeeId: null, categoryId: null, subcategoryId: null }, date, rule.value, today);
