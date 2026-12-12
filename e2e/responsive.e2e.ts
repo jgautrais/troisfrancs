@@ -186,7 +186,7 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
       const sub = await page.request.post(`${api}/categories/${categoryId}/subcategories`, { data: { name: "Sub" }, headers });
       subcategoryId = (await sub.json()).id;
     }
-    const op = await page.request.post(`${api}/operations`, { data: { accountId, amount: -1250 - i, date, description: "x", cleared: false, categoryId, subcategoryId }, headers });
+    const op = await page.request.post(`${api}/operations`, { data: { accountId, amount: -1250 - i, date, description: "x", cleared: false, estimated: i === 1, categoryId, subcategoryId }, headers });
     expect(op.status()).toBe(201);
   }
   await page.reload();
@@ -194,7 +194,9 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   await expect(box).toBeVisible();
   await page.waitForLoadState("networkidle");
 
-  // The page does not scroll sideways; the container does.
+  // The page does not scroll sideways; the container does. An estimated cell holds a screen-reader-only span (absolutely
+  // positioned): the container must be its containing block, or it sits outside the scroll area and widens the page
+  // (iOS then zooms the page out). Measured against clientWidth: innerWidth grows with the content on an emulated phone.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "page overflow").toBeLessThanOrEqual(0);
   expect(await box.evaluate((e) => e.scrollWidth > e.clientWidth), "the container scrolls").toBe(true);
 

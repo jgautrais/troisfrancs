@@ -700,7 +700,7 @@
   .op-none { padding: var(--space-4) 0; color: var(--ink-muted); }
 
   /* The Summary: months by category. The names column stays put while the months scroll. */
-  .sum-scroll { overflow-x: auto; border-top: 1px solid var(--line-strong); }
+  .sum-scroll { position: relative; overflow-x: auto; border-top: 1px solid var(--line-strong); }
   /* When the page is too narrow for the whole table it scrolls sideways and says so (no shadow, no gradient: charter): a 3px ink rule on the
      edge that cuts the table, a rule on the names column once the months moved, and a hint line. The script sets data-before / data-after. */
   .sum-frame { position: relative; }
