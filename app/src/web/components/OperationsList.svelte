@@ -79,6 +79,7 @@
     onpayees = () => {},
     onchanged = () => {},
     modified = $bindable(false),
+    displayReset,
   }: {
     workspace: WorkspaceSummary;
     accounts: AccountWithBalances[];
@@ -88,6 +89,8 @@
     onchanged?: () => void;
     /** True while the view (or the search text) differs from the default one: the page offers to reset it. */
     modified?: boolean;
+    /** The page resets more than the list (the account page: projection too): its button replaces "Clear filters", shown only while `visible`. */
+    displayReset?: { visible: boolean; onreset: () => void };
   } = $props();
 
   const portfolio = $derived(accountId === undefined);
@@ -458,6 +461,10 @@
 
 <svelte:window {onkeydown} {onpopstate} />
 
+{#snippet resetButton(onreset: () => void)}
+  <button type="button" class="btn btn-secondary" data-testid="reset-display" aria-label={m.account_reset_aria()} onclick={onreset}>{m.account_reset()}</button>
+{/snippet}
+
 <div>
   {#if !portfolio}<h2 class="label mb-3">{m.operations_title()}</h2>{/if}
 
@@ -554,7 +561,9 @@
             {#each sortOptions as o (o.value)}<option value={o.value}>{o.label()}</option>{/each}
           </select>
         </div>
-        {#if filtered}
+        {#if displayReset}
+          {#if displayReset.visible}{@render resetButton(displayReset.onreset)}{/if}
+        {:else if filtered}
           <button type="button" class="btn btn-secondary" onclick={() => go(clearFilters(view))}>{m.operation_filters_clear()}</button>
         {/if}
       </div>
@@ -586,7 +595,11 @@
         <p class="m-0 font-display text-lg font-medium text-ink">{m.operations_nomatch_title()}</p>
         <p class="m-0 text-ink-muted">{m.operations_nomatch_help()}</p>
       {/if}
-      <button type="button" class="btn btn-secondary" onclick={() => go(clearFilters(view))}>{m.operation_filters_clear()}</button>
+      {#if displayReset}
+        {@render resetButton(displayReset.onreset)}
+      {:else}
+        <button type="button" class="btn btn-secondary" onclick={() => go(clearFilters(view))}>{m.operation_filters_clear()}</button>
+      {/if}
     </div>
   {:else}
     <div class="jr-table mt-4" role="table" aria-label={portfolio ? m.operations_page_title() : m.operations_title()} aria-busy={listBusy ? "true" : undefined} data-balance={hasBalance} data-scope={portfolio ? "all" : undefined}>

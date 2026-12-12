@@ -240,7 +240,9 @@ test.describe.serial("transactions of an account", () => {
     await expect(page.locator("#filter-sort")).toHaveValue("amount:asc");
     await expect(page.locator("[data-op]")).toHaveCount(3);
     await expect(page.locator("[data-op]").first()).toContainText("Electricity");
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    // On the account page "Reset" replaces "Clear filters".
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+    await page.getByTestId("reset-display").click();
     await expect(page).not.toHaveURL(/cleared=|direction=/);
   });
 
@@ -248,22 +250,22 @@ test.describe.serial("transactions of an account", () => {
     // The header carries the figure of the month, in the currency of the account.
     await expect(headline(page, "net")).toContainText(/€/);
     await expect(headline(page, "net")).toContainText("Income − expenses");
-    // Nothing differs from the default display yet: the button is disabled once the filters are gone.
+    // Nothing differs from the default display yet: the button is only there while something differs.
     const reset = page.getByTestId("reset-display");
-    // "Clear filters" of the previous story also dropped the default end date: the display is not the default one.
-    await expect(reset).toBeEnabled();
-    await reset.click();
-    await expect(reset).toBeDisabled();
-    // A projection, a filter, a sort and an end date: each one enables it.
+    // The previous story reset the display, end date included: it is the default one.
+    await expect(reset).toHaveCount(0);
+    // A projection, a filter, a sort and an end date: each one shows it.
     await page.locator("#projection").selectOption({ index: 1 });
-    await expect(reset).toBeEnabled();
+    await expect(reset).toBeVisible();
     await page.locator("#filter-cleared").selectOption("yes");
     await page.locator("#filter-sort").selectOption("amount:asc");
     await page.locator("#filter-to").fill(`${Number(day().slice(0, 4)) + 3}-01-01`);
     await page.locator("#filter-to").dispatchEvent("change");
     await expect(page).toHaveURL(/cleared=yes/);
+    // "Clear filters" is not offered on the account page: "Reset" does it all.
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
     await reset.click();
-    await expect(reset).toBeDisabled();
+    await expect(reset).toHaveCount(0);
     await expect(page.locator("#projection")).toHaveValue("month");
     await expect(page.locator("#filter-cleared")).toHaveValue("all");
     await expect(page.locator("#filter-sort")).toHaveValue("date:desc");

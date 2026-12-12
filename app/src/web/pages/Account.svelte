@@ -68,7 +68,6 @@
         <h1 class="m-0 min-w-0 text-2xl">{account.name}</h1>
         <span class="font-mono text-xs tracking-[0.1em] text-ink-muted">{account.currency}</span>
         <AddOperationButton onclick={() => operations?.add()} />
-        <button type="button" class="btn btn-secondary" data-testid="reset-display" aria-label={m.account_reset_aria()} disabled={!displayModified} onclick={reset}>{m.account_reset()}</button>
       </div>
 
       <dl class="ticker" aria-label={m.account_balances_label()}>
@@ -102,7 +101,7 @@
       </dl>
       {#if projectedIsApproximate(account)}<p class="m-0 -mt-3 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>{/if}
 
-      <OperationsList bind:this={operations} bind:modified={listModified} {workspace} accounts={accountList} {accountId} {oncount} {onpayees} onchanged={() => balancesVersion++} />
+      <OperationsList bind:this={operations} bind:modified={listModified} {workspace} accounts={accountList} {accountId} displayReset={{ visible: displayModified, onreset: reset }} {oncount} {onpayees} onchanged={() => balancesVersion++} />
     {/if}
   </section>
 {/if}
