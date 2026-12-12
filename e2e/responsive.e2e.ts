@@ -252,3 +252,64 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBe(0);
   await context.close();
 });
+
+// iOS Safari widens the layout viewport (the page zooms out) when something in the page is wider than the screen, and
+// zooms in on a field whose text is under 16 px. Emulated phone (touch, mobile viewport) at 375 and 320 px.
+for (const width of [375, 320]) {
+  test(`on a ${width} px phone the operation dialog does not widen the page and its fields are 16 px`, async ({ browser }: { browser: Browser }) => {
+    test.setTimeout(90_000 * slow);
+    const context = await browser.newContext({
+      baseURL: base,
+      locale: "en",
+      viewport: { width, height: 667 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${width === 375 ? 210 : 211}` },
+    });
+    const page = await context.newPage();
+    await page.goto("/signup");
+    await page.getByLabel("Display name").fill("Ivan Phone");
+    await page.getByLabel("Email").fill(`ivan-${width}@example.com`);
+    await page.getByLabel("Password").fill("a long enough password");
+    await page.getByRole("button", { name: "Sign up" }).click();
+    await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+    await page.waitForLoadState("networkidle");
+    const api = `/api/workspaces/${page.url().split("/").pop()}`;
+    const headers = { origin: new URL(page.url()).origin };
+    expect((await page.request.post(`${api}/accounts`, { data: { name: "Main", currency: "EUR", openingBalance: 0 }, headers })).status()).toBe(201);
+    expect((await page.request.post(`${api}/accounts`, { data: { name: "Savings", currency: "EUR", openingBalance: 0 }, headers })).status()).toBe(201);
+    await page.reload();
+    await page.locator('[data-account="Main"] a').click();
+    await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    const sheet = page.locator("dialog.sheet");
+    await expect(sheet).toBeVisible();
+
+    const measure = (where: string) =>
+      page.evaluate((w) => {
+        const wide = [...document.querySelectorAll("body *")]
+          .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && e.getBoundingClientRect().width > 0)
+          .slice(0, 6)
+          .map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").slice(0, 30)} right=${Math.round(e.getBoundingClientRect().right)}`);
+        const small = [...document.querySelectorAll("dialog input, dialog select, dialog textarea")]
+          .filter((e) => (e as HTMLInputElement).type !== "checkbox" && (e as HTMLInputElement).type !== "radio" && (e as HTMLElement).getClientRects().length > 0)
+          .map((e) => ({ id: e.id || e.getAttribute("class"), size: parseFloat(getComputedStyle(e).fontSize) }))
+          .filter((f) => f.size < 16);
+        return { where: w, over: document.documentElement.scrollWidth - window.innerWidth, scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth, scale: window.visualViewport?.scale, wide, small };
+      }, where);
+    const check = async (where: string) => {
+      const r = await measure(where);
+      expect(r.over, `${where}: ${JSON.stringify(r)}`).toBeLessThanOrEqual(0);
+      expect(r.small, `${where}: fields under 16px ${JSON.stringify(r)}`).toEqual([]);
+    };
+    await check("transaction");
+    await sheet.getByTestId("repeat-switch").evaluate((e: HTMLInputElement) => e.click());
+    await check("transaction with repeat");
+    await sheet.getByTestId("repeat-switch").evaluate((e: HTMLInputElement) => e.click());
+    await sheet.locator(".mode-option", { hasText: "Transfer" }).click();
+    await check("transfer");
+    await context.close();
+  });
+}
