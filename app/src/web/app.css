@@ -91,6 +91,9 @@
     border: 1px solid var(--line-input);
     border-radius: var(--radius);
   }
+  /* iOS gives a date field an intrinsic width that ignores width: 100%, and centres its value. */
+  .input[type="date"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+  .input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 
   .btn {
     display: inline-flex;

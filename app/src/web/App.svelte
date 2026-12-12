@@ -114,7 +114,7 @@
       <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
     </a>
     {#if user}
-      <nav aria-label={m.nav_main_label()} class="flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
+      <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} {recurrenceCount} page={route.page} />
         <details class="relative ml-auto flex min-w-0" use:dismissable>

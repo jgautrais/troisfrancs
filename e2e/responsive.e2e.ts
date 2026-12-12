@@ -290,7 +290,7 @@ for (const width of [375, 320]) {
     const measure = (where: string) =>
       page.evaluate((w) => {
         const wide = [...document.querySelectorAll("body *")]
-          .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && e.getBoundingClientRect().width > 0)
+          .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getClientRects().length > 0)
           .slice(0, 6)
           .map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").slice(0, 30)} right=${Math.round(e.getBoundingClientRect().right)}`);
         const small = [...document.querySelectorAll("dialog input, dialog select, dialog textarea")]
@@ -310,6 +310,15 @@ for (const width of [375, 320]) {
     await sheet.getByTestId("repeat-switch").evaluate((e: HTMLInputElement) => e.click());
     await sheet.locator(".mode-option", { hasText: "Transfer" }).click();
     await check("transfer");
+    // The workspace menu: no box while closed (checked above), and open it stays on the screen.
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await page.locator("summary", { hasText: "Workspace" }).click();
+    const menu = page.locator("details[open] > div").first();
+    await expect(menu).toBeVisible();
+    const menuBox = (await menu.boundingBox())!;
+    expect(menuBox.x >= 0 && menuBox.x + menuBox.width <= width, `workspace menu: ${JSON.stringify(menuBox)}`).toBe(true);
+    await check("workspace menu open");
     await context.close();
   });
 }

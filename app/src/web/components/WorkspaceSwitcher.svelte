@@ -37,7 +37,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
-<details bind:this={details} class="relative flex min-w-0" use:dismissable onkeydown={onKeydown}>
+<details bind:this={details} class="group relative flex min-w-0 max-[760px]:static" use:dismissable onkeydown={onKeydown}>
   <summary class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
@@ -47,7 +47,8 @@
       <span>{m.workspace_choose()}</span>
     {/if}
   </summary>
-  <div class="absolute left-0 top-full z-10 min-w-64 border border-line-strong bg-card">
+  <!-- No box while closed (a hidden box can still widen the page on iOS); on a phone it spans the header row, so it never leaves the screen. -->
+  <div class="absolute left-0 top-full z-10 hidden min-w-64 max-w-[calc(100vw-2rem)] border border-line-strong bg-card group-open:block max-[760px]:inset-x-0 max-[760px]:min-w-0 max-[760px]:max-w-none">
     <ul class="m-0 list-none p-0" aria-label={m.workspace_list_label()}>
       {#each sorted as workspace (workspace.id)}
         {@const isCurrent = workspace.id === current?.id}
