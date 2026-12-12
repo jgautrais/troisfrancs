@@ -226,7 +226,11 @@ test("deleting the source or the target account deletes the schedule, its future
     const t = await monthly();
     const id = which === "src" ? t.src : t.dst;
     const name = which === "src" ? "Courant" : "Livret";
-    const res = await t.api(t.a, "DELETE", `${t.w(t.a)}/accounts/${id}`, { name });
+    // The open Occurrences have no meaning without the browser's today: refused, nothing deleted.
+    const refused = await t.api(t.a, "DELETE", `${t.w(t.a)}/accounts/${id}`, { name });
+    expect(refused).toMatchObject({ status: 400, body: { error: "invalid_today" } });
+    expect(await t.all()).toHaveLength(28);
+    const res = await t.api(t.a, "DELETE", `${t.w(t.a)}/accounts/${id}`, { name, today: TODAY });
     expect(res.status).toBe(200);
     expect(await t.database.db.select().from(schedule)).toHaveLength(0);
     const left = await t.all();
@@ -241,7 +245,7 @@ test("an ordinary schedule on a third account is left alone by the deletion of a
   const t = await monthly();
   const other = await t.account(t.a, "Autre");
   await t.api(t.a, "POST", `${t.w(t.a)}/schedules`, { accountId: other, amount: -100, startDate: "2026-12-31", description: "Loyer", frequency: "month" });
-  await t.api(t.a, "DELETE", `${t.w(t.a)}/accounts/${t.dst}`, { name: "Livret" });
+  await t.api(t.a, "DELETE", `${t.w(t.a)}/accounts/${t.dst}`, { name: "Livret", today: TODAY });
   expect((await t.database.db.select().from(schedule))).toHaveLength(1);
   expect((await t.all()).filter((r) => r.accountId === other).length).toBeGreaterThan(10);
   expect(await t.database.db.select().from(operation).where(isNull(operation.scheduleId))).toHaveLength(1);
@@ -283,4 +287,34 @@ test("the account list tells the upcoming occurrences (deleted with the account)
   const left = await t.all();
   expect(left.every((r) => r.accountId === t.src && r.transferId === null)).toBe(true);
   expect(left).toHaveLength(10);
+});
+
+test("restoring a transfer Occurrence is refused across workspaces, and another workspace's Schedule is unreachable by id", async () => {
+  const t = await monthly();
+  const feb = await t.at("2027-02-15");
+  expect((await t.api(t.a, "DELETE", `${t.url(feb.transferId!)}?scope=occurrence`)).status).toBe(200);
+  const b = t.f.b;
+  const bSrc = await t.account(b, "B1");
+  const bDst = await t.account(b, "B2");
+  const restore = (src: string, dst: string) => ({ sourceAccountId: src, targetAccountId: dst, amount: 20000, date: "2027-02-15", description: "Épargne", restore: { scheduleId: t.id, slot: "2027-02-15" } });
+  const before = await t.all();
+  const own = await t.api(b, "POST", `${t.w(b)}/transfers`, restore(bSrc, bDst));
+  expect(own).toMatchObject({ status: 404, body: { error: "schedule_not_found" } });
+  expect(await t.all()).toHaveLength(before.length);
+  const other = await t.at("2027-03-15");
+  for (const [method, path] of [["PATCH", `${t.w(b)}/transfers/${other.transferId}`], ["DELETE", `${t.w(b)}/transfers/${other.transferId}?scope=following&today=${TODAY}`], ["POST", `${t.w(b)}/transfers/${other.transferId}/repeat`]]) {
+    expect([method, (await t.api(b, method, path, method === "DELETE" ? undefined : { amount: 1, frequency: "month" })).status]).toEqual([method, 404]);
+  }
+  expect(await t.all()).toHaveLength(before.length);
+  await expectWorkspaceIsolated(t.f, (w) => `/api/workspaces/${w}/transfers`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(restore(t.src, t.dst)) });
+});
+
+test("a repeated transfer keeps its own Estimated flag whatever default its rule gives the other Occurrences", async () => {
+  for (const [own, rule] of [[false, true], [true, false], [true, undefined]] as const) {
+    const t = await monthly({ ...(rule === undefined ? {} : { estimated: rule }) }, { estimated: own });
+    expect(t.first.estimated).toBe(own);
+    const feb = await t.at("2027-02-15");
+    expect(feb.estimated).toBe(rule ?? own);
+    expect((await t.api(t.a, "GET", `${t.w(t.a)}/schedules/${t.id}`)).body.estimated).toBe(rule ?? own);
+  }
 });
