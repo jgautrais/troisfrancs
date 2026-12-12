@@ -225,3 +225,42 @@ test("at 1280 px each rule is one line: the three actions side by side, a long l
     await context.close();
   }
 });
+
+test("at 1280 px the columns keep their distance: date, label, accounts of a transfer, amount and actions never touch", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Nora Narrow", "nora-narrow@example.com");
+  try {
+    const api = `/api/workspaces/${workspaceId}`;
+    const make = async (name: string) => (await (await page.request.post(`${api}/accounts`, { data: { name, currency: "EUR", openingBalance: 100000 }, headers: fromApp(page) })).json()).id as string;
+    const current = await make("Compte courant");
+    const savings = await make("Livret A");
+    const date = `${new Date().getFullYear()}-12-28`;
+    const post = (path: string, data: unknown) => page.request.post(`${api}${path}`, { data, headers: fromApp(page) });
+    expect((await post("/operations", { accountId: current, amount: -78000, date, description: "Loyer du mois", repeat: { frequency: "month" } })).status()).toBe(201);
+    expect((await post("/transfers", { sourceAccountId: current, targetAccountId: savings, amount: 20000, date, description: "Épargne mensuelle", repeat: { frequency: "month" } })).status()).toBe(201);
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    await expect(page.locator("tr.rule")).toHaveCount(2);
+    await page.waitForLoadState("networkidle");
+    for (const row of await page.locator("tr.rule").all()) {
+      // Each cell's content fits its cell (nothing cut but the label and the account names, which end with an ellipsis).
+      const date = row.locator(".c-date");
+      expect(await date.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      // Neighbouring contents leave a gap: date | label, amount | first action.
+      const dateText = await date.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; });
+      const labelLeft = (await row.locator(".label-line").boundingBox())!.x;
+      expect(labelLeft - dateText).toBeGreaterThanOrEqual(8);
+      const figure = (await row.locator(".c-amount .amount").boundingBox())!;
+      const amountRight = figure.x + figure.width;
+      const edit = (await row.getByRole("button", { name: /^Edit:/ }).boundingBox())!;
+      expect(edit.x - amountRight).toBeGreaterThanOrEqual(8);
+    }
+    // A transfer shows both accounts whole, each on its own line.
+    const transfer = page.locator("tr.rule", { hasText: "Épargne mensuelle" });
+    for (const name of ["Compte courant", "Livret A"]) {
+      const cell = transfer.locator(".account-name", { hasText: name });
+      expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  } finally {
+    await context.close();
+  }
+});

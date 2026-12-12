@@ -197,10 +197,9 @@
             </td>
             <td class="c-account">
               {#if account && target}
-                <span class="account" title={m.xfer_row_merged({ from: account.name, to: target.name })}>
-                  <span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">{account.name}</span>
-                  <span aria-hidden="true">→</span>
-                  <span class="dot" style:background-color={swatchColor(target.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">{target.name}</span>
+                <span class="account pair" title={m.xfer_row_merged({ from: account.name, to: target.name })}>
+                  <span class="account-end"><span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">{account.name}</span></span>
+                  <span class="account-end"><span class="dot" style:background-color={swatchColor(target.color)} aria-hidden="true"></span><span class="account-name" aria-hidden="true">→ {target.name}</span></span>
                   <span class="sr-only">{m.xfer_row_merged_sr({ from: account.name, to: target.name })}</span>
                 </span>
               {:else if account}<span class="account" title={account.name}><span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span><span class="account-name">{account.name}</span></span>{/if}
@@ -300,6 +299,9 @@
   .sub { display: block; overflow: hidden; font-size: var(--text-xs); color: var(--ink-muted); text-overflow: ellipsis; white-space: nowrap; }
   .c-account { max-width: 12rem; }
   .account { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
+  /* A transfer: source above, target below, each name cut on its own. */
+  .account.pair { flex-direction: column; align-items: stretch; gap: 0; }
+  .account-end { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
   .account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-frequency, .c-end { color: var(--ink); }
   .rule.ended .c-frequency, .rule.ended .c-end { color: var(--ink-muted); }
