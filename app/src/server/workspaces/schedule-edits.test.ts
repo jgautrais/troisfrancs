@@ -406,6 +406,52 @@ test("stopping a Schedule is refused across workspaces", async () => {
   expect((await t.list()).map((r) => r.slot)).toEqual(["2026-11-15"]);
 });
 
+test("reading, changing, deleting and restoring a Schedule or its Occurrences is refused across workspaces", async () => {
+  const t = await monthly();
+  const feb = await t.at("2027-02-15");
+  const mar = await t.at("2027-03-15");
+  const json = { "content-type": "application/json" };
+  const rule = (w: string) => `/api/workspaces/${w}/schedules/${t.id}`;
+  // Reads first, then the writes (the owner's own request goes through, so it must come last).
+  await expectWorkspaceIsolated(t.f, rule);
+  await expectWorkspaceIsolated(t.f, (w) => `${rule(w)}/scopes?today=${TODAY}`);
+  await expectWorkspaceIsolated(t.f, (w) => `/api/workspaces/${w}/operations/${feb.id}/scopes?today=${TODAY}`);
+  expect((await t.api(t.a, "DELETE", ops(t.a, mar.id))).status).toBe(200);
+  const restore = { accountId: t.acc, amount: -75000, date: "2027-03-15", description: "Loyer", restore: { scheduleId: t.id, slot: "2027-03-15" } };
+  await expectWorkspaceIsolated(t.f, (w) => `/api/workspaces/${w}/operations`, { method: "POST", headers: json, body: JSON.stringify(restore) });
+  await expectWorkspaceIsolated(t.f, rule, { method: "PATCH", headers: json, body: JSON.stringify({ amount: -80000, today: TODAY }) });
+  await expectWorkspaceIsolated(t.f, (w) => `/api/workspaces/${w}/operations/${feb.id}?scope=following&today=${TODAY}`, { method: "DELETE" });
+  await expectWorkspaceIsolated(t.f, (w) => `${rule(w)}?today=${TODAY}`, { method: "DELETE" });
+});
+
+test("another workspace's Schedule, Occurrence or skipped slot is unreachable by id from your own workspace", async () => {
+  const t = await monthly();
+  const b = t.f.b;
+  const bAcc = await t.account(b, "Mine");
+  const feb = await t.at("2027-02-15");
+  await t.api(t.a, "DELETE", ops(t.a, (await t.at("2027-03-15")).id));
+  const before = JSON.stringify(await t.list());
+  const skippedBefore = JSON.stringify(await t.database.db.select().from(scheduleSkippedSlot));
+  const calls: [string, string, unknown?][] = [
+    ["GET", `${t.w(b)}/schedules/${t.id}`],
+    ["PATCH", `${t.w(b)}/schedules/${t.id}`, { amount: -80000, today: TODAY }],
+    ["DELETE", `${t.w(b)}/schedules/${t.id}?today=${TODAY}`],
+    ["POST", `${t.w(b)}/schedules/${t.id}/stop?today=${TODAY}`],
+    ["GET", `${t.w(b)}/schedules/${t.id}/scopes?today=${TODAY}`],
+    ["GET", `${t.w(b)}/operations/${feb.id}/scopes?today=${TODAY}`],
+    ["PATCH", `${t.w(b)}/operations/${feb.id}`, { amount: -1, scope: "following" }],
+    ["DELETE", `${t.w(b)}/operations/${feb.id}?scope=following&today=${TODAY}`],
+    ["POST", `${t.w(b)}/operations`, { accountId: bAcc, amount: -1, date: "2027-03-15", restore: { scheduleId: t.id, slot: "2027-03-15" } }],
+    ["POST", `${t.w(b)}/operations/${feb.id}/repeat`, { frequency: "month" }],
+  ];
+  for (const [method, path, body] of calls) {
+    const res = await t.api(b, method, path, body);
+    expect([method, path, res.status]).toEqual([method, path, 404]);
+  }
+  expect(JSON.stringify(await t.list())).toBe(before);
+  expect(JSON.stringify(await t.database.db.select().from(scheduleSkippedSlot))).toBe(skippedBefore);
+});
+
 test("a deleted date is never created again: a new rule that falls on it, in place or after a cut, leaves it empty", async () => {
   for (const cut of [false, true]) {
     const t = await monthly();
