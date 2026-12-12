@@ -8,6 +8,8 @@
 # pass --allow-shrink when the shrink is intended.
 # Environment: REMOTE (default origin), MAIN (default main).
 set -eu
+# sort and comm must agree on the order: the byte order, whatever the locale of the caller.
+export LC_ALL=C
 allow=0
 if [ "${1:-}" = "--allow-shrink" ]; then allow=1; shift; fi
 [ "$#" -eq 2 ] || { echo "usage: integrate.sh [--allow-shrink] <branch> <base>" >&2; exit 2; }

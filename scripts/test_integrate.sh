@@ -43,4 +43,23 @@ git switch -q -c t5 origin/main && printf 'e\n' > e.txt && git add . && git comm
 git push -q origin t5
 out=$(integrate --allow-shrink t5 milestone-x) && fail "a branch not on top of the milestone must fail"
 echo "$out" | grep -q "not an ancestor" || fail "ancestor message: $out"
+
+# the result must not depend on the locale: a shim sort reverses the order unless LC_ALL=C (as a locale
+# collating differently would), and the shrunk file a-b.txt must still be found in the intersection
+real_sort=$(command -v sort)
+shim="$tmp/shim"
+mkdir "$shim"
+cat > "$shim/sort" <<EOF
+#!/bin/sh
+if [ "\${LC_ALL:-}" = C ]; then exec "$real_sort" "\$@"; fi
+exec "$real_sort" -r "\$@"
+EOF
+chmod +x "$shim/sort"
+git switch -q -c l1 origin/main && printf 'B\n' > B.txt && printf 'a\n' > a.txt && printf '1\n2\n' > a-b.txt && git add . && git commit -q -m l1
+git push -q origin l1 && git push -q origin l1:milestone-loc
+git switch -q -c l2 origin/milestone-loc && printf 'B\nB2\n' > B.txt && printf 'a\na2\n' > a.txt && printf '1\n' > a-b.txt && git add . && git commit -q -m l2
+git push -q origin l2
+out=$(PATH="$shim:$PATH" LC_ALL=en_US.UTF-8 sh "$here/integrate.sh" l2 milestone-loc 2>&1) && fail "a shrunk file must fail under a reversed locale: $out"
+echo "$out" | grep -q "a-b.txt" || fail "message must name a-b.txt under a reversed locale: $out"
+[ "$(git --git-dir="$tmp/origin.git" rev-parse milestone-loc)" = "$(git rev-parse origin/l1)" ] || fail "a refused branch must not move the milestone"
 echo "ok"
