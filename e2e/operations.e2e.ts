@@ -163,7 +163,9 @@ test.describe.serial("transactions of an account", () => {
     // Late ones are included, whatever their age; what is more than 7 days ahead is not.
     for (const d of ["Electricity", "Rent", "Old refund"]) await expect(todo).toContainText(d);
     await expect(todo).not.toContainText("Far away");
-    await expect(todo.locator(".op-tag-late").first()).toContainText("late");
+    // The late tag sits in the header of the day, not in the rows.
+    await expect(todo.locator(".op-day .op-tag-late").first()).toContainText("late");
+    await expect(todo.locator(".op-row .op-tag-late")).toHaveCount(0);
     await expect(recent).toContainText("Salary");
     await expect(recent).toContainText("Groceries and wine");
     await expect(recent).not.toContainText("Electricity");

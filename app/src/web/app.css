@@ -672,6 +672,8 @@
   }
   .op-day[data-late="true"] .op-day-date { color: var(--alert-danger); }
   .op-tag { margin-left: var(--space-2); padding: 1px var(--space-2); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .op-day [role="rowheader"] { display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--space-1); min-width: 0; padding-block: var(--space-1); }
+  .op-day .op-tag-late { margin-left: var(--space-2); }
   .op-tag-late { align-self: center; margin-left: 0; padding: 0 var(--space-1); font-size: var(--text-xs); line-height: 1.25; color: var(--alert-danger); border-color: var(--alert-danger); text-transform: none; letter-spacing: normal; }
   .op-row {
     display: grid;

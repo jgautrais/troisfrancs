@@ -375,11 +375,12 @@
 {#snippet operationList(section: Section, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
     {#each groupByDay(section.rows, section.rows.length < section.total) as group (group.date)}
-      {@const late = group.rows.some((r) => lateDays(r, today) > 0)}
+      {@const lateMax = Math.max(0, ...group.rows.map((r) => lateDays(r, today)))}
+      {@const late = lateMax > 0}
       {@const rel = relativeLabel(group.date)}
       <div role="rowgroup">
         <div role="row" class="op-day" data-late={late}>
-          <span role="rowheader"><span class="op-day-date">{dayLong(group.date, locale)}</span>{#if rel}<span class="op-tag">{rel}</span>{/if}</span>
+          <span role="rowheader"><span class="op-day-date">{dayLong(group.date, locale)}</span>{#if rel}<span class="op-tag">{rel}</span>{/if}{#if late}<span class="op-tag op-tag-late">{m.home_late_tag({ days: lateMax })}</span><span class="sr-only">{m.home_late_sr()}</span>{/if}</span>
           {#if group.total !== null}
             <span role="cell"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>
           {/if}
@@ -387,7 +388,6 @@
         {#each group.rows as row (row.id)}
           {@const isHeld = held?.op.id === row.id}
           {@const checked = isHeld ? held!.op.cleared : row.cleared}
-          {@const days = lateDays(row, today)}
           {@const thread = threadOf(row)}
           {@const kind = rowKind(row)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -407,9 +407,6 @@
                 <!-- A merged row is the source side: its account is the source, the counterpart the target. A transfer: its description (or "Virement") for the merged row; "Virement vers X" / "depuis X" for a side alone. -->
                 {@const label = kind.kind === "side" ? sentenceTexts[kind.direction]({ account: kind.counterpart.name }) : (row.description?.trim() || m.xfer_row_label())}
                 <button type="button" class="op-link op-text thread" title={rowText(row)} onclick={() => edit(row)}><span class="thread-p" data-solo={kind.kind === "side" && row.description?.trim() ? undefined : ""}>{label}</span>{#if kind.kind === "side" && row.description?.trim()}<span class="thread-sep" aria-hidden="true">·</span><span class="thread-d">{row.description}</span>{/if}{#if row.scheduleId}<RecurMark exception={!!row.exception} />{/if}</button>
-              {/if}
-              {#if days > 0}
-                <span class="op-tag op-tag-late">{m.home_late_tag({ days })}</span><span class="sr-only">{m.home_late_sr()}</span>
               {/if}
               {#if kind.kind === "merged"}
                 <span class="op-acct op-acct-merged">
