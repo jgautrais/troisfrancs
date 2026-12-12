@@ -174,3 +174,9 @@ export function transferErrorKey(code: string): { field: TransferField | null; k
       return { field: null, key: "error_generic" };
   }
 }
+
+/** What the undo of the deletion of one occurrence of a recurring transfer puts back: its values, and the slot it held in its rule; none for a transfer outside a rule. */
+export function transferUndo(t: TransferValues) {
+  if (!t.scheduleId || !t.slot) return undefined;
+  return { body: transferPayload(transferFields(t)), restore: { scheduleId: t.scheduleId, slot: t.slot, exception: t.exception === true } };
+}

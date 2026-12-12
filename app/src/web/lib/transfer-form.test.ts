@@ -8,6 +8,7 @@ import {
   transferFields,
   transferFromRow,
   transferPayload,
+  transferUndo,
   validateTransferForm,
   type TransferFields,
   type TransferValues,
@@ -132,5 +133,17 @@ describe("the estimated flag of a transfer", () => {
     expect(transferFields(stored).estimated).toBe(false);
     expect(newTransferFields("2026-12-10", "a").estimated).toBe(false);
     expect(transferFromRow({ accountId: "a", amount: -5000, date: "2026-12-10", description: null, cleared: false, estimated: true, transfer: { id: "t1", counterpartAccountId: "b" } }).estimated).toBe(true);
+  });
+});
+
+describe("transferUndo", () => {
+  const stored = { id: "t1", date: "2026-12-01", description: "Épargne", sourceAccountId: "a", targetAccountId: "b", amount: 500, cleared: false, estimated: false, scheduleId: "s1", slot: "2026-12-01", exception: true } as unknown as TransferValues;
+  test("puts back the values and the slot an occurrence held in its rule", () => {
+    const undo = transferUndo(stored)!;
+    expect(undo.restore).toEqual({ scheduleId: "s1", slot: "2026-12-01", exception: true });
+    expect(undo.body).toEqual(transferPayload(transferFields(stored)));
+  });
+  test("a transfer outside a rule has nothing to restore", () => {
+    expect(transferUndo({ ...stored, scheduleId: null, slot: null } as unknown as TransferValues)).toBeUndefined();
   });
 });
