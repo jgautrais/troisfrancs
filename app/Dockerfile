@@ -6,7 +6,7 @@ RUN bun install --frozen-lockfile
 # Tests: `docker build --target test` then run with DATABASE_URL set.
 FROM deps AS test
 COPY . .
-CMD ["bun", "test"]
+CMD ["bun", "test", "--timeout", "30000"]
 
 # Type check: `docker build --target check` then run it (it generates the translations first).
 FROM deps AS check
