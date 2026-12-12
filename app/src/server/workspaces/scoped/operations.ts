@@ -72,7 +72,7 @@ export interface OperationQueries {
    * absent from the map (their sums are 0). `today` and `until` are "YYYY-MM-DD" dates validated by the caller.
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
-  sums(dates: { today: string; until?: string }): Promise<Map<string, OperationSums>>;
+  sums(dates: { today: string; until?: string; from?: string }): Promise<Map<string, OperationSums>>;
   /**
    * Number of operations per category (subcategories included) and per subcategory, in one grouped query.
    * Categories and subcategories without operation are absent from the maps (their count is 0).
@@ -159,6 +159,8 @@ export interface OperationSums {
   upToUntil: number;
   /** True when an estimated operation dated up to and including `until` is among `upToUntil`. */
   estimatedUpToUntil: boolean;
+  /** Income minus expenses: the operations that are not a side of a transfer, dated from `from` to `until` (both included); 0 without both. */
+  periodNet: number;
 }
 
 /** Reserved `categoryId` of the list filter: operations without category. Never an identifier (12 base62 characters). */
@@ -363,7 +365,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
     count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
     countOfAccount: async (accountId) =>
       (await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId))))[0].n,
-    sums: async ({ today, until }) => {
+    sums: async ({ today, until, from }) => {
       const total = (condition: SQL) => sql<string | null>`sum(${operation.amount}) filter (where ${condition})::text`;
       // The estimated operations are few: their own partial index answers which accounts they belong to.
       const estimatedAccounts = new Set(
@@ -377,6 +379,10 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           upToToday: total(sql`${operation.date} <= ${today}::date`),
           cleared: total(sql`${operation.cleared}`),
           upToUntil: until === undefined ? sql<null>`null` : total(sql`${operation.date} <= ${until}::date`),
+          periodNet:
+            until === undefined || from === undefined
+              ? sql<null>`null`
+              : total(sql`${operation.transferId} is null and ${operation.date} >= ${from}::date and ${operation.date} <= ${until}::date`),
         })
         .from(operation)
         .where(eq(operation.workspaceId, workspaceId))
@@ -384,7 +390,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       return new Map(
         rows.map((r) => [
           r.accountId,
-          { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil), estimatedUpToUntil: estimatedAccounts.has(r.accountId) },
+          { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil), estimatedUpToUntil: estimatedAccounts.has(r.accountId), periodNet: sumToInteger(r.periodNet) },
         ]),
       );
     },

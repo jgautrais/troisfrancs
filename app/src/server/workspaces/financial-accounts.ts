@@ -35,6 +35,8 @@ export interface AccountWithBalances extends AccountView {
   projectedBalance: number | null;
   /** True when an estimated operation is among those of the projected balance (null without `until`). */
   projectedEstimated: boolean | null;
+  /** Income minus expenses dated from `from` to `until` (transfers excluded); null unless both are given. */
+  periodNet: number | null;
 }
 
 export interface CurrencyTotals {
@@ -44,6 +46,8 @@ export interface CurrencyTotals {
   projectedBalance?: number;
   /** Only with `until`: an estimated operation contributes to the projected balance. */
   projectedEstimated?: boolean;
+  /** Only with `from` and `until`: income minus expenses over that period. */
+  periodNet?: number;
 }
 
 const safe = (n: number): number => {
@@ -57,13 +61,17 @@ const safe = (n: number): number => {
  */
 export async function listAccountsWithBalances(
   scope: WorkspaceScope,
-  query: { today?: unknown; until?: unknown },
+  query: { today?: unknown; until?: unknown; from?: unknown },
 ): Promise<Outcome<{ accounts: AccountWithBalances[]; totals: CurrencyTotals[] }>> {
   if (!isDateText(query.today)) return fail("invalid_today", 400);
   const today = query.today;
   if (query.until !== undefined && (!isDateText(query.until) || query.until < today)) return fail("invalid_until", 400);
   const until = query.until as string | undefined;
-  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until }), scope.transfers.countByAccount(today)]);
+  // The period of the net (income minus expenses) is `from` to `until`: `from` needs `until` and must not follow it.
+  if (query.from !== undefined && (!isDateText(query.from) || until === undefined || query.from > until)) return fail("invalid_from", 400);
+  const from = query.from as string | undefined;
+  const withNet = from !== undefined;
+  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until, from }), scope.transfers.countByAccount(today)]);
   const withBalances = accounts.map((a): AccountWithBalances => {
     const s = sums.get(a.id);
     return {
@@ -74,16 +82,18 @@ export async function listAccountsWithBalances(
       clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
       projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
       projectedEstimated: until === undefined ? null : (s?.estimatedUpToUntil ?? false),
+      periodNet: withNet ? (s?.periodNet ?? 0) : null,
     };
   });
   const byCurrency = new Map<string, CurrencyTotals>();
   for (const a of withBalances) {
-    const t = byCurrency.get(a.currency) ?? { currency: a.currency, balance: 0, ...(until === undefined ? {} : { projectedBalance: 0, projectedEstimated: false }) };
+    const t = byCurrency.get(a.currency) ?? { currency: a.currency, balance: 0, ...(until === undefined ? {} : { projectedBalance: 0, projectedEstimated: false }), ...(withNet ? { periodNet: 0 } : {}) };
     t.balance = safe(t.balance + a.balance);
     if (t.projectedBalance !== undefined) {
       t.projectedBalance = safe(t.projectedBalance + (a.projectedBalance ?? 0));
       t.projectedEstimated = t.projectedEstimated || a.projectedEstimated === true;
     }
+    if (t.periodNet !== undefined) t.periodNet = safe(t.periodNet + (a.periodNet ?? 0));
     byCurrency.set(a.currency, t);
   }
   const totals = [...byCurrency.values()].sort((x, y) => (x.currency < y.currency ? -1 : x.currency > y.currency ? 1 : 0));

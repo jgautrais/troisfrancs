@@ -9,6 +9,8 @@ import {
   changePage,
   clearFilters,
   defaultOperationsTo,
+  defaultView,
+  isDefaultView,
   groupsByDay,
   parseView,
   showsRunningBalance,
@@ -359,5 +361,30 @@ describe("the default upper date of the page of all the operations", () => {
     expect(groupsByDay(parseView("?sort=amount", portfolio))).toBe(false);
     expect(groupsByDay({ ...DEFAULT_VIEW, to: "2026-06-30" })).toBe(true);
     expect(groupsByDay(DEFAULT_VIEW)).toBe(true);
+  });
+});
+
+describe("the default view of an account page", () => {
+  const to = defaultOperationsTo("2026-12-11");
+
+  test("ends on the last day of the month after today, with no filter, newest first", () => {
+    expect(to).toBe("2027-01-31");
+    expect(defaultView(to)).toEqual({ ...DEFAULT_VIEW, to: "2027-01-31" });
+    expect(isDefaultView(defaultView(to), to)).toBe(true);
+    expect(parseView("", { defaultTo: to })).toEqual(defaultView(to));
+  });
+
+  test("any other end date, filter, sort or page is not the default", () => {
+    const base = defaultView(to);
+    for (const change of [{ to: "" }, { to: "2027-03-31" }, { from: "2026-12-01" }, { cleared: "no" as const }, { q: "x" }, { sort: "amount" as const }, { dir: "asc" as const }, { page: 2 }, { estimated: true }, { direction: "in" as const }]) {
+      expect(isDefaultView({ ...base, ...change }, to)).toBe(false);
+    }
+  });
+
+  test("resetting a view gives the default one back", () => {
+    const odd = { ...defaultView(to), to: "", cleared: "yes" as const, sort: "amount" as const, page: 3 };
+    expect(isDefaultView(defaultView(to), to)).toBe(true);
+    expect(viewSearch(defaultView(to), { defaultTo: to })).toBe("");
+    expect(isDefaultView(odd, to)).toBe(false);
   });
 });

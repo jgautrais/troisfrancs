@@ -181,9 +181,9 @@ export interface AccountList {
 }
 
 /** The accounts with what the creation form needs, null when the request fails. */
-export async function fetchAccountList(workspaceId: string, today = localToday(), until?: string): Promise<AccountList | null> {
+export async function fetchAccountList(workspaceId: string, today = localToday(), until?: string, from?: string): Promise<AccountList | null> {
   try {
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${today}${until ? `&until=${until}` : ""}`);
+    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${today}${until ? `&until=${until}` : ""}${until && from ? `&from=${from}` : ""}`);
     if (!res.ok) return null;
     const body = await res.json();
     return { accounts: body.accounts, totals: body.totals ?? [], lastCurrency: body.lastCurrency ?? null };

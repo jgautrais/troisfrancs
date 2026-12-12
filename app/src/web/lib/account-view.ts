@@ -162,6 +162,12 @@ export function sortBy(view: View, sort: SortKey): View {
 
 export const clearFilters = (view: View): View => ({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
 
+/** The view a page of operations opens on: no filter, newest first, page 1, up to `defaultTo` (see `defaultOperationsTo`). */
+export const defaultView = (defaultTo: string): View => ({ ...DEFAULT_VIEW, to: defaultTo });
+
+/** Whether `view` is the default one: its address is empty. */
+export const isDefaultView = (view: View, defaultTo: string): boolean => viewSearch(view, { defaultTo }) === "";
+
 export function activeFilterCount(view: View): number {
   return [view.from, view.to].filter(Boolean).length + (view.cleared !== "all" ? 1 : 0) + (view.estimated ? 1 : 0) + (view.direction !== "all" ? 1 : 0) + (view.q.trim() ? 1 : 0) + (view.category !== "" ? 1 : 0) + (view.payee !== "" ? 1 : 0) + (view.accounts.length > 0 ? 1 : 0) + (view.currency !== "" ? 1 : 0) + (view.type !== "all" ? 1 : 0);
 }

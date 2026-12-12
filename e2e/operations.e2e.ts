@@ -72,7 +72,7 @@ const list = async (page: Page, workspaceId: string, query = "") => {
 };
 
 const rowOf = (page: Page, description: string) => page.locator("[data-op]").filter({ hasText: description });
-const headline = (page: Page, which: "balance" | "cleared" | "projected") => page.locator(`dl [data-balance="${which}"]`);
+const headline = (page: Page, which: "balance" | "cleared" | "projected" | "net") => page.locator(`dl [data-balance="${which}"]`);
 
 async function chooseCurrency(dialog: ReturnType<Page["getByRole"]>, code: string) {
   await dialog.getByRole("combobox", { name: "Currency" }).fill(code);
@@ -240,6 +240,40 @@ test.describe.serial("transactions of an account", () => {
     await expect(page.locator("[data-op]").first()).toContainText("Electricity");
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page).not.toHaveURL(/cleared=|direction=/);
+  });
+
+  test("the account page shows income minus expenses of the period, and Reset restores the default display", async () => {
+    // The header carries the figure of the month, in the currency of the account.
+    await expect(headline(page, "net")).toContainText(/€/);
+    await expect(headline(page, "net")).toContainText("Income − expenses");
+    // Nothing differs from the default display yet: the button is disabled once the filters are gone.
+    const reset = page.getByTestId("reset-display");
+    // "Clear filters" of the previous story also dropped the default end date: the display is not the default one.
+    await expect(reset).toBeEnabled();
+    await reset.click();
+    await expect(reset).toBeDisabled();
+    // A projection, a filter, a sort and an end date: each one enables it.
+    await page.locator("#projection").selectOption({ index: 1 });
+    await expect(reset).toBeEnabled();
+    await page.locator("#filter-cleared").selectOption("yes");
+    await page.locator("#filter-sort").selectOption("amount:asc");
+    await page.locator("#filter-to").fill(`${Number(day().slice(0, 4)) + 3}-01-01`);
+    await page.locator("#filter-to").dispatchEvent("change");
+    await expect(page).toHaveURL(/cleared=yes/);
+    await reset.click();
+    await expect(reset).toBeDisabled();
+    await expect(page.locator("#projection")).toHaveValue("month");
+    await expect(page.locator("#filter-cleared")).toHaveValue("all");
+    await expect(page.locator("#filter-sort")).toHaveValue("date:desc");
+    expect(new URL(page.url()).search).toBe("");
+    await expect(page.locator('[data-note="no-balance"]')).toHaveCount(0);
+    // The home page shows the net of the month on the card and in the totals per currency.
+    await home();
+    await expect(page.locator('[data-account="Main"] [data-net="month"]')).toContainText("Income − expenses");
+    await expect(page.locator('[data-totals] [data-net="month"]')).toBeVisible();
+    await page.locator('[data-account="Main"] a').click();
+    await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
   });
 
   test("a transaction moves to an account of the same currency only", async () => {

@@ -27,7 +27,7 @@
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
-  import { projectedIsApproximate } from "../lib/account-balances";
+  import { projectedIsApproximate, projectionStart } from "../lib/account-balances";
   import SummaryTable from "../components/SummaryTable.svelte";
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
@@ -108,7 +108,7 @@
   function loadAccounts(id: string, day: string) {
     // Answers can come back in any order, or fail: only the latest request counts.
     const isLatest = nextAccounts();
-    return fetchAccountList(id, day, endOfMonth(day))
+    return fetchAccountList(id, day, endOfMonth(day), projectionStart("month", day))
       .catch(() => null)
       .then((list) => {
         if (isLatest()) loaded = list ?? "error";
@@ -493,6 +493,9 @@
             {#if a.projectedBalance !== null}
               <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" approximate={projectedIsApproximate(a)} /></p>
             {/if}
+            {#if a.periodNet != null}
+              <p class="acct-proj" data-net="month"><span>{m.home_net_month()}</span> <Amount value={a.periodNet} currency={a.currency} size="small" /></p>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -507,6 +510,9 @@
                 <Amount value={t.balance} currency={t.currency} size="large" />
                 {#if t.projectedBalance !== undefined}
                   <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" approximate={projectedIsApproximate(t)} /></span>
+                {/if}
+                {#if t.periodNet !== undefined}
+                  <span class="acct-proj" data-net="month"><span>{m.home_net_month()}</span> <Amount value={t.periodNet} currency={t.currency} size="small" /></span>
                 {/if}
               </dd>
             </div>

@@ -10,6 +10,8 @@
     NO_PAYEE,
     activeFilterCount,
     defaultOperationsTo,
+    defaultView,
+    isDefaultView,
     groupsByDay,
     apiQuery,
     changeFilter,
@@ -76,6 +78,7 @@
     oncount,
     onpayees = () => {},
     onchanged = () => {},
+    modified = $bindable(false),
   }: {
     workspace: WorkspaceSummary;
     accounts: AccountWithBalances[];
@@ -83,6 +86,8 @@
     oncount: (count: number) => void;
     onpayees?: (count: number) => void;
     onchanged?: () => void;
+    /** True while the view (or the search text) differs from the default one: the page offers to reset it. */
+    modified?: boolean;
   } = $props();
 
   const portfolio = $derived(accountId === undefined);
@@ -111,6 +116,16 @@
     view = next;
     history[replace ? "replaceState" : "pushState"](null, "", location.pathname + viewSearch(next, { defaultTo }));
   }
+
+  /** Back to the default view: no filter, newest first, page 1, up to the end of next month. */
+  export function reset() {
+    clearTimeout(searchTimer);
+    searchText = "";
+    go(defaultView(defaultTo));
+  }
+  $effect(() => {
+    modified = !isDefaultView(view, defaultTo) || searchText !== "";
+  });
 
   function onpopstate() {
     view = parseView(location.search, { portfolio, defaultTo });

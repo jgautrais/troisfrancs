@@ -65,5 +65,10 @@ describe("the account list asks for the balances of the browser's day", () => {
     const list = await fetchAccountList("w 1");
     expect(url).toMatch(/^\/api\/workspaces\/w%201\/accounts\?today=\d{4}-\d{2}-\d{2}$/);
     expect(list?.totals).toEqual([{ currency: "EUR", balance: 5 }]);
+    await fetchAccountList("w", "2026-06-15", "2026-06-30", "2026-06-01");
+    expect(url).toBe("/api/workspaces/w/accounts?today=2026-06-15&until=2026-06-30&from=2026-06-01");
+    // The period of the net needs its upper bound.
+    await fetchAccountList("w", "2026-06-15", undefined, "2026-06-01");
+    expect(url).toBe("/api/workspaces/w/accounts?today=2026-06-15");
   });
 });

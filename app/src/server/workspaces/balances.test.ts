@@ -118,6 +118,46 @@ test("until at the end of a month and of a year", async () => {
   expect((await list(f.a, `?today=${TODAY}&until=2027-01-01`)).body.accounts[0].projectedBalance).toBe(1111);
 });
 
+test("the period net is income minus expenses from `from` to `until`, transfers excluded, per account and per currency", async () => {
+  const { f, account, addOp, list, scopeOf } = await fresh();
+  const cur = await account(f.a, "Courant", 1000);
+  const sav = await account(f.a, "Livret", 0);
+  const usd = await account(f.a, "Dollars", 0, "USD");
+  await addOp(f.a, cur.id, "2026-05-31", 9000);
+  await addOp(f.a, cur.id, "2026-06-01", 5000);
+  await addOp(f.a, cur.id, "2026-06-20", -1200);
+  await addOp(f.a, cur.id, "2026-06-30", -300);
+  await addOp(f.a, cur.id, "2026-07-01", -7000);
+  await addOp(f.a, usd.id, "2026-06-10", -40);
+  await scopeOf(f.a).transfers.insert({ sourceAccountId: cur.id, targetAccountId: sav.id, amount: 800, date: "2026-06-10", description: null, cleared: false });
+  const { body } = await list(f.a, `?today=${TODAY}&from=2026-06-01&until=2026-06-30`);
+  const by = (id: string) => body.accounts.find((a: any) => a.id === id);
+  expect(by(cur.id).periodNet).toBe(3500);
+  expect(by(sav.id).periodNet).toBe(0);
+  expect(by(usd.id).periodNet).toBe(-40);
+  expect(body.totals).toEqual([
+    expect.objectContaining({ currency: "EUR", periodNet: 3500 }),
+    expect.objectContaining({ currency: "USD", periodNet: -40 }),
+  ]);
+  // The balance still counts the transfer.
+  expect(by(cur.id).projectedBalance).toBe(1000 + 9000 + 5000 - 1200 - 300 - 800);
+  // Without `from` there is no period net.
+  const bare = await list(f.a, `?today=${TODAY}&until=2026-06-30`);
+  expect(bare.body.accounts[0].periodNet ?? null).toBeNull();
+  expect(bare.body.totals[0].periodNet ?? null).toBeNull();
+});
+
+test("`from` needs a valid day, an `until`, and must not follow it", async () => {
+  const { f, account, list } = await fresh();
+  await account(f.a, "Courant", 1);
+  for (const query of [`?today=${TODAY}&from=2026-06-01`, `?today=${TODAY}&from=junk&until=2026-06-30`, `?today=${TODAY}&from=2026-07-01&until=2026-06-30`]) {
+    const res = await list(f.a, query);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_from");
+  }
+  expect((await list(f.a, `?today=${TODAY}&from=2026-06-30&until=2026-06-30`)).status).toBe(200);
+});
+
 test("totals are per currency, sorted by code, never summed across currencies", async () => {
   const { f, account, addOp, list } = await fresh();
   const usd = await account(f.a, "Dollars", 500, "USD");

@@ -88,7 +88,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.get("/:id/accounts", async (c) => {
     const scope = c.get("scope");
     // `lastCurrency` lets the creation form propose the same default as the server.
-    const out = await listAccountsWithBalances(scope, { today: c.req.query("today"), until: c.req.query("until") });
+    const out = await listAccountsWithBalances(scope, { today: c.req.query("today"), until: c.req.query("until"), from: c.req.query("from") });
     if (!out.ok) return c.json({ error: out.error }, out.status);
     return c.json({ ...out.value, lastCurrency: (await scope.accounts.lastCurrency()) ?? null });
   });

@@ -2,7 +2,7 @@
   import { m } from "../paraglide/messages";
   import { fetchAccountList, type AccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
-  import { PROJECTIONS, projectedIsApproximate, projectionDate, type Projection } from "../lib/account-balances";
+  import { DEFAULT_PROJECTION, PROJECTIONS, projectedIsApproximate, projectionDate, projectionStart, type Projection } from "../lib/account-balances";
   import { formatDayShort } from "../lib/day-format";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
@@ -18,22 +18,33 @@
 
   const today = localToday();
 
-  let projection = $state<Projection>("month");
+  let projection = $state<Projection>(DEFAULT_PROJECTION);
+  /** The table below holds a view other than the default one (the list tells us). */
+  let listModified = $state(false);
   let balancesVersion = $state(0);
   let accounts = $state<AccountList | "error" | null>(null);
-  let operations = $state<{ add: () => void }>();
+  let operations = $state<{ add: () => void; reset: () => void }>();
   const nextBalances = latestOnly();
 
   const account = $derived<AccountWithBalances | undefined>(accounts && accounts !== "error" ? accounts.accounts.find((a) => a.id === accountId) : undefined);
   const accountList = $derived(accounts && accounts !== "error" ? accounts.accounts : []);
   const until = $derived(projectionDate(projection, today));
+  const from = $derived(projectionStart(projection, today));
+  const displayModified = $derived(projection !== DEFAULT_PROJECTION || listModified);
+
+  /** Puts the display back to its default: the projection selector and the table (filters, sort, search, end date). */
+  function reset() {
+    projection = DEFAULT_PROJECTION;
+    operations?.reset();
+  }
 
   $effect(() => {
     const id = workspace.id;
     const to = until;
+    const start = from;
     void balancesVersion;
     const isLatest = nextBalances();
-    fetchAccountList(id, today, to)
+    fetchAccountList(id, today, to, start)
       .catch(() => null)
       .then((result) => {
         if (isLatest()) accounts = result ?? "error";
@@ -57,6 +68,7 @@
         <h1 class="m-0 min-w-0 text-2xl">{account.name}</h1>
         <span class="font-mono text-xs tracking-[0.1em] text-ink-muted">{account.currency}</span>
         <AddOperationButton onclick={() => operations?.add()} />
+        <button type="button" class="btn btn-secondary" data-testid="reset-display" aria-label={m.account_reset_aria()} disabled={!displayModified} onclick={reset}>{m.account_reset()}</button>
       </div>
 
       <dl class="ticker" aria-label={m.account_balances_label()}>
@@ -78,10 +90,19 @@
             <span class="font-mono text-xs text-ink-muted">{formatDayShort(until, locale)}</span>
           </dd>
         </div>
+        {#if account.periodNet != null}
+          <div data-balance="net">
+            <dt class="label">{m.account_net()}</dt>
+            <dd>
+              <Amount value={account.periodNet} currency={account.currency} size="large" />
+              <span class="font-mono text-xs text-ink-muted">{formatDayShort(from, locale)} – {formatDayShort(until, locale)}</span>
+            </dd>
+          </div>
+        {/if}
       </dl>
       {#if projectedIsApproximate(account)}<p class="m-0 -mt-3 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>{/if}
 
-      <OperationsList bind:this={operations} {workspace} accounts={accountList} {accountId} {oncount} {onpayees} onchanged={() => balancesVersion++} />
+      <OperationsList bind:this={operations} bind:modified={listModified} {workspace} accounts={accountList} {accountId} {oncount} {onpayees} onchanged={() => balancesVersion++} />
     {/if}
   </section>
 {/if}
