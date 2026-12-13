@@ -77,7 +77,7 @@ test("balances come out as expected: a USD account and a negative one", async ()
 // Name, balance, cleared balance (minor units): opening balance plus the operations that belong to no Schedule, worked out by hand.
 const EXPECTED_BALANCES: [string, number, number][] = [
   ["Caisse", 28_750, 31_250],
-  ["Carte de crédit", -34_475, -25_235],
+  ["Carte de crédit", -42_875, -33_635],
   ["Compte courant", -96_163, -73_275],
   ["Livret A", 861_275, 851_275],
   ["Travel USD", 90_050, 126_050],

@@ -17,6 +17,9 @@ const op = (workspaceId: unknown, account: string, days: number, amount: number,
   cleared,
 });
 
+/** Long on purpose: exercises the wrapping of a category name in the narrow first column of the Summary. */
+export const LONG_CATEGORY = "Logement et charges locatives";
+
 /** Category (and subcategory) of the operations of "Personnel", by description. The others stay without category. */
 const CATEGORY_OF: Record<string, [string, string?]> = {
   Loyer: ["Logement"],
@@ -39,6 +42,7 @@ const CATEGORY_OF: Record<string, [string, string?]> = {
   "Remboursement mutuelle": ["Santé"],
   "Réparation vélo": ["Transports"],
   "Billets de train": ["Transports"],
+  Plombier: [LONG_CATEGORY, "Petits travaux"],
 };
 
 /** Long on purpose (97 characters): exercises truncation and wrapping of the payee name in lists and pickers. */
@@ -105,7 +109,7 @@ export function sampleOperations(): Row[] {
   for (const [days, amount, description] of [
     [-77, -4_290, "Restaurant"], [-69, -5_980, "Vêtements"], [-58, -2_450, "Cinéma"], [-47, -9_900, "Pharmacie"],
     [-39, -3_680, "Restaurant"], [-28, -7_250, "Librairie"], [-17, -4_120, "Restaurant"], [-11, -12_600, "Réparation vélo"],
-    [-4, -2_890, "Café"], [-2, -5_340, "Restaurant"], [2, -3_900, "Billets de train"],
+    [-4, -2_890, "Café"], [-9, -8_400, "Plombier"], [-2, -5_340, "Restaurant"], [2, -3_900, "Billets de train"],
   ] as [number, number, string][]) card(days, amount, description);
   const usd = (days: number, amount: number, description: string, cleared?: boolean) =>
     rows.push(op(PERSONAL, "Travel USD", days, amount, description, cleared));
@@ -223,6 +227,7 @@ export function sampleCategories(): Row[] {
     { name: "Loisirs", swatch: "ochre" },
     { name: "Restaurants", swatch: "brick" },
     { name: "Abonnements", swatch: "slate" },
+    { name: LONG_CATEGORY, swatch: "teal" },
   ].map((row) => ({ workspaceId: PERSONAL, ...row }));
 }
 
@@ -233,6 +238,7 @@ export function sampleSubcategories(): Row[] {
     ["Santé", "Pharmacie"],
     ["Santé", "Médecin"],
     ["Loisirs", "Culture"],
+    [LONG_CATEGORY, "Petits travaux"],
   ].map(([category, name]) => ({ workspaceId: PERSONAL, categoryId: { $category: category }, name }));
 }
 
