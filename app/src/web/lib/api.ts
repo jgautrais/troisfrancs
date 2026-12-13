@@ -1,5 +1,6 @@
 import type { Account, AccountWithBalances, CurrencyTotal } from "./accounts";
 import type { HomeOperation, Section } from "./dashboard";
+import type { Preferences } from "./preferences";
 import { localToday } from "./today";
 
 /** Message catalog key for an error returned by the server. */
@@ -57,6 +58,8 @@ export interface CurrentUser {
   role: string;
   /** Language saved on the profile, null until chosen. */
   locale: "fr" | "en" | null;
+  /** Complete Preferences, defaults included. */
+  preferences: Preferences;
 }
 
 async function send(path: string, body: unknown) {
@@ -76,6 +79,11 @@ export const createAdmin = (input: { name: string; email: string; password: stri
   send("/api/setup", input);
 
 export const saveLocale = (locale: "fr" | "en") => send("/api/me/locale", { locale });
+/** Saves a partial change of the Preferences; the complete Preferences the server answers, null when it refuses. */
+export async function savePreferences(patch: Partial<Preferences>): Promise<Preferences | null> {
+  const res = await fetch("/api/me/preferences", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+  return res.ok ? (await res.json()).preferences : null;
+}
 export const changePassword = (currentPassword: string, newPassword: string, revokeOtherSessions: boolean) =>
   send("/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions });
 

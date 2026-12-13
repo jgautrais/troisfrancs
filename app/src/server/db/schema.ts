@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** Key/value settings of the instance. */
 export const appSettings = pgTable("app_settings", {
@@ -19,6 +19,8 @@ export const user = pgTable("user", {
   role: text("role").notNull().default("user"),
   /** Interface language chosen by the user ("fr" or "en"); null until chosen. */
   locale: text("locale"),
+  /** Only the Preferences the user changed; `server/preferences.ts` applies the defaults when reading. */
+  preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default({}),
   /** Workspace last used, to open it first; null until one is used, or once it is gone. */
   lastWorkspaceId: text("last_workspace_id").references((): AnyPgColumn => workspace.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),

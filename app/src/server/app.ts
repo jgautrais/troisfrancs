@@ -8,6 +8,7 @@ import type { OidcSettings } from "./oidc";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
+import { mergePreferences, parsePatch, userPreferences } from "./preferences";
 import { isAuthPath, normalizePath, originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
@@ -139,7 +140,15 @@ export function createApp(options: AppOptions) {
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const { id, name, email } = current.user;
     const { role, locale } = current.user as { role?: string; locale?: string | null };
-    return c.json({ user: { id, name, email, role: role ?? "user", locale: locale ?? null } });
+    return c.json({ user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id) } });
+  });
+
+  app.patch("/api/me/preferences", async (c) => {
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    const patch = parsePatch(await c.req.json().catch(() => null));
+    if (!patch) return c.json({ error: "invalid_preferences" }, 400);
+    return c.json({ preferences: await mergePreferences(database, current.user.id, patch) });
   });
 
   app.post("/api/me/locale", async (c) => {

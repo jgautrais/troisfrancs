@@ -9,6 +9,7 @@
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
   import Workspaces from "./pages/Workspaces.svelte";
   import Profile from "./pages/Profile.svelte";
+  import Settings from "./pages/Settings.svelte";
   import Home from "./pages/Home.svelte";
   import AccountPage from "./pages/Account.svelte";
   import Categories from "./pages/Categories.svelte";
@@ -73,7 +74,7 @@
     workspaces = list.workspaces;
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
-    if (route.page === "profile" || route.page === "workspaces") return;
+    if (route.page === "profile" || route.page === "settings" || route.page === "workspaces") return;
     if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "operations") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
@@ -119,10 +120,11 @@
         <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} {recurrenceCount} page={route.page} />
         <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
-            aria-current={route.page === "profile" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
+            aria-current={route.page === "profile" || route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
           <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
             <p class="mb-3 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
             <a href="/profile" class="btn btn-secondary mb-3 w-full no-underline">{m.user_profile()}</a>
+            <a href="/settings" class="btn btn-secondary mb-3 w-full no-underline">{m.user_settings()}</a>
             <div class="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={m.user_language()}>
               <span class="label w-full">{m.user_language()}</span>
               {#each ["fr", "en"] as const as code}
@@ -148,6 +150,8 @@
       <Login />
     {:else if user && route.page === "profile"}
       <Profile />
+    {:else if user && route.page === "settings"}
+      <Settings {user} />
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}

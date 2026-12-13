@@ -34,6 +34,42 @@ test("the language choice is applied at once and survives signing in again", asy
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 });
 
+test("the Settings page keeps a preference after a reload, goes back when saving fails, and changes the language", async ({ page }) => {
+  await page.goto("/login");
+  await signIn(page, oldPassword);
+  await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
+
+  // Reached from the user menu, next to the Profile link.
+  await page.getByText(name, { exact: true }).click();
+  await page.getByRole("link", { name: "Paramètres" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  const transfers = page.getByRole("switch", { name: /Compter les virements/ });
+  const addButton = page.getByRole("switch", { name: /Bouton d'ajout flottant/ });
+  await expect(transfers).not.toBeChecked();
+  await expect(addButton).toBeChecked();
+
+  // Saved at once, with a toast, and still there after a reload.
+  await page.getByTestId("pref-transfersInNet").click();
+  await expect(page.locator(".toast")).toContainText("Préférence enregistrée");
+  await expect(transfers).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole("switch", { name: /Compter les virements/ })).toBeChecked();
+
+  // A refused save puts the switch back.
+  await page.route("**/api/me/preferences", (route) => route.fulfill({ status: 500, json: { error: "boom" } }));
+  await page.getByTestId("pref-addButton").click();
+  await expect(page.locator(".toast")).toContainText("Enregistrement impossible");
+  await expect(page.getByRole("switch", { name: /Bouton d'ajout flottant/ })).toBeChecked();
+  await page.unroute("**/api/me/preferences");
+
+  // The language changes on the page itself; the menu shortcut still works.
+  await page.getByRole("group", { name: "Langue" }).getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.getByText(name, { exact: true }).click();
+  await page.getByRole("group", { name: "Language" }).first().getByRole("button", { name: "Français" }).click();
+  await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+});
+
 // Last: it changes the password of the account the other tests sign in with.
 test("the password change refuses a wrong current password, then only the new one signs in", async ({ page }) => {
   await page.goto("/login");

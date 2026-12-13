@@ -176,6 +176,13 @@
       "when": 1796917071452,
       "tag": "0024_transfer_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797157166873,
+      "tag": "0025_user_preferences",
+      "breakpoints": true
     }
   ]
 }
