@@ -372,7 +372,7 @@
     aria-activedescendant={activeId}
     aria-invalid={invalid ? "true" : undefined}
     aria-describedby={describedBy}
-    placeholder={m.catpick_placeholder()}
+    placeholder={el === "field" && chosenMark ? undefined : m.catpick_placeholder()}
     value={query}
     enterkeyhint="done"
     disabled={!loaded || busy}
@@ -385,7 +385,7 @@
 
 <div class="cpick" bind:this={root} data-open={open ? "" : undefined} data-above={above ? "" : undefined}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="cpick-field" data-invalid={invalid ? "true" : undefined}
+  <div class="cpick-field" data-invalid={invalid ? "true" : undefined} data-chosen={chosenMark ? "" : undefined}
     onclick={(e) => {
       if (!(e.target as Element).closest("button")) {
         fieldInput()?.focus();

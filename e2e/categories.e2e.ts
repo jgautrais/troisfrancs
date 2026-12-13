@@ -358,3 +358,36 @@ test("a user sees nothing of the categories of another, in the pages or in the A
     await b.context.close();
   }
 });
+
+test("a chosen category keeps its field on one line on a 390 px screen, a long name is cut", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Peage", "peage-cat@example.com");
+  try {
+    await addAccount(page, "Main");
+    await page.locator('[data-account="Main"] a').click();
+    const api = `/api/workspaces/${workspaceId}`;
+    const create = async (url: string, name: string) =>
+      (await (await page.request.post(`${api}${url}`, { data: { name }, headers: fromApp(page) })).json()).id as string;
+    const move = await create("/categories", "Déplacement");
+    await create(`/categories/${move}/subcategories`, "Péage");
+    await create(`/categories/${move}/subcategories`, "Une sous-catégorie au nom vraiment très très long pour tester");
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const name of ["Péage", "Une sous-catégorie"]) {
+      const dialog = await openNew(page, "1250", "Autoroute");
+      await picker(dialog).click();
+      await page.keyboard.type(name);
+      await page.keyboard.press("Enter");
+      await expect(dialog.locator(".cpick-token")).toBeVisible();
+      const field = await dialog.locator(".cpick-field[data-chosen]").boundingBox();
+      const label = await dialog.getByLabel("Description").boundingBox();
+      expect(Math.abs(field!.height - label!.height)).toBeLessThanOrEqual(3);
+      expect(field!.height).toBeLessThanOrEqual(2.75 * 16 + 2);
+      expect(await dialog.locator(".cpick-field[data-chosen] .cpick-input").getAttribute("placeholder")).toBeNull();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+    }
+  } finally {
+    await context.close();
+  }
+});
