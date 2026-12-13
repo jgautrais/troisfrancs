@@ -138,7 +138,7 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   // buttons stay inside the sheet, and the cells of the switch are 44 px high.
   await fr.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  await fr.getByRole("button", { name: "Ajouter", exact: true }).first().click();
+  await fr.getByRole("button", { name: "Ajouter une transaction" }).click();
   const transfer = fr.locator("dialog.sheet");
   await transfer.locator(".mode-option", { hasText: "Virement" }).click();
   await expect(transfer.getByRole("heading", { name: "Nouveau virement" })).toBeVisible();
@@ -285,7 +285,7 @@ for (const width of [375, 320]) {
     await page.locator('[data-account="Main"] a').click();
     await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await page.getByRole("button", { name: "Add a transaction" }).click();
     const sheet = page.locator("dialog.sheet");
     await expect(sheet).toBeVisible();
 
@@ -324,3 +324,108 @@ for (const width of [375, 320]) {
     await context.close();
   });
 }
+
+// The floating add button (preference `addButton`, on by default): phones only, on the home page, an account page
+// and the Operations page, hidden while the dialog is open and without account.
+test("the floating add button replaces the header one on a phone, follows the preference and hides behind the dialog", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(90_000 * slow);
+  const context = await browser.newContext({
+    baseURL: base,
+    locale: "en",
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    extraHTTPHeaders: { "x-forwarded-for": "198.51.100.220" },
+  });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Fanny Float");
+  await page.getByLabel("Email").fill("fanny-fab@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  const home = page.url();
+  const api = `/api/workspaces/${home.split("/").pop()}`;
+  const headers = { origin: new URL(home).origin };
+  const fab = page.getByRole("button", { name: "Add a transaction" });
+  const header = page.getByRole("button", { name: "Add", exact: true });
+  const fits = async (where: string) => {
+    await page.waitForLoadState("networkidle");
+    const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(scroll, `${where}: scrollWidth`).toBeLessThanOrEqual(client);
+  };
+
+  // Without an account: neither button, once the page has loaded.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(fab).toHaveCount(0);
+  await expect(header).toHaveCount(0);
+
+  const created = await page.request.post(`${api}/accounts`, { data: { name: "Main", currency: "EUR", openingBalance: 0 }, headers });
+  expect(created.status()).toBe(201);
+  const accountId = (await created.json()).id;
+  expect((await page.request.post(`${api}/accounts`, { data: { name: "Savings", currency: "EUR", openingBalance: 0 }, headers })).status()).toBe(201);
+  for (let i = 0; i < 25; i++) {
+    expect((await page.request.post(`${api}/operations`, { data: { accountId, cleared: false, amount: -100 - i, date: "2026-01-15", description: `Line ${i}` }, headers })).status()).toBe(201);
+  }
+  await page.reload();
+  await expect(fab).toBeVisible();
+  await expect(header).toHaveCount(0);
+  const box = (await fab.boundingBox())!;
+  expect(Math.round(box.width)).toBe(56);
+  expect(Math.round(box.height)).toBe(56);
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 8);
+  expect(box.y + box.height).toBeLessThanOrEqual(844 - 8);
+  expect(box.x, "bottom right").toBeGreaterThan(195);
+  expect(await fab.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--radius").trim()));
+  await fits("home");
+
+  // Account page (the account is preset in the dialog) and Operations page.
+  await page.locator('[data-account="Main"] a').click();
+  await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+  await expect(fab).toBeVisible();
+  await expect(header).toHaveCount(0);
+  await fits("account");
+  await fab.click();
+  const sheet = page.locator("dialog.sheet");
+  await expect(sheet).toBeVisible();
+  await expect(fab).toBeHidden();
+  // The account of the page is preset: a transaction saved from here lands on it.
+  await sheet.locator("#operation-amount").pressSequentially("500");
+  await sheet.getByLabel("Description").fill("From the floating button");
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  const saved = await (await page.request.get(`${api}/operations?accountId=${accountId}&q=floating`)).json();
+  expect(saved.total).toBe(1);
+  // The confirmation toast sits above the button.
+  const toast = page.locator(".toast");
+  await expect(toast).toBeVisible();
+  expect((await toast.boundingBox())!.y + (await toast.boundingBox())!.height).toBeLessThanOrEqual((await fab.boundingBox())!.y);
+  await expect(fab).toBeVisible();
+  // `n` still opens the dialog.
+  await page.keyboard.press("n");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto(`${home}/operations`);
+  await expect(fab).toBeVisible();
+  await fits("operations");
+  // The last row can be scrolled clear of the button.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const last = (await page.locator("main").boundingBox())!;
+  expect(last.y + last.height, "main ends above the button").toBeLessThanOrEqual((await fab.boundingBox())!.y);
+
+  // Preference off: header button, no floating one; the setting follows the account.
+  expect((await page.request.patch("/api/me/preferences", { data: { addButton: false }, headers })).status()).toBe(200);
+  await page.reload();
+  await expect(header).toBeVisible();
+  await expect(fab).toHaveCount(0);
+
+  // Wide screen with the preference on: header button only.
+  expect((await page.request.patch("/api/me/preferences", { data: { addButton: true }, headers })).status()).toBe(200);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(header).toBeVisible();
+  await expect(fab).toBeHidden();
+  await context.close();
+});

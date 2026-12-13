@@ -240,6 +240,7 @@
   "pager_prev": "Previous",
   "pager_next": "Next",
   "operation_add": "Add",
+  "operation_add_floating": "Add a transaction",
   "operation_search_label": "Search",
   "operation_filters_button": "Filters",
   "operation_filters_clear": "Clear filters",

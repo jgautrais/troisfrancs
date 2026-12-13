@@ -155,14 +155,14 @@
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
+      <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
       {#if accountDialog}
         {#key accountDialog}
           <AccountDialog workspaceId={workspace.id} account={accountDialog.account} onsaved={() => accountsVersion++} onclose={() => (accountDialog = null)} />
         {/key}
       {/if}
     {:else if user && route.page === "account" && workspace}
-      <AccountPage {workspace} accountId={route.accountId} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
+      <AccountPage {workspace} accountId={route.accountId} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
     {:else if user && route.page === "categories" && workspace}
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "payees" && workspace}
@@ -170,7 +170,7 @@
     {:else if user && route.page === "recurrences" && workspace}
       <Recurrences {workspace} oncount={(count) => (recurrenceCount = count)} />
     {:else if user && route.page === "operations" && workspace}
-      <Operations {workspace} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
+      <Operations {workspace} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
     {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "operations")}
       <WorkspaceNotFound />
     {/if}

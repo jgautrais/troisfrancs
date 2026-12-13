@@ -57,9 +57,11 @@
    * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
    * given by the page that hosts the dialog, and do nothing until it exists.
    */
-  let { user, workspace, reload = 0, oncreate = () => {}, onedit = () => {}, onpayees = () => {} }: {
+  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onedit = () => {}, onpayees = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
+    /** The `addButton` preference: a floating add button on a phone. */
+    addButton?: boolean;
     /** Changes whenever the accounts were modified elsewhere: the lists are fetched again, without the loading state. */
     reload?: number;
     oncreate?: () => void;
@@ -462,7 +464,7 @@
       <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
       <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
     </div>
-    {#if accounts.length > 0}<AddOperationButton onclick={add} />{/if}
+    {#if accounts.length > 0}<AddOperationButton onclick={add} floating={addButton} />{/if}
   </div>
 
   <section aria-labelledby="accounts-title">

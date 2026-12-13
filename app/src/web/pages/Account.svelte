@@ -14,7 +14,7 @@
   import AccountNotFound from "./AccountNotFound.svelte";
 
   /** `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again. */
-  let { workspace, accountId, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; accountId: string; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
+  let { workspace, accountId, addButton = true, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; accountId: string; addButton?: boolean; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
 
   const today = localToday();
 
@@ -67,7 +67,7 @@
         <span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span>
         <h1 class="m-0 min-w-0 text-2xl">{account.name}</h1>
         <span class="font-mono text-xs tracking-[0.1em] text-ink-muted">{account.currency}</span>
-        <AddOperationButton onclick={() => operations?.add()} />
+        <AddOperationButton onclick={() => operations?.add()} floating={addButton} />
       </div>
 
       <dl class="ticker" aria-label={m.account_balances_label()}>

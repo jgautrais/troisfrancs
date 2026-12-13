@@ -613,6 +613,32 @@
   @media (max-width: 47.5rem) {
     .toast { left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); max-width: none; }
   }
+
+  /* Floating add button (DESIGN.md, "Floating add button"): phones only, in place of the header button, hidden while a dialog is open. */
+  .fab { display: none; }
+  @media (max-width: 760px) {
+    .fab {
+      position: fixed;
+      z-index: 50;
+      right: var(--space-4);
+      bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+      display: flex;
+      width: 3.5rem;
+      height: 3.5rem;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+    }
+    .fab:hover { background: var(--accent-hover); }
+    body:has(dialog[open]) .fab { display: none; }
+    .add-header { display: none; }
+    /* Room under the last row, and the toast above the button. */
+    body:has(.fab):not(:has(dialog[open])) main { margin-bottom: calc(3.5rem + var(--space-4)); }
+    body:has(.fab):not(:has(dialog[open])) .toast { bottom: calc(3.5rem + var(--space-4) + var(--space-3) + env(safe-area-inset-bottom)); }
+  }
 }
 
 /* Home page (DESIGN.md, "Account cards" and "Home page sections"). */

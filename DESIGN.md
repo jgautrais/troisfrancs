@@ -161,6 +161,10 @@ A single toast at a time, replaced by the next one. Surface `--ink` with `--bg-p
 - **Pointed toast**: when an operation pointed from the home page leaves it (see below), "Pointée : elle n'apparaît plus ici." with the action "Annuler", which un-points it. 8 seconds.
 - Plain confirmations (save) last 3.5 seconds and have no action.
 
+### Floating add button
+
+On a phone (760px and under), with the preference "Bouton d'ajout flottant sur mobile" on (the default), a floating button replaces the "Ajouter" button of the header on the home page, the account page and the Operations page. It is a square of 56px (3.5rem) with the `--radius` of the primary button, `--accent` surface, a "+" icon in `--accent-ink` and no visible text; its accessible name is "Ajouter une transaction". It is fixed at the bottom right (`--space-4` from the edges, plus the bottom safe area on iOS), without shadow. It is absent on a wide screen and without an account, and hidden while a dialog is open. The `n` shortcut is unchanged. The main column keeps a bottom margin so the last row stays clear of the button, and the toast sits above it.
+
 ### Account balances ("Journal")
 
 The balances of an account are read like a ticker, in the style of the day-grouped lists below them: text between two rules, or cells of one frame, never loose tiles.
