@@ -758,8 +758,11 @@
   /* The names cell: a fixed box (dot, and the arrow of a category with subcategories) then the label, both starting on the first line of the label. */
   .sum-cell { display: flex; align-items: flex-start; min-height: 2.75rem; margin-block: calc(-1 * var(--space-2)); }
   .sum-mark { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-1); width: 2.75rem; height: 2.75rem; margin: 0 0 0 calc(-1 * var(--space-2)); padding: 0 0 0 var(--space-2); }
-  .sum-chevron { color: var(--ink-muted); background: transparent; border: 0; font: inherit; cursor: pointer; }
-  .sum-chevron:hover { color: var(--ink); }
+  /* A category with subcategories: its whole cell is one button that expands or collapses it. */
+  .sum-toggle { width: 100%; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: left; cursor: pointer; }
+  .sum-toggle .sum-glyph { color: var(--ink-muted); }
+  .sum-toggle:hover .sum-glyph { color: var(--ink); }
+  .sum-toggle:hover .sum-label { text-decoration: underline; }
   .sum-link { color: inherit; text-decoration: none; }
   .sum-link:hover { text-decoration: underline; }
   .sum-num .sum-link { display: block; min-height: 2.75rem; margin-block: calc(-1 * var(--space-2)); padding-block: var(--space-2); line-height: 1.5rem; }

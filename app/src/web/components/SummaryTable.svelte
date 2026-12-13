@@ -276,16 +276,17 @@
               {@const k = key(section.direction, row)}
               <tr data-row={k}>
                 <th scope="row" class="sum-name">
-                  <div class="sum-cell">
-                    {#if row.subrows.length > 0}
-                      <button type="button" class="sum-mark sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>
-                        {@render dot(row.swatch)}<span class="sum-glyph" aria-hidden="true">{open[k] ? "▾" : "▸"}</span>
-                      </button>
-                    {:else}
+                  {#if row.subrows.length > 0}
+                    <button type="button" class="sum-cell sum-toggle" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>
+                      <span class="sum-mark" aria-hidden="true">{@render dot(row.swatch)}<span class="sum-glyph">{open[k] ? "▾" : "▸"}</span></span>
+                      <span class="sum-label" title={nameOf(row, false)}>{nameOf(row, false)}</span>
+                    </button>
+                  {:else}
+                    <div class="sum-cell">
                       <span class="sum-mark" aria-hidden="true">{@render dot(row.swatch)}</span>
-                    {/if}
-                    <a class="sum-label sum-link" title={nameOf(row, false)} href={href({ ...whole, ...targetOf(row) })}>{nameOf(row, false)}</a>
-                  </div>
+                      <span class="sum-label" title={nameOf(row, false)}>{nameOf(row, false)}</span>
+                    </div>
+                  {/if}
                 </th>
                 {@render cells(row, rowLink(row, section.direction))}
               </tr>
@@ -295,7 +296,7 @@
                     <th scope="row" class="sum-name">
                       <div class="sum-cell">
                         <span class="sum-mark" aria-hidden="true">{@render dot(sub.swatch)}</span>
-                        <a class="sum-label sum-link" title={nameOf(sub, true)} href={href({ ...whole, ...targetOf(sub, row) })}>{nameOf(sub, true)}</a>
+                        <span class="sum-label" title={nameOf(sub, true)}>{nameOf(sub, true)}</span>
                       </div>
                     </th>
                     {@render cells(sub, rowLink(sub, section.direction, row))}
@@ -304,7 +305,7 @@
               {/if}
             {/each}
             <tr class="sum-subtotal" data-total={section.direction}>
-              <th scope="row" class="sum-name"><a class="sum-link sum-name-link" href={href({ ...whole, direction: section.direction })}>{m.summary_total()} {section.direction === "in" ? m.summary_income() : m.summary_expenses()}</a></th>
+              <th scope="row" class="sum-name">{m.summary_total()} {section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
               {@render cells(section.totals, sectionLink(section.direction))}
             </tr>
           </tbody>
@@ -320,14 +321,14 @@
                 <th scope="row" class="sum-name">
                   <div class="sum-cell">
                     <span class="sum-mark" aria-hidden="true"></span>
-                    <a class="sum-label sum-link" title={transferName(row)} href={transferLink("total")}>{transferName(row)}</a>
+                    <span class="sum-label" title={transferName(row)}>{transferName(row)}</span>
                   </div>
                 </th>
                 {@render cells(row, transferLink)}
               </tr>
             {/each}
             <tr class="sum-subtotal" data-total="transfer">
-              <th scope="row" class="sum-name"><a class="sum-link sum-name-link" href={transferLink("total")}>{m.summary_total()} {m.summary_transfers()}</a></th>
+              <th scope="row" class="sum-name">{m.summary_total()} {m.summary_transfers()}</th>
               {@render cells(table.transfers.totals, transferLink)}
             </tr>
           </tbody>

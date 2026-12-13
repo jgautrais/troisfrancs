@@ -245,8 +245,8 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
     return [...e.querySelectorAll("button, tbody th.sum-name, tbody tr")].map(of);
   });
   expect(sizes.length).toBeGreaterThan(20);
-  // The expand arrow is 24 px wide (the names column is 6.5rem) and 44 px high (DESIGN.md, Summary on a phone).
-  for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= (s.what.includes("sum-chevron") ? 24 : 44) && s.h >= 44, JSON.stringify(s)).toBe(true);
+  // The name button of a category covers its cell: 44 px wide and high (DESIGN.md, Summary on a phone).
+  for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= 44 && s.h >= 44, JSON.stringify(s)).toBe(true);
   for (const s of sizes.filter((x) => !x.what.startsWith("BUTTON"))) expect(s.h >= 44, JSON.stringify(s)).toBe(true);
 
   // Above the breakpoint nothing moves: the table starts at the left edge.
@@ -298,7 +298,7 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
       const first = (el: Element) => { const n = el.firstChild!; const r = document.createRange(); r.selectNodeContents(n); const q = r.getClientRects()[0]; return { x: q.left, mid: (q.top + q.bottom) / 2, right: q.right }; };
       const info = (tr: Element | null) => {
         if (!tr) return null;
-        const label = tr.querySelector<HTMLElement>("a.sum-label")!;
+        const label = tr.querySelector<HTMLElement>(".sum-label")!;
         const glyph = tr.querySelector(".sum-glyph");
         const dot = tr.querySelector<HTMLElement>(".dot");
         const text = first(label);
@@ -316,6 +316,16 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
       const rows = Object.fromEntries(names.map((n) => [n, info(e.querySelector(`tr[data-row="${n}"]`))]));
       return { rows, blue: probe("blue"), olive: probe("olive"), plum: probe("plum"), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     }, [`out:${ids[long]}`, `out:${ids["Courses"]}`, `out:${ids["Santé"]}`, "out:null", `out:${ids[long]}/none`]);
+  // One click anywhere on the name cell expands the category, another collapses it; no link is left in the names column.
+  const longRow = box.locator(`tr[data-row="out:${ids[long]}"]`);
+  const toggle = longRow.locator("th button");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await longRow.locator(".sum-label").click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(box.locator("tr.sum-sub")).toHaveCount(1); // only the sub row of "Courses" is left
+  await longRow.locator(".dot").click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(box.locator("tbody th.sum-name a")).toHaveCount(0);
   const check = async (phone: boolean) => {
     const sel = [`out:${ids[long]}`, `out:${ids["Courses"]}`, `out:${ids["Santé"]}`, "out:null"];
     const m = await measure();
@@ -344,7 +354,7 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
   };
   await check(true);
   // Subcategories: the parent's dot, one start for all of them.
-  const subs = await box.evaluate((e) => [...e.querySelectorAll("tr.sum-sub")].map((tr) => ({ x: Math.round(tr.querySelector("a.sum-label")!.getBoundingClientRect().left), dot: getComputedStyle(tr.querySelector(".dot")!).backgroundColor })));
+  const subs = await box.evaluate((e) => [...e.querySelectorAll("tr.sum-sub")].map((tr) => ({ x: Math.round(tr.querySelector(".sum-label")!.getBoundingClientRect().left), dot: getComputedStyle(tr.querySelector(".dot")!).backgroundColor })));
   expect(subs).toHaveLength(2);
   expect(new Set(subs.map((x) => x.x)).size).toBe(1);
   expect(subs[0].dot).not.toBe(subs[1].dot);

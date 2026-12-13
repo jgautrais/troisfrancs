@@ -91,8 +91,10 @@ test("a figure opens the filtered Operations page; the period and currency are i
   // Empty cells and the Balance row are not links.
   await expect(table.locator(`[data-row="out:${health}"] td`).nth(1).getByRole("link")).toHaveCount(0);
   await expect(table.locator('[data-total="balance"]').getByRole("link")).toHaveCount(0);
-  // A row name opens the whole period, both directions: the three Health expenses.
-  await table.locator(`[data-row="out:${health}"] th`).getByRole("link", { name: "Health" }).click();
+  // A row name is not a link any more (the Total cell opens the period); a category without subcategory is plain text.
+  await expect(table.locator(`[data-row="out:${health}"] th`).getByRole("link")).toHaveCount(0);
+  await expect(table.locator(`[data-row="out:${health}"] th`).getByRole("button")).toHaveCount(0);
+  await table.locator(`[data-row="out:${health}"] td`).nth(12).getByRole("link").click();
   await expect(page.locator("[data-op]")).toHaveCount(3);
   await page.goBack();
 
