@@ -272,7 +272,7 @@ test("an estimated operation marks its cell, its totals and the balance of its m
   await expect(page).not.toHaveURL(/est=1/);
   await expect(page.locator("[data-op]")).toHaveCount(1);
   await page.goBack();
-  await row.locator("th").getByRole("link", { name: "Health" }).click();
+  await cells.nth(12).getByRole("link").click(); // the Total cell opens the whole period
   await expect(page).not.toHaveURL(/est=1/);
   await expect(page.locator("[data-op]")).toHaveCount(4);
   await context.close();
