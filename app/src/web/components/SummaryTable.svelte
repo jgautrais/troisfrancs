@@ -271,17 +271,28 @@
               {@const k = key(section.direction, row)}
               <tr data-row={k}>
                 <th scope="row" class="sum-name">
-                  {#if row.subrows.length > 0}
-                    <button type="button" class="sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>{open[k] ? "▾" : "▸"}</button>
-                  {/if}
-                  <a class="sum-label sum-link sum-name-link" class:sum-indent={row.subrows.length === 0} title={nameOf(row, false)} href={href({ ...whole, ...targetOf(row) })}>{nameOf(row, false)}</a>
+                  <div class="sum-cell">
+                    {#if row.subrows.length > 0}
+                      <button type="button" class="sum-mark sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>
+                        <span class="sum-glyph" aria-hidden="true">{open[k] ? "▾" : "▸"}</span>
+                      </button>
+                    {:else}
+                      <span class="sum-mark" aria-hidden="true"></span>
+                    {/if}
+                    <a class="sum-label sum-link" title={nameOf(row, false)} href={href({ ...whole, ...targetOf(row) })}>{nameOf(row, false)}</a>
+                  </div>
                 </th>
                 {@render cells(row, rowLink(row, section.direction))}
               </tr>
               {#if open[k]}
                 {#each row.subrows as sub (sub.id ?? "none")}
                   <tr class="sum-sub" data-row={`${k}/${sub.id}`}>
-                    <th scope="row" class="sum-name"><a class="sum-label sum-link sum-name-link sum-indent sum-sub-label" href={href({ ...whole, ...targetOf(sub, row) })}>{nameOf(sub, true)}</a></th>
+                    <th scope="row" class="sum-name">
+                      <div class="sum-cell">
+                        <span class="sum-mark" aria-hidden="true"></span>
+                        <a class="sum-label sum-link" title={nameOf(sub, true)} href={href({ ...whole, ...targetOf(sub, row) })}>{nameOf(sub, true)}</a>
+                      </div>
+                    </th>
                     {@render cells(sub, rowLink(sub, section.direction, row))}
                   </tr>
                 {/each}
@@ -302,7 +313,10 @@
             {#each table.transfers.rows as row (row.accountId)}
               <tr data-row={`transfer:${row.accountId}`}>
                 <th scope="row" class="sum-name">
-                  <a class="sum-label sum-link sum-name-link sum-indent" title={transferName(row)} href={transferLink("total")}>{transferName(row)}</a>
+                  <div class="sum-cell">
+                    <span class="sum-mark" aria-hidden="true"></span>
+                    <a class="sum-label sum-link" title={transferName(row)} href={transferLink("total")}>{transferName(row)}</a>
+                  </div>
                 </th>
                 {@render cells(row, transferLink)}
               </tr>
