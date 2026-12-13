@@ -72,7 +72,7 @@ export interface OperationQueries {
    * absent from the map (their sums are 0). `today` and `until` are "YYYY-MM-DD" dates validated by the caller.
    * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
-  sums(dates: { today: string; until?: string; from?: string }): Promise<Map<string, OperationSums>>;
+  sums(dates: { today: string; until?: string; from?: string; transfersInNet?: boolean }): Promise<Map<string, OperationSums>>;
   /**
    * Number of operations per category (subcategories included) and per subcategory, in one grouped query.
    * Categories and subcategories without operation are absent from the maps (their count is 0).
@@ -365,7 +365,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
     count: async () => (await db.select({ n: count() }).from(operation).where(eq(operation.workspaceId, workspaceId)))[0].n,
     countOfAccount: async (accountId) =>
       (await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), eq(operation.accountId, accountId))))[0].n,
-    sums: async ({ today, until, from }) => {
+    sums: async ({ today, until, from, transfersInNet = false }) => {
       const total = (condition: SQL) => sql<string | null>`sum(${operation.amount}) filter (where ${condition})::text`;
       // The estimated operations are few: their own partial index answers which accounts they belong to.
       const estimatedAccounts = new Set(
@@ -382,7 +382,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           periodNet:
             until === undefined || from === undefined
               ? sql<null>`null`
-              : total(sql`${operation.transferId} is null and ${operation.date} >= ${from}::date and ${operation.date} <= ${until}::date`),
+              : total(sql`${transfersInNet ? sql`true` : sql`${operation.transferId} is null`} and ${operation.date} >= ${from}::date and ${operation.date} <= ${until}::date`),
         })
         .from(operation)
         .where(eq(operation.workspaceId, workspaceId))

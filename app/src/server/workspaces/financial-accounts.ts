@@ -35,7 +35,7 @@ export interface AccountWithBalances extends AccountView {
   projectedBalance: number | null;
   /** True when an estimated operation is among those of the projected balance (null without `until`). */
   projectedEstimated: boolean | null;
-  /** Income minus expenses dated from `from` to `until` (transfers excluded); null unless both are given. */
+  /** Income minus expenses dated from `from` to `until` (transfers excluded unless the Preference `transfersInNet` is on); null unless both are given. */
   periodNet: number | null;
 }
 
@@ -62,6 +62,8 @@ const safe = (n: number): number => {
 export async function listAccountsWithBalances(
   scope: WorkspaceScope,
   query: { today?: unknown; until?: unknown; from?: unknown },
+  /** The Preference `transfersInNet` of the user who reads: the two sides of a Transfer then count in the net of their account. */
+  options: { transfersInNet?: boolean } = {},
 ): Promise<Outcome<{ accounts: AccountWithBalances[]; totals: CurrencyTotals[] }>> {
   if (!isDateText(query.today)) return fail("invalid_today", 400);
   const today = query.today;
@@ -71,7 +73,7 @@ export async function listAccountsWithBalances(
   if (query.from !== undefined && (!isDateText(query.from) || until === undefined || query.from > until)) return fail("invalid_from", 400);
   const from = query.from as string | undefined;
   const withNet = from !== undefined;
-  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until, from }), scope.transfers.countByAccount(today)]);
+  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until, from, transfersInNet: options.transfersInNet }), scope.transfers.countByAccount(today)]);
   const withBalances = accounts.map((a): AccountWithBalances => {
     const s = sums.get(a.id);
     return {

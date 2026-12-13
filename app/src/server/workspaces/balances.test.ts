@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
+import { workspaceMember } from "../db/schema";
 import { createApp } from "../app";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
@@ -145,6 +146,70 @@ test("the period net is income minus expenses from `from` to `until`, transfers 
   const bare = await list(f.a, `?today=${TODAY}&until=2026-06-30`);
   expect(bare.body.accounts[0].periodNet ?? null).toBeNull();
   expect(bare.body.totals[0].periodNet ?? null).toBeNull();
+});
+
+const setPref = (f: any, u: any, value: boolean) =>
+  f.as(u, "/api/me/preferences", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ transfersInNet: value }) });
+
+test("transfersInNet off: the net is the same as without the preference (transfers excluded)", async () => {
+  const { f, account, addOp, scopeOf, list } = await fresh();
+  const cur = await account(f.a, "Courant", 1000);
+  const sav = await account(f.a, "Livret", 0);
+  await addOp(f.a, cur.id, "2026-06-05", 5000);
+  await scopeOf(f.a).transfers.insert({ sourceAccountId: cur.id, targetAccountId: sav.id, amount: 800, date: "2026-06-10", description: null, cleared: false });
+  expect((await setPref(f, f.a, false)).status).toBe(200);
+  const { body } = await list(f.a, `?today=${TODAY}&from=2026-06-01&until=2026-06-30`);
+  expect(body.accounts.find((a: any) => a.id === cur.id).periodNet).toBe(5000);
+  expect(body.accounts.find((a: any) => a.id === sav.id).periodNet).toBe(0);
+});
+
+test("transfersInNet on: each side of a transfer counts on its account, the net equals the balance change, the currency total is unchanged", async () => {
+  const { f, account, addOp, scopeOf, list } = await fresh();
+  const cur = await account(f.a, "Courant", 1000);
+  const sav = await account(f.a, "Livret", 200);
+  await addOp(f.a, cur.id, "2026-05-31", 9000);
+  await addOp(f.a, cur.id, "2026-06-05", 5000);
+  await addOp(f.a, cur.id, "2026-06-20", -1200);
+  await scopeOf(f.a).transfers.insert({ sourceAccountId: cur.id, targetAccountId: sav.id, amount: 800, date: "2026-06-10", description: null, cleared: false });
+  const q = `?today=${TODAY}&from=2026-06-01&until=2026-06-30`;
+  const off = (await list(f.a, q)).body;
+  expect((await setPref(f, f.a, true)).status).toBe(200);
+  const on = (await list(f.a, q)).body;
+  const by = (b: any, id: string) => b.accounts.find((a: any) => a.id === id);
+  expect(by(on, cur.id).periodNet).toBe(5000 - 1200 - 800);
+  expect(by(on, sav.id).periodNet).toBe(800);
+  // Net = change of the balance over the period (balance at the end minus balance the day before `from`).
+  const before = (await list(f.a, `?today=2026-05-01&until=2026-05-31`)).body;
+  for (const a of [cur, sav]) expect(by(on, a.id).projectedBalance - by(before, a.id).projectedBalance).toBe(by(on, a.id).periodNet);
+  expect(on.totals[0].periodNet).toBe(off.totals[0].periodNet);
+  expect(on.totals[0].periodNet).toBe(3800);
+});
+
+test("two users of one workspace each see the net of their own preference", async () => {
+  const { f, database, account, scopeOf, list } = await fresh();
+  const cur = await account(f.a, "Courant", 0);
+  const sav = await account(f.a, "Livret", 0);
+  await scopeOf(f.a).transfers.insert({ sourceAccountId: cur.id, targetAccountId: sav.id, amount: 800, date: "2026-06-10", description: null, cleared: false });
+  await database.db.insert(workspaceMember).values({ workspaceId: f.a.workspaceId, userId: f.b.userId, role: "owner" });
+  await setPref(f, f.a, true);
+  await setPref(f, f.b, false);
+  const url = `/api/workspaces/${f.a.workspaceId}/accounts?today=${TODAY}&from=2026-06-01&until=2026-06-30`;
+  const net = async (u: any) => ((await (await f.as(u, url)).json()) as any).accounts.find((a: any) => a.id === sav.id).periodNet;
+  expect(await net(f.a)).toBe(800);
+  expect(await net(f.b)).toBe(0);
+});
+
+test("the Summary is the same whatever the transfersInNet preference", async () => {
+  const { f, account, addOp, scopeOf } = await fresh();
+  const cur = await account(f.a, "Courant", 0);
+  const sav = await account(f.a, "Livret", 0);
+  await addOp(f.a, cur.id, "2026-06-05", 5000);
+  await scopeOf(f.a).transfers.insert({ sourceAccountId: cur.id, targetAccountId: sav.id, amount: 800, date: "2026-06-10", description: null, cleared: false });
+  const read = async () => (await f.as(f.a, `/api/workspaces/${f.a.workspaceId}/summary?from=2026-01-01&to=2026-12-31&currency=EUR&accountId=${cur.id}`)).text();
+  await setPref(f, f.a, false);
+  const off = await read();
+  await setPref(f, f.a, true);
+  expect(await read()).toBe(off);
 });
 
 test("`from` needs a valid day, an `until`, and must not follow it", async () => {

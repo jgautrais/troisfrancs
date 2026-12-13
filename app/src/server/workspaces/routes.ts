@@ -3,6 +3,7 @@ import { Hono, type Context, type Next } from "hono";
 import type { createAuth } from "../auth";
 import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
+import { userPreferences } from "../preferences";
 import {
   createCategory,
   createSubcategory,
@@ -88,7 +89,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.get("/:id/accounts", async (c) => {
     const scope = c.get("scope");
     // `lastCurrency` lets the creation form propose the same default as the server.
-    const out = await listAccountsWithBalances(scope, { today: c.req.query("today"), until: c.req.query("until"), from: c.req.query("from") });
+    const out = await listAccountsWithBalances(scope, { today: c.req.query("today"), until: c.req.query("until"), from: c.req.query("from") }, { transfersInNet: c.req.query("from") !== undefined && (await userPreferences(database, c.get("userId"))).transfersInNet });
     if (!out.ok) return c.json({ error: out.error }, out.status);
     return c.json({ ...out.value, lastCurrency: (await scope.accounts.lastCurrency()) ?? null });
   });

@@ -156,6 +156,16 @@ perf(
           if (!out.ok) throw new Error("balances refused");
           return out;
         }, true],
+        ["balances: GET accounts with the month net (from, until)", async () => {
+          const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, from: day(-30), until: day(0) });
+          if (!out.ok) throw new Error("balances refused");
+          return out;
+        }, true],
+        ["balances: GET accounts with the month net, transfers counted (preference on)", async () => {
+          const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, from: day(-30), until: day(0) }, { transfersInNet: true });
+          if (!out.ok) throw new Error("balances refused");
+          return out;
+        }, true],
         ["section To clear (not cleared, to today + 7, 20 rows)", workspaceList({ cleared: false, to: day(7), dir: "asc", pageSize: 20 }), true],
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
         ["total of the whole workspace list (page 1)", workspaceList({}), true],
