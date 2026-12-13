@@ -5,6 +5,7 @@
   import { drillHref, type Drill } from "../lib/summary-drill";
   import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
   import { accountRows, accountTokens } from "../lib/account-filter";
+  import { swatchColor } from "../lib/workspace-menu";
   import TokenFilter from "./TokenFilter.svelte";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
@@ -191,6 +192,10 @@
 {/snippet}
 
 <!-- `link` gives the address of a month cell (its index) or of the Total column ("total"); null: not a link (Balance). The Average is never one. -->
+{#snippet dot(swatch: string | null)}
+  {#if swatch}<span class="dot" style:background-color={swatchColor(swatch)} aria-hidden="true"></span>{/if}
+{/snippet}
+
 {#snippet cells(line: Line, link: ((at: number | "total") => string) | null)}
   {#each line.cells as value, i (months[i])}
     <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i])}</td>
@@ -274,10 +279,10 @@
                   <div class="sum-cell">
                     {#if row.subrows.length > 0}
                       <button type="button" class="sum-mark sum-chevron" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>
-                        <span class="sum-glyph" aria-hidden="true">{open[k] ? "▾" : "▸"}</span>
+                        {@render dot(row.swatch)}<span class="sum-glyph" aria-hidden="true">{open[k] ? "▾" : "▸"}</span>
                       </button>
                     {:else}
-                      <span class="sum-mark" aria-hidden="true"></span>
+                      <span class="sum-mark" aria-hidden="true">{@render dot(row.swatch)}</span>
                     {/if}
                     <a class="sum-label sum-link" title={nameOf(row, false)} href={href({ ...whole, ...targetOf(row) })}>{nameOf(row, false)}</a>
                   </div>
@@ -289,7 +294,7 @@
                   <tr class="sum-sub" data-row={`${k}/${sub.id}`}>
                     <th scope="row" class="sum-name">
                       <div class="sum-cell">
-                        <span class="sum-mark" aria-hidden="true"></span>
+                        <span class="sum-mark" aria-hidden="true">{@render dot(sub.swatch)}</span>
                         <a class="sum-label sum-link" title={nameOf(sub, true)} href={href({ ...whole, ...targetOf(sub, row) })}>{nameOf(sub, true)}</a>
                       </div>
                     </th>

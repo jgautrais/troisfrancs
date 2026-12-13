@@ -255,6 +255,106 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   await context.close();
 });
 
+// The first column of the Summary: the arrow, the dot and the first line of the name sit on one line, every name of a level starts at the same
+// place, a long name wraps instead of becoming "...", and the column keeps its width (6.5rem on a phone).
+test("the Summary names column aligns the arrow, the dot and the name, and never cuts a long name down to an ellipsis", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(90_000 * slow);
+  const context = await browser.newContext({ baseURL: base, locale: "en", viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.203" } });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Cleo Column");
+  await page.getByLabel("Email").fill("cleo-column@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  const workspaceId = page.url().split("/").pop()!;
+  const headers = { origin: new URL(page.url()).origin };
+  const api = `/api/workspaces/${workspaceId}`;
+  const accountId = (await (await page.request.post(`${api}/accounts`, { data: { name: "Main", currency: "EUR", openingBalance: 0 }, headers })).json()).id;
+  const date = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01`;
+  const long = "Logement et charges locatives";
+  const ids: Record<string, string> = {};
+  const post = async (name: string, swatch: string, sub?: string) => {
+    const categoryId = (await (await page.request.post(`${api}/categories`, { data: { name, swatch }, headers })).json()).id;
+    ids[name] = categoryId;
+    let subcategoryId: string | undefined;
+    if (sub) subcategoryId = (await (await page.request.post(`${api}/categories/${categoryId}/subcategories`, { data: { name: sub }, headers })).json()).id;
+    expect((await page.request.post(`${api}/operations`, { data: { accountId, amount: -1000, date, description: "x", cleared: false, categoryId, subcategoryId }, headers })).status()).toBe(201);
+  };
+  await post(long, "blue", "Petits travaux");
+  await post("Courses", "olive", "Marché");
+  await post("Santé", "plum");
+  // Uncategorised expense: a row without dot.
+  expect((await page.request.post(`${api}/operations`, { data: { accountId, amount: -500, date, description: "x", cleared: false }, headers })).status()).toBe(201);
+  await page.reload();
+  const box = page.locator("[data-summary-table]");
+  await expect(box).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  for (const name of [long, "Courses"]) await box.getByRole("button", { name: new RegExp(`Expand .*${name}`) }).click();
+
+  const measure = () =>
+    box.evaluate((e, names: string[]) => {
+      const first = (el: Element) => { const n = el.firstChild!; const r = document.createRange(); r.selectNodeContents(n); const q = r.getClientRects()[0]; return { x: q.left, mid: (q.top + q.bottom) / 2, right: q.right }; };
+      const info = (tr: Element | null) => {
+        if (!tr) return null;
+        const label = tr.querySelector<HTMLElement>("a.sum-label")!;
+        const glyph = tr.querySelector(".sum-glyph");
+        const dot = tr.querySelector<HTMLElement>(".dot");
+        const text = first(label);
+        const gr = glyph?.getBoundingClientRect();
+        return {
+          text: label.textContent, title: label.getAttribute("title"), labelX: Math.round(label.getBoundingClientRect().left),
+          glyphGap: gr ? Math.abs((gr.top + gr.bottom) / 2 - text.mid) : null,
+          dotGap: dot ? Math.abs((dot.getBoundingClientRect().top + dot.getBoundingClientRect().bottom) / 2 - text.mid) : null,
+          dotColor: dot ? getComputedStyle(dot).backgroundColor : null, hasDot: !!dot,
+          cellRight: Math.round(tr.querySelector("th")!.getBoundingClientRect().right), textRight: Math.round(text.right), rowHeight: Math.round(tr.getBoundingClientRect().height),
+          thWidth: Math.round(tr.querySelector("th")!.getBoundingClientRect().width),
+        };
+      };
+      const probe = (key: string) => { const p = document.createElement("i"); p.style.backgroundColor = `var(--swatch-${key})`; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
+      const rows = Object.fromEntries(names.map((n) => [n, info(e.querySelector(`tr[data-row="${n}"]`))]));
+      return { rows, blue: probe("blue"), olive: probe("olive"), plum: probe("plum"), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    }, [`out:${ids[long]}`, `out:${ids["Courses"]}`, `out:${ids["Santé"]}`, "out:null", `out:${ids[long]}/none`]);
+  const check = async (phone: boolean) => {
+    const sel = [`out:${ids[long]}`, `out:${ids["Courses"]}`, `out:${ids["Santé"]}`, "out:null"];
+    const m = await measure();
+    const detail = JSON.stringify(m);
+    const [chevronLong, chevronCourses, plain, none] = sel.map((k) => m.rows[k]!);
+    // The arrow and the first line of the name are on one line (2 px at most).
+    expect(chevronLong.glyphGap!, detail).toBeLessThanOrEqual(2);
+    expect(chevronCourses.glyphGap!, detail).toBeLessThanOrEqual(2);
+    // Same start with or without an arrow, and for the uncategorised row.
+    expect(new Set([chevronLong.labelX, chevronCourses.labelX, plain.labelX, none.labelX]).size, detail).toBe(1);
+    // A long name starts with its beginning, wraps (phone) or is cut after its start (desktop), and is exposed in full.
+    expect(chevronLong.text).toBe(long);
+    expect(chevronLong.title).toBe(long);
+    if (phone) expect(chevronLong.textRight, detail).toBeLessThanOrEqual(chevronLong.cellRight);
+    // Colour of the dots: the category, its subcategory (the parent's); none on "no category".
+    expect(chevronLong.dotColor).toBe(m.blue);
+    expect(chevronCourses.dotColor).toBe(m.olive);
+    expect(plain.dotColor).toBe(m.plum);
+    expect(none.hasDot, detail).toBe(false);
+    expect(chevronLong.dotGap!, detail).toBeLessThanOrEqual(2);
+    // Rows of a single line keep their height; the column keeps its width.
+    if (phone) expect(plain.rowHeight, detail).toBe(45); // 44 px and the 1 px rule, as before
+    if (phone) expect(plain.thWidth, detail).toBe(104);
+    expect(m.overflow, detail).toBeLessThanOrEqual(0);
+    return m;
+  };
+  await check(true);
+  // Subcategories: the parent's dot, one start for all of them.
+  const subs = await box.evaluate((e) => [...e.querySelectorAll("tr.sum-sub")].map((tr) => ({ x: Math.round(tr.querySelector("a.sum-label")!.getBoundingClientRect().left), dot: getComputedStyle(tr.querySelector(".dot")!).backgroundColor })));
+  expect(subs).toHaveLength(2);
+  expect(new Set(subs.map((x) => x.x)).size).toBe(1);
+  expect(subs[0].dot).not.toBe(subs[1].dot);
+  const before = await box.evaluate((e) => e.scrollWidth);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await check(false);
+  expect(before).toBeGreaterThan(0);
+  await context.close();
+});
+
 // iOS Safari widens the layout viewport (the page zooms out) when something in the page is wider than the screen, and
 // zooms in on a field whose text is under 16 px. Emulated phone (touch, mobile viewport) at 375 and 320 px.
 for (const width of [375, 320]) {

@@ -210,9 +210,9 @@ export function buildSummary(
       const subs = cells.get(c.id);
       if (!subs) continue;
       const active = c.subcategories.filter((s) => subs.has(s.id));
-      const subrows = active.map((s) => rowOf("subcategory", s.id, s.name, null, [subs.get(s.id)!]));
+      const subrows = active.map((s) => rowOf("subcategory", s.id, s.name, c.swatch, [subs.get(s.id)!]));
       // "Without subcategory" only matters beside real subcategories.
-      if (active.length > 0 && subs.has(null)) subrows.push(rowOf("none", null, "", null, [subs.get(null)!]));
+      if (active.length > 0 && subs.has(null)) subrows.push(rowOf("none", null, "", c.swatch, [subs.get(null)!]));
       out.push(rowOf("category", c.id, c.name, c.swatch, [...subs.values()], subrows));
     }
     const none = cells.get(null);

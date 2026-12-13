@@ -275,3 +275,12 @@ test("monthsBeyondHorizon lists the months that end after the horizon, none with
   expect(monthsBeyondHorizon(["2028-01", "2028-02", "2028-03"], "2028-02-28")).toEqual(["2028-02", "2028-03"]);
   expect(monthsBeyondHorizon(["2028-02", "2028-03"], "2028-02-29")).toEqual(["2028-03"]);
 });
+
+test("a subcategory row carries the colour of its category; 'no category' and transfers have none", () => {
+  const t = buildSummary([row(1, "c1", "c1-Pharmacie", "out", 300), row(2, "c1", null, "out", 50), row(1, null, null, "out", 9)], tree, months);
+  const [, expenses] = t.sections;
+  const [health, none] = expenses.rows;
+  expect(health.swatch).toBe("blue");
+  expect(health.subrows.map((r) => [r.kind, r.swatch])).toEqual([["subcategory", "blue"], ["none", "blue"]]);
+  expect(none.swatch).toBeNull();
+});
