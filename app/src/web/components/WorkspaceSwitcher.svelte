@@ -1,12 +1,12 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
+  import { budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (profile, management page): nothing is marked. */
-  let { workspaces, current, categoryCount = null, payeeCount = null, recurrenceCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; page?: string } = $props();
+  let { workspaces, current, categoryCount = null, payeeCount = null, recurrenceCount = null, budgetCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; budgetCount?: number | null; page?: string } = $props();
 
   let details = $state<HTMLDetailsElement>();
   const sorted = $derived(sortWorkspaces(workspaces));
@@ -85,6 +85,11 @@
       <a href={recurrencesPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "recurrences" ? "page" : undefined}>
         <span class="flex-1">{m.nav_recurrences()}</span>
         {#if recurrenceCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.recur_menu_count_label({ count: recurrenceCount })}>{recurrenceCount}</span>{/if}
+        <span aria-hidden="true">→</span>
+      </a>
+      <a href={budgetsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "budgets" ? "page" : undefined}>
+        <span class="flex-1">{m.nav_budgets()}</span>
+        {#if budgetCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.budget_menu_count_label({ count: budgetCount })}>{budgetCount}</span>{/if}
         <span aria-hidden="true">→</span>
       </a>
     {/if}

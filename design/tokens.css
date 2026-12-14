@@ -46,6 +46,23 @@
   --swatch-brick: #c0693f;
   --swatch-slate: #7d8794;
 
+  /* Charts. Series 1 to 4 by rank (aliases of existing tokens: they follow the dark theme by themselves), then the grid and the axis. */
+  --chart-1: var(--ink);
+  --chart-2: var(--accent);
+  --chart-3: var(--estimated);
+  --chart-4: var(--amount-pos);
+  --chart-grid: var(--line);
+  --chart-axis: var(--ink-muted);
+
+  /* Budgets: the Budget curve is series 1, the actual curve series 2; the rest are roles, so a restyle touches one line. */
+  --chart-budget: var(--chart-1);
+  --chart-actual: var(--chart-2);
+  --chart-over: var(--alert-danger);
+  --chart-future: var(--ink-muted);
+  --progress: var(--ink);
+  --progress-track: var(--bg-sunken);
+  --budget-mark: var(--estimated);
+
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;

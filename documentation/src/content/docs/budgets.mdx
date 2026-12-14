@@ -1,0 +1,66 @@
+---
+title: Budgets
+description: Set a spending limit on a category or a subcategory, follow it month by month, and let what is left count in your projected balance.
+sidebar:
+  order: 9.2
+---
+
+A Budget is a spending limit on one [category or subcategory](/categories/), in one currency, per month or per year. It answers "how much can I still spend on groceries this month?". Budgets belong to a [workspace](/workspaces/): two workspaces never share them.
+
+A Budget only limits what goes out. The **consumed** amount is the net outflow of the category over the period: every [transaction](/transactions/) of the category counts, estimated or cleared, past or upcoming, in any account of the Budget's currency. A refund lowers it, so it can be negative. [Transfers](/transfers/) never count. What is left is the **Budget remaining**, and it is never below zero.
+
+## Open the page
+
+In a workspace, open the workspace menu in the header and select **Budgets** in its **Manage** group. The menu shows how many Budgets there are. With no Budget yet the page says so and offers **Create a Budget**; it needs at least one category.
+
+The page is a register with one row per Budget: the category, a tag for its period (**Monthly** or **Annual**), its currency, **Projected** when it counts in the projected balance and **Inactive** when it is off, then its limit, what is consumed, a progress bar and the **Remaining** amount. A subcategory sits under its category. Active Budgets come first, the inactive ones close the list under **Inactive**.
+
+- The closed row shows the current month: consumed out of the limit, the bar and what remains. An annual Budget shows the cumulative spending of the year against its yearly amount.
+- A bar turns hatched and red when the spending goes above the limit, with "Over by …" under it; the remaining amount then reads 0. When refunds make the consumed amount negative, the bar stays empty and the figure keeps its minus sign.
+- Select the arrow before a Budget to open it. Several rows can be open at once. An open row draws the year as a chart, one point per month: the limit as a staircase (each step is a revision) and the actual spending as a dashed line, cumulative for an annual Budget. Under the chart, a table gives the same figures month by month with their status. The table is the text version of the chart. A month where the Budget was inactive leaves a gap in the limit line.
+- The **year** buttons at the top change the year of every row and every chart. This is the only place where you choose a year; the closed rows then show the last month of a past year, or the first month of a future one.
+- When a category Budget has subcategory Budgets that count in the projected balance, its open row tells how much they keep for themselves.
+- A Budget that has not started yet, or has nothing to show in the chosen year, says so in place of the bar and cannot be opened.
+
+On a phone each row takes several lines, and the dialogs are sheets rising from the bottom of the screen.
+
+## Create a Budget
+
+Select **New Budget**. The sheet asks for:
+
+- **Category**: a category, or a subcategory (marked with ↳). A category or subcategory has at most one Budget per currency; a second one is refused under the field.
+- **Currency**: one of the currencies of your accounts.
+- **Period**: monthly, or annual. An annual Budget is one amount for the calendar year.
+- **Amount**: the limit, above zero.
+- **Include in projected balance**: see [below](#the-projected-balance).
+- **First month**: the current month or a later one, never a past month.
+
+## Change a Budget
+
+In the open row, select **Edit**. The category, the currency and the period are shown but cannot change: to change one, create a new Budget. The sheet starts with a reminder: the current amount, what is consumed this month and what remains.
+
+A change never rewrites the past. You choose its **month of effect**, the current month or a later one, and the new amount, the projection and the active state hold from that month on. Changing a month that already has a change corrects it instead of adding a second one. Earlier months keep what they had, so the charts of past months stay true.
+
+## Turn a Budget off and on
+
+The **Active** switch of the sheet works like any other change: it is dated by the month of effect. An inactive Budget has no limit line and no remaining amount for the months it is off, but its history is kept and it stays at the end of the list. Turn it on again from the same sheet, from the month you choose.
+
+## Delete a Budget
+
+**Delete** in the sheet asks for a confirmation. Deleting erases the Budget and its whole history for good: amounts, curves and remaining amounts. To keep the history, choose **Turn off** in the same confirmation, or the **Active** switch.
+
+Deleting a category or a subcategory deletes its Budgets with it, history included. The confirmation of the deletion lists them, so you can see what goes before you confirm.
+
+## Budget remaining
+
+Only the current month and the months after it have a remaining amount, up to the same horizon as [recurring transactions](/recurring-transactions/): the end of next year. A month that is over has none.
+
+- **Monthly**: the limit, minus what is consumed, minus what the Budgets of the subcategories keep (see below), and never below zero.
+- **Annual**: the yearly amount minus the spending of the whole calendar year, shared evenly between the months that are still open. The current month takes the extra cents. The row of an annual Budget shows the sum of those monthly remaining amounts.
+- **Nested Budgets**: a category Budget counts the spending of its subcategories too. Its remaining amount gives up what the subcategory Budgets that count in the projected balance still have to spend, so the same money is never counted twice.
+
+## The projected balance
+
+When **Include in projected balance** is on, the remaining amount of each open month counts as an outflow of the **carrying account** in the [projected balance](/accounts/), dated the last day of the month. You pick the carrying account among the accounts of the Budget's currency; it defaults to the first one. Without the switch, the Budget is only a measure and changes no balance.
+
+If the carrying account is deleted, the Budget stops counting in the projected balance from then on and stays as a plain Budget.

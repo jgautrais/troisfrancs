@@ -6,6 +6,7 @@
   import { fetchCategories } from "./lib/categories-api";
   import { fetchPayees } from "./lib/payees-api";
   import { fetchScheduleCount } from "./lib/operations-api";
+  import { fetchBudgets } from "./lib/budgets-api";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
   import Workspaces from "./pages/Workspaces.svelte";
   import Profile from "./pages/Profile.svelte";
@@ -15,6 +16,7 @@
   import Categories from "./pages/Categories.svelte";
   import Payees from "./pages/Payees.svelte";
   import Recurrences from "./pages/Recurrences.svelte";
+  import Budgets from "./pages/Budgets.svelte";
   import Operations from "./pages/Operations.svelte";
   import Login from "./pages/Login.svelte";
   import Signup from "./pages/Signup.svelte";
@@ -45,8 +47,10 @@
   let payeeCount = $state<number | null>(null);
   /** Number of recurrences (Schedules) of the current workspace, shown in the workspace menu; null until known. */
   let recurrenceCount = $state<number | null>(null);
+  /** Number of Budgets of the current workspace, shown in the workspace menu; null until known. */
+  let budgetCount = $state<number | null>(null);
   let ready = $state(publicPage !== null);
-  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "operations";
+  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations";
 
   onMount(async () => {
     try {
@@ -75,7 +79,7 @@
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "settings" || route.page === "workspaces") return;
-    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "operations") {
+    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
@@ -87,6 +91,8 @@
       if (workspace && route.page !== "payees" && route.page !== "account") fetchPayees(workspace.id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
       // The recurrences page loads its list anyway and reports the count (and its changes); the others ask once.
       if (workspace && route.page !== "recurrences") fetchScheduleCount(workspace.id).then((count) => (recurrenceCount = count)).catch(() => undefined);
+      // The Budgets page loads its list anyway and reports the count (and its changes); the others ask once.
+      if (workspace && route.page !== "budgets") fetchBudgets(workspace.id).then((list) => (budgetCount = list?.length ?? null)).catch(() => undefined);
       return;
     }
     const home = homeWorkspace(list);
@@ -117,7 +123,7 @@
     {#if user}
       <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} {recurrenceCount} page={route.page} />
+        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page} />
         <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" || route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
@@ -169,9 +175,11 @@
       <Payees {workspace} oncount={(count) => (payeeCount = count)} />
     {:else if user && route.page === "recurrences" && workspace}
       <Recurrences {workspace} oncount={(count) => (recurrenceCount = count)} />
+    {:else if user && route.page === "budgets" && workspace}
+      <Budgets {workspace} oncount={(count) => (budgetCount = count)} />
     {:else if user && route.page === "operations" && workspace}
       <Operations {workspace} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
-    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "operations")}
+    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations")}
       <WorkspaceNotFound />
     {/if}
   </main>

@@ -419,3 +419,71 @@ export const operation = pgTable(
     index("operation_workspace_no_payee_order").on(table.workspaceId, table.date, table.createdAt, table.id).where(sql`${table.payeeId} is null`),
   ],
 );
+
+/**
+ * A Budget: a limit on spending (never on income) of one category or one subcategory, in one currency, per month or per
+ * calendar year. Category or subcategory (exactly one), currency, period and start month are set at creation and never
+ * change. At most one Budget per category and currency, and per subcategory and currency. Deleting the category or the
+ * subcategory deletes its Budgets. What is consumed and what remains is computed, never stored. The amount, whether the
+ * Budget is active and whether it is projected live in `budget_revision`. Reads and writes go through
+ * `workspaces/scoped.ts` only.
+ */
+export const budget = pgTable(
+  "budget",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    categoryId: text("category_id").references(() => category.id, { onDelete: "cascade" }),
+    subcategoryId: text("subcategory_id").references(() => subcategory.id, { onDelete: "cascade" }),
+    /** ISO 4217 code. */
+    currency: text("currency").notNull(),
+    /** "month" or "year" (calendar year). */
+    period: text("period").notNull(),
+    /** First month of the Budget, "YYYY-MM": before it the Budget does not exist. Also the month of its first revision. */
+    startMonth: text("start_month").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("budget_category_xor_subcategory", sql`(${table.categoryId} is null) <> (${table.subcategoryId} is null)`),
+    check("budget_period", sql`${table.period} in ('month', 'year')`),
+    check("budget_start_month", sql`${table.startMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    uniqueIndex("budget_category_currency_unique").on(table.categoryId, table.currency).where(sql`${table.categoryId} is not null`),
+    uniqueIndex("budget_subcategory_currency_unique").on(table.subcategoryId, table.currency).where(sql`${table.subcategoryId} is not null`),
+    index("budget_workspace").on(table.workspaceId, table.startMonth),
+  ],
+);
+
+/**
+ * A change of a Budget from a month on ("YYYY-MM", the month of effect, never a past month when written): the revision
+ * in force for a month is the latest one at or before it. One revision per Budget and month: a second write for the
+ * same month corrects it. Deleting the carrying account clears `account_id` (the service also records a revision that is
+ * no longer projected from the current month on); a projected revision without an account counts as not projected.
+ */
+export const budgetRevision = pgTable(
+  "budget_revision",
+  {
+    budgetId: text("budget_id")
+      .notNull()
+      .references(() => budget.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    /** Integer in minor units of the Budget currency, above 0, at most 10^12. */
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    active: boolean("active").notNull().default(true),
+    /** "Include in projected balance": the remainder counts in the projected balance of `accountId`. */
+    projected: boolean("projected").notNull().default(false),
+    /** The account carrying the projection, of the Budget currency; null when not projected. */
+    accountId: text("account_id").references(() => financialAccount.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.budgetId, table.month] }),
+    check("budget_revision_month", sql`${table.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("budget_revision_amount_range", sql`${table.amount} > 0 and ${table.amount} <= 1000000000000`),
+    check("budget_revision_account_needs_projected", sql`${table.accountId} is null or ${table.projected}`),
+    index("budget_revision_account").on(table.accountId).where(sql`${table.accountId} is not null`),
+  ],
+);

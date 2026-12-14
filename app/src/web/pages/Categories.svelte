@@ -18,6 +18,10 @@
     type SubcategoryNode,
   } from "../lib/category-manage";
   import * as api from "../lib/categories-api";
+  import { budgetLabel, budgetsLostWith, monthOf, targetOf } from "../lib/budgets-page";
+  import { fetchBudgets } from "../lib/budgets-api";
+  import { formatAmount } from "../../shared/money";
+  import { localToday } from "../lib/today";
   import { categoriesPath } from "../lib/routes";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
@@ -40,7 +44,7 @@
   /** The category of the address (`?c=`); on a wide screen the first one stands in when there is none. */
   let param = $state<string | null>(parseSelection(location.search));
   let toast = $state<ToastData | null>(null);
-  let confirm = $state<{ level: "category" | "subcategory"; category: CategoryNode; sub?: SubcategoryNode; opener: HTMLElement } | null>(null);
+  let confirm = $state<{ level: "category" | "subcategory"; category: CategoryNode; sub?: SubcategoryNode; opener: HTMLElement; budgets: string[] } | null>(null);
 
   const categories = $derived(tree?.categories ?? []);
   const chosen = $derived(categories.find((c) => c.id === param) ?? null);
@@ -56,6 +60,18 @@
   /** "1 transaction", "12 transactions": zero is singular in French. */
   const opsLabel = (count: number) => text(count === 1 || (count === 0 && currentLocale.value === "fr") ? "category_ops_one" : "category_ops_many", { count });
   const swatchName = (key: string) => text(`swatch_${key}`);
+
+  /** Opens the confirmation; a category (or subcategory) that carries Budgets lists them, since they go with it. */
+  async function askRemove(level: "category" | "subcategory", category: CategoryNode, sub: SubcategoryNode | undefined, opener: HTMLElement) {
+    const all = await fetchBudgets(id).catch(() => null);
+    const lost = budgetsLostWith(all ?? [], category, sub?.id);
+    const locale = currentLocale.value;
+    const budgets = lost.flatMap((b) => {
+      const target = targetOf(b, categories);
+      return target ? [budgetLabel(b, target, monthOf(localToday()), (minor, currency) => formatAmount(minor, locale, currency), { month: m.budget_per_month(), year: m.budget_per_year() })] : [];
+    });
+    confirm = { level, category, sub, opener, budgets };
+  }
 
   async function load() {
     failed = false;
@@ -234,8 +250,8 @@
           <CategoryDetail {category} siblings={categories.filter((c) => c.id !== category.id)} {opsLabel}
             onrename={(name) => rename(category, name)} onrecolor={(swatch) => recolor(category, swatch)}
             onaddsub={(name) => addSub(category, name)} onrenamesub={(sub, name) => renameSub(category, sub, name)}
-            onremove={(opener) => (confirm = { level: "category", category, opener })}
-            onremovesub={(sub, opener) => (confirm = { level: "subcategory", category, sub, opener })} />
+            onremove={(opener) => askRemove("category", category, undefined, opener)}
+            onremovesub={(sub, opener) => askRemove("subcategory", category, sub, opener)} />
         {/key}
       {/if}
     {/if}
@@ -246,7 +262,7 @@
   {#key confirm}
     <CategoryDeleteDialog level={confirm.level} name={confirm.sub?.name ?? confirm.category.name}
       operations={confirm.sub?.operationCount ?? confirm.category.operationCount} subcategories={confirm.category.subcategories.length}
-      onconfirm={remove} onclose={closeConfirm} />
+      budgets={confirm.budgets} onconfirm={remove} onclose={closeConfirm} />
   {/key}
 {/if}
 

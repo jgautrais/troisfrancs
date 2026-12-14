@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db";
 import { financialAccount, workspace } from "../../db/schema";
 import { generateId } from "../../ids";
@@ -27,6 +27,8 @@ export interface AccountQueries {
   count(): Promise<number>;
   /** Currency of the account created last, if any. */
   lastCurrency(): Promise<string | undefined>;
+  /** The first account of a currency in creation order, if any. */
+  firstOfCurrency(currency: string): Promise<AccountView | undefined>;
   /** Insert; false when the name is already taken in the workspace (case-insensitive unique index). */
   insert(input: AccountInput): Promise<AccountView | "name_taken">;
   update(id: string, changes: Partial<AccountInput>): Promise<AccountView | "name_taken" | undefined>;
@@ -60,6 +62,15 @@ export function accountQueries(db: Pick<Database["db"], "select" | "insert" | "u
           .orderBy(desc(financialAccount.createdAt), desc(financialAccount.id))
           .limit(1)
       )[0]?.currency,
+    firstOfCurrency: async (currency) =>
+      (
+        await db
+          .select(accountColumns)
+          .from(financialAccount)
+          .where(and(mine(), eq(financialAccount.currency, currency)))
+          .orderBy(asc(financialAccount.createdAt), asc(financialAccount.id))
+          .limit(1)
+      )[0],
     insert: (input) =>
       guarded(async (handle) => {
         const [row] = await handle

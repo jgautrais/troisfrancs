@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
+import { trackBudgets } from "../workspaces/budget-tracking";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
 import { createSchedule, refillWorkspace } from "../workspaces/schedules";
@@ -96,6 +97,17 @@ perf(
         );
         if (!made.ok) throw new Error(`schedule refused: ${made.error}`);
       }
+      // Budgets: a monthly and a yearly one on categories, a projected one on a subcategory, all in EUR (the follow-up sums once per currency).
+      const budgetMonth = PERF_TODAY.slice(0, 7);
+      const projectedOn = { amount: 30000, active: true, projected: true, accountId: big };
+      for (const [categoryId, subcategoryId, period, first] of [
+        ["ws_perf_c1", null, "month", { ...projectedOn, projected: false, accountId: null }],
+        ["ws_perf_c2", null, "year", { ...projectedOn, amount: 900000, projected: false, accountId: null }],
+        [null, "ws_perf_c1_s1", "month", projectedOn],
+      ] as const) {
+        const made = await scope.budgets.insert({ categoryId, subcategoryId, currency: "EUR", period, startMonth: budgetMonth, first });
+        if (made === "exists") throw new Error("budget exists");
+      }
       // [name, run, budgeted, prepare (not timed)]. Not budgeted, reported only: the deletion of 20,000 operations. The unfiltered list of the
       // whole workspace (page 1 and the total of its 300,000 rows) and its searches are budgeted:
       // "café" matches 20,000 rows (descriptions and payee names), the heaviest case there is.
@@ -175,6 +187,11 @@ perf(
         ["table date desc, page 1, total, three accounts", workspaceList({ accountIds: selection }), true],
         ["table sort amount desc, three accounts", workspaceList({ accountIds: selection, sort: "amount" }), true],
         ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],
+        ["budgets: follow-up of the year (3 Budgets)", async () => {
+          const out = await trackBudgets(scope, { year: PERF_TODAY.slice(0, 4), today: PERF_TODAY });
+          if (!out.ok) throw new Error(out.error);
+          return out;
+        }, true],
         ["GET categories tree (8 categories, 24 subcategories)", () => categoryOverview(scope), true],
         // The daily refill when nothing is missing (the usual case): reads the slots of each Schedule and the workspace total once.
         ["refill: nothing to create (20 Schedules)", () => refillWorkspace(scope, PERF_TODAY), true],

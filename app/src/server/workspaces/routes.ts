@@ -13,6 +13,8 @@ import {
   updateCategory,
   updateSubcategory,
 } from "./categories";
+import { trackBudgets } from "./budget-tracking";
+import { createBudget, deleteBudget, getBudget, listBudgets, reviseBudget } from "./budgets";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation } from "./operations";
 import { editOperation, editTransfer, occurrenceScopes, removeOperation, listSchedulesAt, removeSchedule, removeTransfer, restoreOccurrence, restoreTransferOccurrence, scheduleScopes, stopSchedule, updateSchedule } from "./schedule-edits";
@@ -119,6 +121,16 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   routes.delete("/:id/categories/:categoryId/subcategories/:subcategoryId", async (c) =>
     respond(c, await deleteSubcategory(c.get("scope"), c.req.param("categoryId"), c.req.param("subcategoryId"))),
   );
+
+  routes.get("/:id/budgets", async (c) => c.json(await listBudgets(c.get("scope"))));
+  routes.get("/:id/budgets/tracking", async (c) => respond(c, await trackBudgets(c.get("scope"), { year: c.req.query("year"), today: c.req.query("today") })));
+  routes.get("/:id/budgets/:budgetId/tracking", async (c) =>
+    respond(c, await trackBudgets(c.get("scope"), { year: c.req.query("year"), today: c.req.query("today"), budgetId: c.req.param("budgetId") })),
+  );
+  routes.get("/:id/budgets/:budgetId", async (c) => respond(c, await getBudget(c.get("scope"), c.req.param("budgetId"))));
+  routes.post("/:id/budgets", async (c) => respond(c, await createBudget(c.get("scope"), await body(c)), 201));
+  routes.patch("/:id/budgets/:budgetId", async (c) => respond(c, await reviseBudget(c.get("scope"), c.req.param("budgetId"), await body(c))));
+  routes.delete("/:id/budgets/:budgetId", async (c) => respond(c, await deleteBudget(c.get("scope"), c.req.param("budgetId"))));
 
   routes.get("/:id/payees", async (c) => c.json(await listPayees(c.get("scope"))));
   routes.post("/:id/payees", async (c) => respond(c, await createPayee(c.get("scope"), await body(c)), 201));

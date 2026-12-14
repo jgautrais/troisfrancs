@@ -169,7 +169,7 @@ export function updateAccount(scope: WorkspaceScope, id: string, input: Input): 
  * of each of its transfers becomes a plain operation ("Virement vers/depuis <name>"), in the same transaction.
  */
 export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unknown, todayRaw?: unknown): Promise<Outcome<null>> {
-  return scope.locked(async ({ accounts, transfers, schedules }): Promise<Outcome<null>> => {
+  return scope.locked(async ({ accounts, transfers, schedules, budgets }): Promise<Outcome<null>> => {
     const current = await accounts.get(id);
     if (!current) return fail("account_not_found", 404);
     if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== current.name.toLowerCase()) return fail("name_mismatch", 400);
@@ -181,6 +181,9 @@ export function deleteAccount(scope: WorkspaceScope, id: string, typedName: unkn
       if (!isDateText(todayRaw)) return fail("invalid_today", 400);
       for (const s of touched) await schedules.removeOpen(s.id, { fromSlot: "0001-01-01", today: todayRaw, exceptions: true });
     }
+    // A Budget projected on this account stops being projected from the current month (its history stays): the browser's today again.
+    if (isDateText(todayRaw)) await budgets.detachAccount(id, todayRaw.slice(0, 7));
+    else if ((await budgets.list()).some((b) => b.revisions.some((r) => r.accountId === id))) return fail("invalid_today", 400);
     await transfers.detachAccount(id, current.name);
     await accounts.remove(id);
     return { ok: true, value: null };

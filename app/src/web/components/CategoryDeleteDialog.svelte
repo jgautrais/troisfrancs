@@ -7,11 +7,13 @@
    * The confirmation of a deletion: it announces how many operations are touched and what happens to them.
    * No name to retype. "Cancel" has the focus. `onconfirm` runs the deletion; the page closes the dialog.
    */
-  let { level, name, operations, subcategories = 0, onconfirm, onclose }: {
+  let { level, name, operations, subcategories = 0, budgets = [], onconfirm, onclose }: {
     level: Level;
     name: string;
     operations: number;
     subcategories?: number;
+    /** The Budgets that go with it, each as "Groceries (€500.00/month)": they are listed in a warning. */
+    budgets?: string[];
     onconfirm: () => Promise<string | null>;
     onclose: () => void;
   } = $props();
@@ -39,9 +41,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="dialog confirm" aria-labelledby="category-delete-title" aria-describedby="category-delete-body" {onclose}>
+<dialog bind:this={dialog} class="dialog confirm" aria-labelledby="category-delete-title" aria-describedby="category-delete-body{budgets.length > 0 ? ' category-delete-budgets' : ''}" {onclose}>
   <h2 id="category-delete-title" class="text-xl">{text(`${level}_delete_title`, { name })}</h2>
   <p id="category-delete-body" class="mt-4">{#each parts as part, i (part.key)}{i > 0 ? " " : ""}{text(part.key, part.params)}{/each}</p>
+  {#if budgets.length > 0}
+    <p id="category-delete-budgets" class="alert alert-danger mt-4" data-testid="category-delete-budgets">{text(`${level}_delete_budgets_${budgets.length === 1 ? "one" : "many"}`, { count: budgets.length, list: budgets.join(", ") })}</p>
+  {/if}
   {#if error}<p role="alert" class="alert alert-danger mt-4">{text(error)}</p>{/if}
   <div class="mt-6 flex flex-wrap justify-end gap-3">
     <!-- svelte-ignore a11y_autofocus -- the safe default of a destructive dialog -->

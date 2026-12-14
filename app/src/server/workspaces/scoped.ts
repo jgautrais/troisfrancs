@@ -3,6 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db";
 import { workspace } from "../db/schema";
 import { accountQueries, type AccountQueries } from "./scoped/accounts";
+import { budgetQueries, type BudgetQueries } from "./scoped/budgets";
 import { categoryQueries, subcategoryQueries, type CategoryQueries, type SubcategoryQueries } from "./scoped/categories";
 import { operationQueries, type OperationQueries } from "./scoped/operations";
 import { payeeQueries, type PayeeQueries } from "./scoped/payees";
@@ -11,6 +12,7 @@ import { transferQueries, type TransferQueries } from "./scoped/transfers";
 
 // The queries live in one module per family under `./scoped/`; this module builds the scope and keeps the public imports.
 export { type AccountInput, type AccountQueries, type AccountView } from "./scoped/accounts";
+export { type BudgetInput, type BudgetQueries, type BudgetRevisionFields, type BudgetRevisionView, type BudgetView } from "./scoped/budgets";
 export { type CategoryQueries, type SubcategoryQueries } from "./scoped/categories";
 export {
   type CategoryCounts,
@@ -51,6 +53,7 @@ export interface ScopeQueries {
   payees: PayeeQueries;
   transfers: TransferQueries;
   schedules: ScheduleQueries;
+  budgets: BudgetQueries;
 }
 
 export interface WorkspaceScope {
@@ -70,6 +73,8 @@ export interface WorkspaceScope {
   readonly transfers: TransferQueries;
   /** Schedule queries of the workspace. */
   readonly schedules: ScheduleQueries;
+  /** Budget queries of the workspace. */
+  readonly budgets: BudgetQueries;
   /**
    * Runs `fn` in a transaction holding a lock on the workspace row: two requests of one workspace cannot both pass
    * a limit or a uniqueness check. The queries given to `fn` belong to that transaction.
@@ -91,6 +96,7 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
     payees: payeeQueries(database.db, workspaceId),
     transfers: transferQueries(database.db, workspaceId),
     schedules: scheduleQueries(database.db, workspaceId),
+    budgets: budgetQueries(database.db, workspaceId),
     locked: (fn) =>
       database.db.transaction(async (tx) => {
         await tx.select({ id: workspace.id }).from(workspace).where(eq(workspace.id, workspaceId)).for("update");
@@ -102,6 +108,7 @@ export function createScope(database: Database, workspaceId: string): WorkspaceS
           payees: payeeQueries(tx, workspaceId),
           transfers: transferQueries(tx, workspaceId),
           schedules: scheduleQueries(tx, workspaceId),
+          budgets: budgetQueries(tx, workspaceId),
         });
       }),
   };

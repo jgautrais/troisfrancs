@@ -102,6 +102,11 @@ export interface OperationQueries {
   summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[] }): Promise<SummaryAnswerRows>;
   /** The years with at least one operation (any currency, ascending) and the operation count of each currency (most frequent first). */
   summaryFacets(): Promise<{ years: number[]; currencies: { currency: string; count: number }[] }>;
+  /**
+   * The signed sum of the operations of one currency (every account of the workspace in it), by month, category and
+   * subcategory, between two days included: what a Budget consumes. Transfers are left out, every state counts.
+   */
+  consumption(query: { from: string; to: string; currency: string }): Promise<{ month: string; categoryId: string | null; subcategoryId: string | null; total: number }[]>;
 }
 
 /** What `summary` returns: the category series and the transfers crossing the selection. */
@@ -467,6 +472,25 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         })),
         transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total), estimated: estimatedByNet.get(`${r.month}|${r.accountId}`) ?? 0 })),
       };
+    },
+    consumption: async ({ from, to, currency }) => {
+      const month = sql`date_trunc('month', ${operation.date}::timestamp)`;
+      const rows = await db
+        .select({ month: sql<string>`${month}::date::text`, categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, total: sql<string>`sum(${operation.amount})::text` })
+        .from(operation)
+        .where(
+          and(
+            eq(operation.workspaceId, workspaceId),
+            // Same shape as the summary: the accounts of the currency as an array, so the planner hashes the groups.
+            eq(operation.accountId, sql`any(array(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.workspaceId} = ${workspaceId} and ${financialAccount.currency} = ${currency}))`),
+            isNull(operation.transferId),
+            isNotNull(operation.categoryId),
+            gte(operation.date, from),
+            lte(operation.date, to),
+          ),
+        )
+        .groupBy(month, operation.categoryId, operation.subcategoryId);
+      return rows.map((r) => ({ month: r.month.slice(0, 7), categoryId: r.categoryId, subcategoryId: r.subcategoryId, total: sumToInteger(r.total) }));
     },
     summaryFacets: async () => {
       // Years: one index probe per year present (a loose scan of the date index), not a read of every operation.

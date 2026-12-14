@@ -25,11 +25,13 @@
    * `unsigned` is for an amount that is always above zero and neither income nor expense (a transfer): no
    * sign button, no sign label, the digits in the neutral ink colour. The caller passes a positive value.
    *
+   * `unit` replaces the currency code written at the end of the box ("EUR/month" for a Budget); the digits still follow `currency`.
+   *
    * Every key is cancelled in `beforeinput` and applied to the amount, then the field is redrawn
    * from the amount. The selection is never read or written to decide anything, so a digit can
    * never replace what was typed.
    */
-  let { id, label, value = $bindable(null), currency, negative = false, unsigned = false, showEmpty = false }: { id: string; label: string; value: number | null; currency: string; negative?: boolean; unsigned?: boolean; showEmpty?: boolean } = $props();
+  let { id, label, value = $bindable(null), currency, negative = false, unsigned = false, showEmpty = false, unit }: { id: string; label: string; value: number | null; currency: string; negative?: boolean; unsigned?: boolean; showEmpty?: boolean; unit?: string } = $props();
 
   let entry = $state(startEntry());
 
@@ -122,7 +124,7 @@
       {oninput}
     />
     <button type="button" class="amount-clear" aria-label={m.amount_clear()} onclick={clear}>C</button>
-    <span class="amount-currency" aria-hidden="true">{currency}</span>
+    <span class="amount-currency" aria-hidden="true">{unit ?? currency}</span>
   </div>
   {#if !unsigned}
     <p class="amount-tag-row"><span class="amount-tag" data-negative={entry.negative}>{entry.negative ? m.amount_sign_negative() : m.amount_sign_positive()}</span></p>
