@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
-import { trackBudgets } from "../workspaces/budget-tracking";
+import { projectedRemainders, trackBudgets, withRemainders } from "../workspaces/budget-tracking";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
 import { createSchedule, refillWorkspace } from "../workspaces/schedules";
@@ -97,12 +97,12 @@ perf(
         );
         if (!made.ok) throw new Error(`schedule refused: ${made.error}`);
       }
-      // Budgets: a monthly and a yearly one on categories, a projected one on a subcategory, all in EUR (the follow-up sums once per currency).
+      // Budgets: a monthly one on a category, a Projected yearly one, a Projected monthly one on a subcategory, all in EUR (the follow-up sums once per currency).
       const budgetMonth = PERF_TODAY.slice(0, 7);
       const projectedOn = { amount: 30000, active: true, projected: true, accountId: big };
       for (const [categoryId, subcategoryId, period, first] of [
         ["ws_perf_c1", null, "month", { ...projectedOn, projected: false, accountId: null }],
-        ["ws_perf_c2", null, "year", { ...projectedOn, amount: 900000, projected: false, accountId: null }],
+        ["ws_perf_c2", null, "year", { ...projectedOn, amount: 900000 }],
         [null, "ws_perf_c1_s1", "month", projectedOn],
       ] as const) {
         const made = await scope.budgets.insert({ categoryId, subcategoryId, currency: "EUR", period, startMonth: budgetMonth, first });
@@ -168,6 +168,11 @@ perf(
           if (!out.ok) throw new Error("balances refused");
           return out;
         }, true],
+        ["balances: GET accounts projected up to the horizon (Budget remainders, two years)", async () => {
+          const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, until: day(400) });
+          if (!out.ok) throw new Error("balances refused");
+          return out;
+        }, true],
         ["balances: GET accounts with the month net (from, until)", async () => {
           const out = await listAccountsWithBalances(scope, { today: PERF_TODAY, from: day(-30), until: day(0) });
           if (!out.ok) throw new Error("balances refused");
@@ -184,6 +189,10 @@ perf(
         ["summary: one year, one currency (aggregation)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR" }), true],
         ["summary: one year, one currency, one account (its transfers cross the selection)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: [big] }), true],
         ["summary: one year, one currency, three accounts (transfers inside)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: selection }), true],
+        ["summary: one year ahead with the Budget remainders (rows and remainders)", async () => {
+          const [series, remainders] = await Promise.all([scope.operations.summary({ from: day(-30), to: day(335), currency: "EUR" }), projectedRemainders(scope, { today: PERF_TODAY, from: day(-30), to: day(335), currency: "EUR" })]);
+          return withRemainders(series.rows, remainders);
+        }, true],
         ["table date desc, page 1, total, three accounts", workspaceList({ accountIds: selection }), true],
         ["table sort amount desc, three accounts", workspaceList({ accountIds: selection, sort: "amount" }), true],
         ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],

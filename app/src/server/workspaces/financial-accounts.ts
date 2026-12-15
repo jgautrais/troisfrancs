@@ -5,6 +5,7 @@ import { isSwatch, type Swatch } from "../swatches";
 import type { AccountInput, AccountView, WorkspaceScope } from "./scoped";
 import { cleanName, pickDefaultSwatch, type Failure, type Outcome } from "./service";
 import { isValidDay as isDateText } from "../../shared/day";
+import { projectedRemainders } from "./budget-tracking";
 
 export const ACCOUNTS_MAX = 50;
 export const DEFAULT_CURRENCY = "EUR";
@@ -33,7 +34,7 @@ export interface AccountWithBalances extends AccountView {
   clearedBalance: number;
   /** Opening balance plus the operations dated up to and including `until`; null without `until`. */
   projectedBalance: number | null;
-  /** True when an estimated operation is among those of the projected balance (null without `until`). */
+  /** True when an estimated operation, or the remainder of a Projected Budget, is among the terms of the projected balance (null without `until`). */
   projectedEstimated: boolean | null;
   /** Income minus expenses dated from `from` to `until` (transfers excluded unless the Preference `transfersInNet` is on); null unless both are given. */
   periodNet: number | null;
@@ -73,17 +74,24 @@ export async function listAccountsWithBalances(
   if (query.from !== undefined && (!isDateText(query.from) || until === undefined || query.from > until)) return fail("invalid_from", 400);
   const from = query.from as string | undefined;
   const withNet = from !== undefined;
-  const [accounts, sums, transfers] = await Promise.all([listAccounts(scope), scope.operations.sums({ today, until, from, transfersInNet: options.transfersInNet }), scope.transfers.countByAccount(today)]);
+  // The Budget remainders weigh on the projected balance of their carrying account, from the last day of their month on.
+  const [accounts, sums, transfers, remainders] = await Promise.all([
+    listAccounts(scope),
+    scope.operations.sums({ today, until, from, transfersInNet: options.transfersInNet }),
+    scope.transfers.countByAccount(today),
+    until === undefined ? [] : projectedRemainders(scope, { today, to: until }),
+  ]);
   const withBalances = accounts.map((a): AccountWithBalances => {
     const s = sums.get(a.id);
+    const mine = remainders.filter((r) => r.accountId === a.id);
     return {
       ...a,
       transferCount: transfers.get(a.id)?.plain ?? 0,
       upcomingTransferCount: transfers.get(a.id)?.upcoming ?? 0,
       balance: safe(a.openingBalance + (s?.upToToday ?? 0)),
       clearedBalance: safe(a.openingBalance + (s?.cleared ?? 0)),
-      projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0)),
-      projectedEstimated: until === undefined ? null : (s?.estimatedUpToUntil ?? false),
+      projectedBalance: until === undefined ? null : safe(a.openingBalance + (s?.upToUntil ?? 0) - mine.reduce((sum, r) => sum + r.amount, 0)),
+      projectedEstimated: until === undefined ? null : ((s?.estimatedUpToUntil ?? false) || mine.length > 0),
       periodNet: withNet ? (s?.periodNet ?? 0) : null,
     };
   });

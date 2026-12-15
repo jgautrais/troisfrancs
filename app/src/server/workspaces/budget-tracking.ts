@@ -1,6 +1,6 @@
 import { isValidDay } from "../../shared/day";
 import { horizonOf } from "../../shared/recurrence";
-import { type TrackBudget, type TrackMonth, trackBudgets as compute } from "../../shared/budget-remainder";
+import { isProjected, revisionAt, type TrackBudget, type TrackMonth, trackBudgets as compute } from "../../shared/budget-remainder";
 import type { WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
@@ -22,6 +22,85 @@ export interface BudgetTracking {
   budgets: BudgetTrackingView[];
 }
 
+const pad = (year: number) => String(year).padStart(4, "0");
+
+/**
+ * Per calendar year from `fromYear` to `toYear`, then per Budget id, the 12 monthly net outflows (January first): one grouped
+ * sum per currency over the whole span, from `since` (default: January 1st of the first year; the months before it read as 0) (a Budget measures every account of its currency); outflow = minus the signed sum.
+ */
+async function consumedByBudget(scope: WorkspaceScope, budgets: readonly TrackBudget[], fromYear: number, toYear: number, since = `${pad(fromYear)}-01-01`): Promise<Map<number, Map<string, number[]>>> {
+  const byYear = new Map<number, Map<string, number[]>>();
+  for (let y = fromYear; y <= toYear; y++) byYear.set(y, new Map());
+  for (const currency of new Set(budgets.map((b) => b.currency))) {
+    const rows = await scope.operations.consumption({ from: since, to: `${pad(toYear)}-12-31`, currency });
+    for (const b of budgets) {
+      if (b.currency !== currency) continue;
+      for (const consumed of byYear.values()) consumed.set(b.id, Array<number>(12).fill(0));
+      for (const r of rows) if (b.categoryId !== null ? r.categoryId === b.categoryId : r.subcategoryId === b.subcategoryId) byYear.get(Number(r.month.slice(0, 4)))!.get(b.id)![Number(r.month.slice(5, 7)) - 1] -= r.total;
+    }
+  }
+  return byYear;
+}
+
+/** What a Projected Budget still weighs on one account in one month: its remainder, counted at the last day of the month. */
+export interface ProjectedRemainder {
+  budgetId: string;
+  accountId: string;
+  currency: string;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  /** The category a subcategory belongs to (null for a category Budget). */
+  parentCategoryId: string | null;
+  /** "YYYY-MM". */
+  month: string;
+  /** The last day of the month: the day the remainder is imputed to (Projected balance, Summary range, lists). */
+  date: string;
+  /** Minor units, positive: money still to go out. Zero remainders are left out. */
+  amount: number;
+}
+
+const lastDayOf = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+/**
+ * The remainders of the Projected Budgets (active, with a carrying account: a deleted account no longer carries) whose
+ * imputation date falls between `from` and `to` (default: today). Each remainder is dated the last day of its month, so the
+ * current month counts once it is over. Only the current month up to the horizon has any. Nothing is read, not even the
+ * sums, when no Budget is Projected; `currency` and `accountIds` narrow what is computed and returned.
+ */
+export async function projectedRemainders(scope: WorkspaceScope, query: { today: string; from?: string; to: string; currency?: string; accountIds?: readonly string[] }): Promise<ProjectedRemainder[]> {
+  const from = query.from === undefined || query.from < query.today ? query.today : query.from;
+  const horizon = horizonOf(query.today);
+  const to = query.to < horizon ? query.to : horizon;
+  if (from > to) return [];
+  // No month ends inside the period (the usual projection date is today): nothing to read.
+  if (lastDayOf(from.slice(0, 7)) > to) return [];
+  const all = (await scope.budgets.list()).filter((b) => query.currency === undefined || b.currency === query.currency);
+  // A Budget that is never Projected neither counts nor deducts anything from another one.
+  const budgets = all.filter((b) => b.revisions.some(isProjected));
+  if (budgets.length === 0) return [];
+  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
+  const tracked: TrackBudget[] = budgets.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
+  const fromYear = Number(from.slice(0, 4));
+  const toYear = Number(to.slice(0, 4));
+  // Monthly Budgets only need the months still open: reading from the first of the current month spares the scan of the year, which a yearly Budget needs (it counts the whole calendar year).
+  const since = tracked.some((b) => b.period === "year") ? undefined : `${from.slice(0, 7)}-01`;
+  const consumed = await consumedByBudget(scope, tracked, fromYear, toYear, since);
+  const out: ProjectedRemainder[] = [];
+  for (let year = fromYear; year <= toYear; year++) {
+    const tracking = compute(tracked, consumed.get(year)!, year, query.today);
+    for (const b of tracked) {
+      for (const row of tracking.get(b.id)!) {
+        const date = lastDayOf(row.month);
+        const revision = revisionAt(b.revisions, row.month);
+        if (row.remainder === null || row.remainder <= 0 || date < from || date > to || !revision || !isProjected(revision)) continue;
+        if (query.accountIds !== undefined && !query.accountIds.includes(revision.accountId!)) continue;
+        out.push({ budgetId: b.id, accountId: revision.accountId!, currency: b.currency, categoryId: b.categoryId, subcategoryId: b.subcategoryId, parentCategoryId: b.parentCategoryId, month: row.month, date, amount: row.remainder });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Follow-up of the Budgets of a workspace over one calendar year: per month the amount in force, the consumed amount and the
  * remainder, plus the cumulative sums for the yearly Budgets. `GET /budgets/tracking?year&today` for all the Budgets,
@@ -39,20 +118,45 @@ export async function trackBudgets(scope: WorkspaceScope, input: { year?: string
   const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
   const tracked: TrackBudget[] = all.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
 
-  // One grouped sum per currency (a Budget measures every account of its currency); outflow = minus the signed sum.
-  const consumed = new Map<string, number[]>();
-  for (const currency of new Set(all.map((b) => b.currency))) {
-    const rows = await scope.operations.consumption({ from: `${String(year).padStart(4, "0")}-01-01`, to: `${String(year).padStart(4, "0")}-12-31`, currency });
-    for (const b of all) {
-      if (b.currency !== currency) continue;
-      const months = Array<number>(12).fill(0);
-      for (const r of rows) if (b.categoryId !== null ? r.categoryId === b.categoryId : r.subcategoryId === b.subcategoryId) months[Number(r.month.slice(5, 7)) - 1] -= r.total;
-      consumed.set(b.id, months);
-    }
-  }
+  const consumed = (await consumedByBudget(scope, tracked, year, year)).get(year)!;
   const tracking = compute(tracked, consumed, year, today);
   const budgets = tracked
     .filter((b) => (input.budgetId === undefined ? tracking.get(b.id)!.length > 0 : b.id === input.budgetId))
     .map((b) => ({ id: b.id, currency: b.currency, period: b.period, months: tracking.get(b.id)! }));
   return { ok: true, value: { year, horizon: horizonOf(today), budgets } };
+}
+
+/** A Summary cell as the endpoint answers it (see `OperationQueries.summary`). */
+interface SummaryCell {
+  month: string;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  direction: "in" | "out";
+  total: number;
+  estimated: number;
+}
+
+/**
+ * The Summary rows with the Budget remainders added to the "out" cell of their category (or subcategory), per month. `total`
+ * stays the exact sum in minor units, remainder included; `remainder` is the part of it that comes from Budgets (present on those cells only), so a
+ * client can mark the cell. A Budget on a category lands on the cell with no subcategory, as a Budget on a subcategory
+ * lands on its own; a cell with no operation is created. Nesting is settled upstream (the remainder of a category Budget
+ * already excludes those of its Projected subcategory Budgets): no remainder is counted twice.
+ */
+export function withRemainders(rows: readonly SummaryCell[], remainders: readonly ProjectedRemainder[]): (SummaryCell & { remainder?: number })[] {
+  const out: (SummaryCell & { remainder?: number })[] = rows.map((r) => ({ ...r }));
+  const at = new Map(out.map((r) => [`${r.month}|${r.categoryId}|${r.subcategoryId}|${r.direction}`, r]));
+  for (const rem of remainders) {
+    // A Budget on a subcategory files its cell under the parent category too, as the operations do.
+    const categoryId = rem.categoryId ?? rem.parentCategoryId;
+    const key = `${rem.month}|${categoryId}|${rem.subcategoryId}|out`;
+    const cell = at.get(key) ?? { month: rem.month, categoryId, subcategoryId: rem.subcategoryId, direction: "out" as const, total: 0, estimated: 0 };
+    if (!at.has(key)) {
+      at.set(key, cell);
+      out.push(cell);
+    }
+    cell.total += rem.amount;
+    cell.remainder = (cell.remainder ?? 0) + rem.amount;
+  }
+  return out;
 }
