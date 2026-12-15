@@ -1,4 +1,4 @@
-import { revisionAt, type TrackMonth } from "../../shared/budget-remainder";
+import { isProjected, revisionAt, type TrackMonth } from "../../shared/budget-remainder";
 import type { CategoryNode } from "./category-manage";
 import type { Locale } from "./format";
 
@@ -66,18 +66,12 @@ export function targetOf(budget: Budget, categories: readonly CategoryNode[]): B
 /** The month of a "YYYY-MM-DD" day. */
 export const monthOf = (day: string): string => day.slice(0, 7);
 
-/** The revision of a Budget in force in `month`. */
-export const inForce = (budget: Budget, month: string): BudgetRevision | undefined => revisionAt(budget.revisions, month);
-
-/** Whether a revision counts in the projected balance: projected and still carried by an account. */
-export const isProjected = (r: BudgetRevision | undefined): boolean => !!r && r.projected && r.accountId !== null;
-
 /**
  * The month a Budget has been inactive since, when it is inactive in `month`: the month of the revision that
  * switched it off (the first of the run of inactive revisions that reaches `month`).
  */
 export function inactiveSince(budget: Budget, month: string): string | null {
-  const current = inForce(budget, month);
+  const current = revisionAt(budget.revisions, month);
   if (!current || current.active) return null;
   let since = current.month;
   for (const r of [...budget.revisions].reverse()) {
@@ -113,16 +107,16 @@ export interface BudgetRow {
   projected: boolean;
   /** The amount in force now (the first one when the Budget has not started): what a row without a line shows as its limit. */
   amountInForce: number;
-  /** Limit, consumed amount (the year's cumulative for a yearly Budget) and remainder of the focus month; null without a line. */
+  /** Limit, consumed amount (the year's cumulative for a yearly Budget) and remainder of the focus month, as the API gives them; null without a line. */
   limit: number | null;
   consumed: number | null;
-  /** The remainder as the API gives it (null for a month that is over or beyond the horizon); a yearly Budget shows the sum of the remainders of its open months. */
+  /** The remainder of the period (null for a month that is over or beyond the horizon). */
   remainder: number | null;
   /** The spending is above the limit. A negative consumed amount (refunds) is never over. */
   over: boolean;
   /** Consumed minus limit when over, else 0. */
   overBy: number;
-  /** 0 to 100, the fill of the bar: a negative consumed amount fills nothing. */
+  /** 0 to 100, the fill of the bar. */
   percent: number;
   /** A row opens when it has a line in the year. */
   openable: boolean;
@@ -145,26 +139,21 @@ export function budgetRow(budget: Budget, target: BudgetTarget, tracked: BudgetT
   const now = monthOf(ctx.today);
   const months = tracked?.months ?? [];
   const focus = focusMonth(months, ctx.year, ctx.today);
-  const current = inForce(budget, now);
+  const current = revisionAt(budget.revisions, now);
   const inactive = !!current && !current.active;
-  const yearly = budget.period === "year";
-  const limit = focus ? (yearly ? focus.cumulative?.envelope ?? focus.amount : focus.amount) : null;
-  const consumed = focus ? (yearly ? focus.cumulative?.consumed ?? focus.consumed : focus.consumed) : null;
-  const over = limit !== null && consumed !== null && consumed > limit;
-  // A yearly Budget shows the sum of the API's remainders (the envelope spread over the open months, nested Budgets deducted).
-  const open = months.filter((x) => x.remainder !== null);
-  const remainder = focus === null ? null : yearly ? (open.length ? open.reduce((a, x) => a + x.remainder!, 0) : null) : focus.remainder;
-  const percent = limit === null || consumed === null || consumed <= 0 || limit <= 0 ? 0 : Math.min(100, Math.round((consumed / limit) * 100));
   let notice: RowNotice = null;
   if (inactive) notice = { kind: "inactive", since: inactiveSince(budget, now)! };
   else if (months.length === 0) notice = budget.startMonth > `${ctx.year}-12` ? { kind: "starts", month: budget.startMonth } : { kind: "none" };
   return {
     budget, target, months, focus, inactive, notice,
-    projected: isProjected(current ?? budget.revisions[0]),
+    projected: isProjected((current ?? budget.revisions[0])!),
     amountInForce: (current ?? budget.revisions[0]!).amount,
-    limit, consumed, remainder, over,
-    overBy: over ? consumed! - limit! : 0,
-    percent,
+    limit: focus?.limit ?? null,
+    consumed: focus?.used ?? null,
+    remainder: focus?.periodRemainder ?? null,
+    over: focus?.over ?? false,
+    overBy: focus?.overBy ?? 0,
+    percent: focus?.percent ?? 0,
     openable: months.length > 0,
     reserved: [],
   };
@@ -177,16 +166,9 @@ export function budgetRows(budgets: readonly Budget[], categories: readonly Cate
     const target = targetOf(b, categories);
     return target ? [budgetRow(b, target, tracked.get(b.id), ctx)] : [];
   });
-  for (const row of rows) {
-    if (row.target.subcategoryId !== null || !row.focus || row.budget.period !== "month") continue;
-    // A category Budget gives up what its subcategory Budgets (projected, same currency, same month) still hold.
-    for (const sub of rows) {
-      if (sub.target.subcategoryId === null || sub.target.categoryId !== row.target.categoryId || sub.budget.currency !== row.budget.currency) continue;
-      const line = sub.months.find((m) => m.month === row.focus!.month);
-      if (!line || line.remainder === null || line.remainder <= 0 || !isProjected(inForce(sub.budget, line.month))) continue;
-      row.reserved.push({ name: sub.target.name, amount: line.remainder });
-    }
-  }
+  // What a category Budget gives up to its subcategory Budgets is the API's (`reserved` of the focus month): only the names are looked up here.
+  const names = new Map(rows.map((r) => [r.budget.id, r.target.name]));
+  for (const row of rows) row.reserved = (row.focus?.reserved ?? []).flatMap((r) => (names.has(r.budgetId) ? [{ name: names.get(r.budgetId)!, amount: r.amount }] : []));
   return sortRows(rows);
 }
 
@@ -205,14 +187,12 @@ export interface MonthRow {
 /** The twelve months of a year, for the chart and its table of values. */
 export function monthRows(row: BudgetRow, year: number, today: string): MonthRow[] {
   const now = monthOf(today);
-  const yearly = row.budget.period === "year";
   return Array.from({ length: 12 }, (_, i) => {
     const month = `${year}-${String(i + 1).padStart(2, "0")}`;
     const line = row.months.find((m) => m.month === month);
     if (!line) return { month, budget: null, actual: null, remainder: null, state: "none" as const };
-    const budget = yearly ? line.cumulative?.envelope ?? line.amount : line.amount;
-    const actual = yearly ? line.cumulative?.consumed ?? line.consumed : line.consumed;
-    const state: MonthState = actual > budget ? "over" : month === now ? "now" : month > now ? "future" : "past";
+    const { limit: budget, used: actual } = line;
+    const state: MonthState = line.over ? "over" : month === now ? "now" : month > now ? "future" : "past";
     return { month, budget, actual, remainder: line.remainder, state };
   });
 }
@@ -235,7 +215,7 @@ export function budgetsLostWith(budgets: readonly Budget[], category: CategoryNo
 
 /** "Groceries (€500.00/month)": a Budget as a sentence names it, the amount in force in `month` (the first revision when it has not started). */
 export function budgetLabel(budget: Budget, target: BudgetTarget, month: string, format: (minor: number, currency: string) => string, per: { month: string; year: string }): string {
-  const revision = inForce(budget, month) ?? budget.revisions[0]!;
+  const revision = revisionAt(budget.revisions, month) ?? budget.revisions[0]!;
   return `${targetText(target)} (${format(revision.amount, budget.currency)}${budget.period === "year" ? per.year : per.month})`;
 }
 

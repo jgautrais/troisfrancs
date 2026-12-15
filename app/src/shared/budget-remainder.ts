@@ -39,6 +39,22 @@ export interface TrackMonth {
   remainder: number | null;
   /** Yearly Budgets only: the consumed amount of the year up to this month, and the limit in force. */
   cumulative?: { consumed: number; envelope: number };
+  /** What the period is measured against: the amount in force (the limit of the whole year for a yearly Budget). */
+  limit: number;
+  /** What is used against `limit` at this month: the month's `consumed` (a yearly Budget: the year's cumulative up to the month). */
+  used: number;
+  /** `used` is above `limit`; refunds (a negative `used`) are never over. */
+  over: boolean;
+  /** `used - limit` when over, else 0. */
+  overBy: number;
+  /** 0 to 100, the fill of the bar: a negative or empty `used` fills nothing. */
+  percent: number;
+  /** Consumed over the whole period: the month's own, or for a yearly Budget the whole calendar year (the same on every month). */
+  periodConsumed: number;
+  /** What is left over the whole period, for the months that still have a remainder: the month's own, or for a yearly Budget the sum of its open months (the same on every month). Null when no month is open. */
+  periodRemainder: number | null;
+  /** A monthly category Budget: what the projected Budgets of its subcategories keep out of its remainder this month. Empty otherwise. */
+  reserved: { budgetId: string; amount: number }[];
 }
 
 const monthKey = (year: number, index: number) => `${String(year).padStart(4, "0")}-${String(index + 1).padStart(2, "0")}`;
@@ -122,15 +138,20 @@ export function trackBudgets(budgets: readonly TrackBudget[], consumed: Readonly
 
   // Subcategory Budgets first: they take nothing out of anything, and their remainders are deducted from the category's.
   const remainderOf = new Map<string, (number | null)[]>();
+  const reservedOf = new Map<string, { budgetId: string; amount: number }[][]>();
   for (const b of budgets) if (b.subcategoryId !== null) remainderOf.set(b.id, remainders(b, lines(b), none));
   for (const b of budgets) {
     if (b.subcategoryId !== null) continue;
     const deduction = Array<number>(12).fill(0);
+    const reserved = Array.from({ length: 12 }, () => [] as { budgetId: string; amount: number }[]);
+    reservedOf.set(b.id, reserved);
     for (const s of budgets) {
       if (s.subcategoryId === null || s.parentCategoryId !== b.categoryId || s.currency !== b.currency) continue;
       const rems = remainderOf.get(s.id)!;
       lines(s).forEach((l, i) => {
-        if (l && isProjected(l.revision) && rems[i] !== null) deduction[i] += rems[i]!;
+        if (!l || !isProjected(l.revision) || rems[i] === null) return;
+        deduction[i] += rems[i]!;
+        if (rems[i]! > 0) reserved[i].push({ budgetId: s.id, amount: rems[i]! });
       });
     }
     remainderOf.set(b.id, remainders(b, lines(b), deduction));
@@ -139,13 +160,27 @@ export function trackBudgets(budgets: readonly TrackBudget[], consumed: Readonly
   for (const b of budgets) {
     const used = spent(b);
     const rems = remainderOf.get(b.id)!;
+    const yearly = b.period === "year";
+    const yearConsumed = used.reduce((a, v) => a + v, 0);
+    const open = rems.filter((r): r is number => r !== null);
+    const yearRemainder = open.length ? open.reduce((a, v) => a + v, 0) : null;
     let running = 0;
     const out: TrackMonth[] = [];
     lines(b).forEach((l, i) => {
       running += used[i];
       if (!l) return;
-      const row: TrackMonth = { month: months[i], amount: l.revision.amount, consumed: used[i], remainder: rems[i] };
-      if (b.period === "year") row.cumulative = { consumed: running, envelope: l.revision.amount };
+      const limit = l.revision.amount;
+      const spentNow = yearly ? running : used[i];
+      const over = spentNow > limit;
+      const row: TrackMonth = {
+        month: months[i], amount: limit, consumed: used[i], remainder: rems[i],
+        limit, used: spentNow, over, overBy: over ? spentNow - limit : 0,
+        percent: spentNow <= 0 || limit <= 0 ? 0 : Math.min(100, Math.round((spentNow / limit) * 100)),
+        periodConsumed: yearly ? yearConsumed : used[i],
+        periodRemainder: yearly ? yearRemainder : rems[i],
+        reserved: yearly ? [] : (reservedOf.get(b.id)?.[i] ?? []),
+      };
+      if (yearly) row.cumulative = { consumed: running, envelope: limit };
       out.push(row);
     });
     result.set(b.id, out);

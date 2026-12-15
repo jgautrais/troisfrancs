@@ -79,9 +79,9 @@ test("monthly Budget: consumed counts every state, every account of the currency
   // The Budget starts this month: no line before.
   expect(b.months.map((m: any) => m.month)).toEqual(["2026-12"]);
   // 10000 + 5000 + 1000 - 2500
-  expect(decemberOf(b)).toEqual({ month: "2026-12", amount: 50000, consumed: 13500, remainder: 36500 });
+  expect(decemberOf(b)).toEqual({ month: "2026-12", amount: 50000, consumed: 13500, remainder: 36500, limit: 50000, used: 13500, over: false, overBy: 0, percent: 27, periodConsumed: 13500, periodRemainder: 36500, reserved: [] });
   const january = (await track(f.a, `year=2027&today=${TODAY}`)).body.budgets[0].months[0];
-  expect(january).toEqual({ month: "2027-01", amount: 50000, consumed: 0, remainder: 50000 });
+  expect(january).toEqual({ month: "2027-01", amount: 50000, consumed: 0, remainder: 50000, limit: 50000, used: 0, over: false, overBy: 0, percent: 0, periodConsumed: 0, periodRemainder: 50000, reserved: [] });
 });
 
 test("one Budget: the remainder of a category is lowered by its active, projected subcategory Budgets", async () => {
@@ -112,7 +112,7 @@ test("yearly Budget: cumulative sums, envelope, and a remainder counting the who
   const res = await track(f.a, `year=${YEAR}&today=${TODAY}`, made.id);
   const [b] = res.body.budgets;
   expect(b.months.map((m: any) => m.month)).toEqual(["2026-12"]);
-  expect(b.months[0]).toEqual({ month: "2026-12", amount: 120000, consumed: 10000, remainder: 80000, cumulative: { consumed: 40000, envelope: 120000 } });
+  expect(b.months[0]).toEqual({ month: "2026-12", amount: 120000, consumed: 10000, remainder: 80000, cumulative: { consumed: 40000, envelope: 120000 }, limit: 120000, used: 40000, over: false, overBy: 0, percent: 33, periodConsumed: 40000, periodRemainder: 80000, reserved: [] });
   // From 2027 it has a line each month, spread over 12 months in the horizon (the year has consumed nothing yet).
   const next = await track(f.a, `year=2027&today=${TODAY}`, made.id);
   expect(next.body.budgets[0].months.map((m: any) => m.remainder)).toEqual(Array(12).fill(10000));
@@ -161,7 +161,7 @@ test("dashboard variant: only the Budgets active now, with their target and the 
   expect(res.body.budgets.map((b: any) => b.id).sort()).toEqual([live.id, yearly.id].sort());
   const food12 = res.body.budgets.find((b: any) => b.id === live.id);
   expect(food12).toMatchObject({ categoryId: food.id, subcategoryId: null, startMonth: "2026-12", revisions: [{ month: "2026-12", amount: 50000, active: true }] });
-  expect(decemberOf(food12)).toEqual({ month: "2026-12", amount: 50000, consumed: 10000, remainder: 40000 });
+  expect(decemberOf(food12)).toMatchObject({ month: "2026-12", amount: 50000, consumed: 10000, remainder: 40000, limit: 50000, used: 10000, percent: 20, periodConsumed: 10000, periodRemainder: 40000 });
   expect(later.id).toBeDefined();
 });
 

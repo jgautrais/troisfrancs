@@ -126,3 +126,43 @@ test("nesting: the subcategory is deducted only on the months it is active", () 
   expect(track([parent, sub], {}, "2026-12-14", 2027).get("p")![0].remainder).toBe(50000);
   expect(track([parent, sub], {}).get("p")![11].remainder).toBe(30000);
 });
+
+test("a month states its limit, what is used against it, over, overBy and the fill of the bar", () => {
+  const m = track([budget("b")], { b: used({ 10: 33000, 11: 54500, 12: -2000 }) }, "2026-10-05").get("b")!;
+  const at = (month: string) => m.find((x) => x.month === month)!;
+  expect([at("2026-10").limit, at("2026-10").used, at("2026-10").over, at("2026-10").overBy, at("2026-10").percent]).toEqual([50000, 33000, false, 0, 66]);
+  expect([at("2026-11").over, at("2026-11").overBy, at("2026-11").percent]).toEqual([true, 4500, 100]);
+  // Refunds: empty bar, never over.
+  expect([at("2026-12").used, at("2026-12").over, at("2026-12").overBy, at("2026-12").percent]).toEqual([-2000, false, 0, 0]);
+});
+
+test("yearly: limit is the envelope, used the cumulative; the period figures cover the whole calendar year", () => {
+  const b = budget("y", { period: "year", revisions: [rev("2026-01", 120000)] });
+  const m = track([b], { y: used({ 1: 90000, 11: 10000, 12: 5000 }) }, "2026-11-10").get("y")!;
+  const nov = m.find((x) => x.month === "2026-11")!;
+  expect([nov.limit, nov.used, nov.percent, nov.over]).toEqual([120000, 100000, 83, false]);
+  // 120000 - 105000 = 15000 left, spread over November and December; the year consumed is the same on every month.
+  expect(m.map((x) => x.periodConsumed)).toEqual(Array(12).fill(105000));
+  expect(m.map((x) => x.periodRemainder)).toEqual(Array(12).fill(15000));
+});
+
+test("yearly: the period remainder is capped like the envelope, null when no month is open", () => {
+  const b = budget("y", { period: "year", revisions: [rev("2026-01", 1000)] });
+  expect(track([b], { y: used({ 3: -500 }) }).get("y")![0].periodRemainder).toBe(1000);
+  expect(track([b], {}, "2028-01-01", 2026).get("y")![0].periodRemainder).toBeNull();
+});
+
+test("monthly: the period figures are the month's own", () => {
+  const m = track([budget("b")], { b: used({ 12: 12000 }) }).get("b")!;
+  expect([m[11].periodConsumed, m[11].periodRemainder, m[0].periodConsumed, m[0].periodRemainder]).toEqual([12000, 38000, 0, null]);
+});
+
+test("a monthly category Budget lists what its projected subcategory Budgets keep, month by month", () => {
+  const parent = budget("p");
+  const kept = budget("s1", { categoryId: null, subcategoryId: "bread", parentCategoryId: "food", revisions: [rev("2026-01", 20000, { projected: true, accountId: "a" })] });
+  const measuring = budget("s2", { categoryId: null, subcategoryId: "fruit", parentCategoryId: "food", revisions: [rev("2026-01", 10000)] });
+  const m = track([parent, kept, measuring], { s1: used({ 12: 5000 }) });
+  expect(m.get("p")![11].reserved).toEqual([{ budgetId: "s1", amount: 15000 }]);
+  expect(m.get("p")![0].reserved).toEqual([]);
+  expect(m.get("s1")![11].reserved).toEqual([]);
+});

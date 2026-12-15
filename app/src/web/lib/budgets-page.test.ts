@@ -12,7 +12,14 @@ const categories: CategoryNode[] = [
 
 const rev = (month: string, amount: number, over: Partial<Budget["revisions"][number]> = {}) => ({ month, amount, active: true, projected: false, accountId: null, ...over });
 const budget = (over: Partial<Budget> = {}): Budget => ({ id: "b", categoryId: "food", subcategoryId: null, currency: "EUR", period: "month", startMonth: "2026-01", revisions: [rev("2026-01", 50000)], ...over });
-const line = (month: string, over: Partial<TrackMonth> = {}): TrackMonth => ({ month, amount: 50000, consumed: 0, remainder: null, ...over });
+/** A line as the API gives it: the derived figures follow the given amount, consumed and cumulative. */
+const line = (month: string, over: Partial<TrackMonth> = {}): TrackMonth => {
+  const base = { month, amount: 50000, consumed: 0, remainder: null, ...over };
+  const limit = base.cumulative?.envelope ?? base.amount;
+  const used = base.cumulative?.consumed ?? base.consumed;
+  const above = used > limit;
+  return { limit, used, over: above, overBy: above ? used - limit : 0, percent: used <= 0 || limit <= 0 ? 0 : Math.min(100, Math.round((used / limit) * 100)), periodConsumed: base.consumed, periodRemainder: base.remainder, reserved: [], ...base };
+};
 const tracked = (id: string, months: TrackMonth[], period: "month" | "year" = "month"): BudgetTracking => ({ id, currency: "EUR", period, months });
 const ctx = { year: 2026, today: TODAY };
 const rowOf = (b: Budget, t?: BudgetTracking, year = 2026) => budgetRow(b, targetOf(b, categories)!, t, { year, today: TODAY });
@@ -58,8 +65,8 @@ describe("budgetRow", () => {
     const row = rowOf(budget(), tracked("b", [line("2025-12", { consumed: 100 })]), 2025);
     expect(row.remainder).toBeNull();
   });
-  test("yearly: the cumulative against the envelope, the sum of the API's open remainders", () => {
-    const month = line("2026-12", { amount: 120000, consumed: 1000, remainder: 5000, cumulative: { consumed: 90000, envelope: 120000 } });
+  test("yearly: the cumulative against the envelope, the remainder of the whole period as the API gives it", () => {
+    const month = line("2026-12", { amount: 120000, consumed: 1000, remainder: 2000, periodRemainder: 5000, cumulative: { consumed: 90000, envelope: 120000 } });
     const early = line("2026-11", { amount: 120000, remainder: null, cumulative: { consumed: 80000, envelope: 120000 } });
     const row = rowOf(budget({ period: "year" }), tracked("b", [early, month], "year"));
     expect([row.limit, row.consumed, row.remainder, row.percent]).toEqual([120000, 90000, 5000, 75]);
@@ -109,7 +116,7 @@ describe("budgetRows", () => {
     year: 2026,
     horizon: "2027-12-31",
     budgets: [
-      tracked("f", [line("2026-12", { consumed: 10000, remainder: 10000 })]),
+      tracked("f", [line("2026-12", { consumed: 10000, remainder: 10000, reserved: [{ budgetId: "s", amount: 30000 }] })]),
       tracked("s", [line("2026-12", { amount: 30000, consumed: 0, remainder: 30000 })]),
       tracked("u", [line("2026-12", { consumed: 100, remainder: 49900 })]),
       tracked("o", [line("2026-12")]),
