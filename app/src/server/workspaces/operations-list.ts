@@ -4,6 +4,7 @@ import type { WorkspaceEnv } from "./routes";
 import { isValidDay as isDay } from "../../shared/day";
 import { PAGE_MAX } from "../../shared/pagination";
 import { ownsAccounts, parseAccountIds } from "./account-ids";
+import { budgetListLines } from "./budget-lines";
 
 export const OPERATIONS_PAGE_SIZE_DEFAULT = 50;
 export const OPERATIONS_PAGE_SIZE_MAX = 50;
@@ -78,7 +79,9 @@ export function operationsListRoutes() {
   routes.get("/:id/operations", async (c) => {
     const query = parseOperationsQuery(new URL(c.req.url).searchParams);
     const balance = new URL(c.req.url).searchParams.get("balance");
-    if (!query || (balance !== null && balance !== "no")) return c.json(invalid, 400);
+    // `today` (the browser's day) asks for the "Budget remaining" lines; a bad one is a 400, none means no line.
+    const today = new URL(c.req.url).searchParams.get("today") ?? undefined;
+    if (!query || (balance !== null && balance !== "no") || (today !== undefined && !isDay(today))) return c.json(invalid, 400);
     const scope = c.get("scope");
     if (query.accountIds !== undefined && !(await ownsAccounts(scope.accounts, query.accountIds))) {
       return c.json({ error: "account_not_found" }, 404);
@@ -100,8 +103,10 @@ export function operationsListRoutes() {
       query.subcategoryId === undefined &&
       query.type === undefined &&
       query.currency === undefined;
-    const { rows, total, dayTotals, hasRunningBalance } = await scope.operations.list({ ...query, runningBalance: wantsRunningBalance });
-    return c.json({ operations: rows, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
+    // Started now, awaited by `list` once the operations are counted.
+    const budgetLines = budgetListLines(scope, query, today);
+    const { rows, total, dayTotals, hasRunningBalance, budgetLines: lines } = await scope.operations.list({ ...query, runningBalance: wantsRunningBalance, budgetLines });
+    return c.json({ operations: rows, budgetLines: lines, total, dayTotals, page: query.page, pageSize: query.pageSize, hasRunningBalance });
   });
   return routes;
 }

@@ -55,8 +55,11 @@ export interface ProjectedRemainder {
   month: string;
   /** The last day of the month: the day the remainder is imputed to (Projected balance, Summary range, lists). */
   date: string;
-  /** Minor units, positive: money still to go out. Zero remainders are left out. */
+  /** Minor units: money still to go out; positive, except for the lists that ask for the spent Budgets (`withZero`). */
   amount: number;
+  /** The amount the remainder is counted against: the monthly amount in force, or the limit of the whole year for a yearly Budget. */
+  limit: number;
+  period: "month" | "year";
 }
 
 const lastDayOf = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -65,9 +68,9 @@ const lastDayOf = (month: string): string => new Date(Date.UTC(Number(month.slic
  * The remainders of the Projected Budgets (active, with a carrying account: a deleted account no longer carries) whose
  * imputation date falls between `from` and `to` (default: today). Each remainder is dated the last day of its month, so the
  * current month counts once it is over. Only the current month up to the horizon has any. Nothing is read, not even the
- * sums, when no Budget is Projected; `currency` and `accountIds` narrow what is computed and returned.
+ * sums, when no Budget is Projected; `currency` and `accountIds` narrow what is computed and returned. A spent Budget (remainder 0) is left out, unless `withZero` (the lists show it as "0").
  */
-export async function projectedRemainders(scope: WorkspaceScope, query: { today: string; from?: string; to: string; currency?: string; accountIds?: readonly string[] }): Promise<ProjectedRemainder[]> {
+export async function projectedRemainders(scope: WorkspaceScope, query: { today: string; from?: string; to: string; currency?: string; accountIds?: readonly string[]; withZero?: boolean }): Promise<ProjectedRemainder[]> {
   const from = query.from === undefined || query.from < query.today ? query.today : query.from;
   const horizon = horizonOf(query.today);
   const to = query.to < horizon ? query.to : horizon;
@@ -92,9 +95,9 @@ export async function projectedRemainders(scope: WorkspaceScope, query: { today:
       for (const row of tracking.get(b.id)!) {
         const date = lastDayOf(row.month);
         const revision = revisionAt(b.revisions, row.month);
-        if (row.remainder === null || row.remainder <= 0 || date < from || date > to || !revision || !isProjected(revision)) continue;
+        if (row.remainder === null || row.remainder < (query.withZero ? 0 : 1) || date < from || date > to || !revision || !isProjected(revision)) continue;
         if (query.accountIds !== undefined && !query.accountIds.includes(revision.accountId!)) continue;
-        out.push({ budgetId: b.id, accountId: revision.accountId!, currency: b.currency, categoryId: b.categoryId, subcategoryId: b.subcategoryId, parentCategoryId: b.parentCategoryId, month: row.month, date, amount: row.remainder });
+        out.push({ budgetId: b.id, accountId: revision.accountId!, currency: b.currency, categoryId: b.categoryId, subcategoryId: b.subcategoryId, parentCategoryId: b.parentCategoryId, month: row.month, date, amount: row.remainder, limit: row.amount, period: b.period });
       }
     }
   }

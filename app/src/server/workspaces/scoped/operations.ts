@@ -220,6 +220,48 @@ export interface OperationListQuery {
    * filters it can see in the request; `list` also drops it when a `payeeId` it was given applies (`hasRunningBalance`).
    */
   runningBalance: boolean;
+  /**
+   * The "Budget remaining" lines that pass the filters (already filtered by the caller; a promise, so they are computed while
+   * the operations are counted): they count in `total`, in the day
+   * sums and in the pagination. By date they sit before the operations of their day, whatever the direction; by amount or
+   * description they come after every operation, by date.
+   */
+  budgetLines?: Promise<readonly BudgetListLine[]>;
+}
+
+/**
+ * A "Budget remaining" line of a list: not an operation and never stored, the remainder of a Projected Budget in one month,
+ * dated the last day of the month. Built and filtered by `budget-lines.ts`; `list` only places it among the rows.
+ */
+export interface BudgetListLine {
+  /** `budget:<budget id>:<month>`: stable, never the id of an operation. */
+  id: string;
+  budgetId: string;
+  /** The carrying account. */
+  accountId: string;
+  accountName: string;
+  accountColor: string;
+  currency: string;
+  /** "YYYY-MM". */
+  month: string;
+  /** The last day of the month. */
+  date: string;
+  /** Minor units, positive: what the Budget still lets go out. */
+  remainder: number;
+  /** The amount it is counted against (the monthly amount, or the yearly envelope). */
+  limit: number;
+  period: "month" | "year";
+  /** The Budget's category; for a subcategory Budget, its category and the subcategory. */
+  categoryId: string | null;
+  subcategoryId: string | null;
+  categoryName: string | null;
+  categorySwatch: string | null;
+  subcategoryName: string | null;
+}
+
+/** A line of the page, with where it sits: `at` rows of the page come before it. */
+export interface BudgetPageLine extends BudgetListLine {
+  at: number;
 }
 
 export interface OperationListRow extends OperationView {
@@ -250,6 +292,8 @@ export interface OperationPage {
   dayTotals: Record<string, number | null>;
   /** Whether the rows carry their running balance: asked for, and no filter applied (an ignored `payeeId` is none). */
   hasRunningBalance: boolean;
+  /** The "Budget remaining" lines of this page (empty without any); `total` counts them with the rows. */
+  budgetLines: BudgetPageLine[];
 }
 
 const operationColumns = {
@@ -683,22 +727,57 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       const countInPage = Boolean(q.q);
       // The count of the rows is the count of the sides minus the hidden sides: the first stays an index-only count, the second
       // reads the (few) sides of transfers; a count with the test on `transfer_id` in its filter would read the heap of every row.
-      const countListed = async () => {
-        const [{ n: all }] = await db.select({ n: count() }).from(operation).where(where);
+      const countListed = async (extra?: SQL) => {
+        const [{ n: all }] = await db.select({ n: count() }).from(operation).where(and(where, extra));
         if (listed === where) return all;
-        const [{ n: merged }] = await db.select({ n: count() }).from(operation).where(and(where, hidden));
+        const [{ n: merged }] = await db.select({ n: count() }).from(operation).where(and(where, extra, hidden));
         return all - merged;
       };
+      // The "Budget remaining" lines are few and never stored: they are placed among the rows by counting the operations
+      // that come before each of them (the future side of the date index, a handful of rows), then the page asks the
+      // database for the operations that remain once the lines of the page and those before it are taken off.
+      const wantsLines = q.budgetLines !== undefined && !countInPage;
+      // The operations are counted while the lines are computed.
+      const pendingTotal = wantsLines ? countListed() : undefined;
+      const lines = wantsLines ? [...(await q.budgetLines!)].sort((a, b) => (q.sort === "date" && q.dir === "desc" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || a.id.localeCompare(b.id)) : [];
+      const opsTotal = pendingTotal === undefined ? undefined : await pendingTotal;
+      const placed: { line: BudgetListLine; position: number }[] = [];
+      const first = (q.page - 1) * q.pageSize;
+      let opsOffset = first;
+      let opsLimit = q.pageSize;
+      if (lines.length > 0) {
+        // The lines are dated from today on: one grouped count of the operations from the first of them (the future side of
+        // the date index) gives the rank of each line, without a query per line.
+        const perDate = new Map<string, number>();
+        if (q.sort === "date") {
+          const firstDate = lines.reduce((min, l) => (l.date < min ? l.date : min), lines[0].date);
+          for (const d of await db.select({ date: operation.date, n: count() }).from(operation).where(and(listed, gte(operation.date, firstDate))).groupBy(operation.date)) perDate.set(d.date, d.n);
+        }
+        const dates = [...perDate.keys()].sort();
+        const rankOf = (date: string): number => {
+          if (q.sort !== "date") return opsTotal!;
+          // Operations of the same day come after the line, whatever the direction.
+          if (q.dir === "desc") return dates.filter((d) => d > date).reduce((sum, d) => sum + perDate.get(d)!, 0);
+          return opsTotal! - dates.filter((d) => d >= date).reduce((sum, d) => sum + perDate.get(d)!, 0);
+        };
+        lines.forEach((line, i) => placed.push({ line, position: rankOf(line.date) + i }));
+        const before = placed.filter((p) => p.position < first).length;
+        opsOffset = first - before;
+        opsLimit = q.pageSize - placed.filter((p) => p.position >= first && p.position < first + q.pageSize).length;
+      }
+      const pageLines: BudgetPageLine[] = placed
+        .filter((p) => p.position >= first && p.position < first + q.pageSize)
+        .map((p, k) => ({ ...p.line, at: p.position - first - k }));
       const page = db
         .select({ id: operation.id, matches: countInPage ? sql<number>`(count(*) over ())::int`.as("matches") : sql<number>`0`.as("matches") })
         .from(operation)
         .where(listed)
         .orderBy(...ordering)
-        .limit(q.pageSize)
-        .offset((q.page - 1) * q.pageSize)
+        .limit(Math.max(1, opsLimit))
+        .offset(opsOffset)
         .as("page");
       // The microseconds of `created_at` do not survive a JS Date: it travels as text.
-      const rows = await db
+      const rows = opsLimit <= 0 ? [] : await db
         .select({
           ...viewColumns,
           createdAt: sql<string>`${operation.createdAt}::text`,
@@ -721,15 +800,26 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         .where(eq(operation.workspaceId, workspaceId))
         .orderBy(...ordering);
       // Past the last page there is no row to carry the window count: count then.
-      const n = countInPage && rows.length > 0 ? rows[0].matches : await countListed();
+      const n = opsTotal ?? (countInPage && rows.length > 0 ? rows[0].matches : await countListed());
       const dayTotals: Record<string, number | null> = {};
-      if (q.sort === "date" && rows.length > 0) {
+      if (q.sort === "date" && (rows.length > 0 || pageLines.length > 0)) {
+        const dates = [...new Set([...rows.map((r) => r.date), ...pageLines.map((l) => l.date)])];
         const days = await db
           .select({ date: operation.date, total: sql<string>`sum(${operation.amount})::text`, accounts: sql<number>`count(distinct ${operation.accountId})::int` })
           .from(operation)
-          .where(and(where, inArray(operation.date, [...new Set(rows.map((r) => r.date))])))
+          .where(and(where, inArray(operation.date, dates)))
           .groupBy(operation.date);
         for (const d of days) dayTotals[d.date] = d.accounts === 1 ? sumToInteger(d.total) : null;
+        // A day with a line: the line counts in the sum (as the remainder counts in the Summary cell), and in the accounts of the day.
+        const lineDates = dates.filter((d) => lines.some((l) => l.date === d));
+        if (lineDates.length > 0) {
+          const accountsOf = await db.select({ date: operation.date, accountId: operation.accountId }).from(operation).where(and(where, inArray(operation.date, lineDates))).groupBy(operation.date, operation.accountId);
+          for (const date of lineDates) {
+            const onDay = lines.filter((l) => l.date === date);
+            const accounts = new Set([...accountsOf.filter((a) => a.date === date).map((a) => a.accountId), ...onDay.map((l) => l.accountId)]);
+            dayTotals[date] = accounts.size === 1 ? (dayTotals[date] ?? 0) - onDay.reduce((a, l) => a + l.remainder, 0) : null;
+          }
+        }
       }
       let balances: (number | null)[] = rows.map(() => null);
       const hasRunningBalance = q.runningBalance && single !== undefined && !payeeApplied;
@@ -756,8 +846,9 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         balances = rows.map((r) => byId.get(r.id) ?? null);
       }
       return {
-        total: n,
+        total: n + lines.length,
         dayTotals,
+        budgetLines: pageLines,
         hasRunningBalance,
         rows: rows.map(({ createdAt: _createdAt, openingBalance: _openingBalance, matches: _matches, ...r }, i) => {
           const view = toView(r);

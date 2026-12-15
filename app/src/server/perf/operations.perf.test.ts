@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
 import { createTestDatabase, serverUrl } from "../test-db";
+import { budgetListLines } from "../workspaces/budget-lines";
 import { projectedRemainders, trackBudgets, withRemainders } from "../workspaces/budget-tracking";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
@@ -73,6 +74,11 @@ perf(
 
       const list = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(big), ...query });
       const workspaceList = (query: Partial<OperationListQuery>) => () => scope.operations.list({ ...base(undefined), ...query });
+      // The list as the route answers it: the "Budget remaining" lines (two Projected Budgets, one of them yearly) are placed among the rows.
+      const withLines = (account: string | undefined, query: Partial<OperationListQuery>) => () => {
+        const full = { ...base(account), ...query };
+        return scope.operations.list({ ...full, budgetLines: budgetListLines(scope, full, PERF_TODAY) });
+      };
       // A category to delete per run: some uncategorised operations are filed under it first (outside the timing) and
       // go back to none when it is deleted, so every run measures the same deletion.
       let spare = 0;
@@ -193,6 +199,12 @@ perf(
           const [series, remainders] = await Promise.all([scope.operations.summary({ from: day(-30), to: day(335), currency: "EUR" }), projectedRemainders(scope, { today: PERF_TODAY, from: day(-30), to: day(335), currency: "EUR" })]);
           return withRemainders(series.rows, remainders);
         }, true],
+        ["table with Budget lines: date desc, page 1, whole workspace", withLines(undefined, { to: day(31) }), true],
+        ["table with Budget lines: date asc, page 100, whole workspace", withLines(undefined, { dir: "asc", page: 100, to: day(31) }), true],
+        // No upper date: the lines run to the horizon (two calendar years of consumption to read for the yearly Budget): reported only.
+        ["table with Budget lines: date desc, no upper date, whole workspace", withLines(undefined, {}), false],
+        ["table with Budget lines: account, date desc, up to the end of next month", withLines(big, { to: day(60) }), true],
+        ["table with Budget lines: sort amount desc, whole workspace", withLines(undefined, { sort: "amount" }), true],
         ["table date desc, page 1, total, three accounts", workspaceList({ accountIds: selection }), true],
         ["table sort amount desc, three accounts", workspaceList({ accountIds: selection, sort: "amount" }), true],
         ["summary: years and currencies (facets)", () => scope.operations.summaryFacets(), true],
