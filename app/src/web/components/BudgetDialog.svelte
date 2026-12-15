@@ -16,10 +16,13 @@
     type BudgetField,
     type BudgetFields,
   } from "../lib/budget-form";
-  import type { CategoryNode } from "../lib/category-manage";
+  import { NOT_FILED, type CategoryNode, type Filing } from "../lib/category-manage";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
+  import AccountPicker from "./AccountPicker.svelte";
   import AmountInput from "./AmountInput.svelte";
+  import CategoryPicker from "./CategoryPicker.svelte";
+  import CurrencyPicker from "./CurrencyPicker.svelte";
 
   /**
    * Creates (`budget` absent) or edits a Budget, in the bottom sheet of the operation dialog (DESIGN.md, "Create and edit dialog").
@@ -60,12 +63,11 @@
 
   const editing = initial !== undefined;
   const target = $derived(initial ? targetOf(initial, categories) : null);
-  const chosen = $derived.by(() => {
-    if (f.target === "") return null;
-    const sub = f.target.startsWith("s:");
-    const key = f.target.slice(2);
-    const category = categories.find((c) => (sub ? c.subcategories.some((s) => s.id === key) : c.id === key));
-    return category ? { swatch: category.swatch } : null;
+  // The category field is the picker of the operation dialog: a category or one of its subcategories (a category Budget or a subcategory one).
+  let tree = $state<CategoryNode[] | null>(untrack(() => [...categories]));
+  let filing = $state<Filing>(NOT_FILED);
+  $effect(() => {
+    f.target = filing.subcategoryId ? `s:${filing.subcategoryId}` : filing.categoryId ? `c:${filing.categoryId}` : "";
   });
   const currencyAccounts = $derived(accounts.filter((a) => a.currency === f.currency));
   const months = $derived(monthChoices(today, initial?.startMonth));
@@ -184,28 +186,17 @@
           <p id={id("category")} class="ro" tabindex="-1"><span class="dot" style:background-color={swatchColor(target.swatch)} aria-hidden="true"></span><span class="ro-text">{targetText(target)}</span></p>
           <p class="hint">{m.budget_locked_hint()}</p>
         {:else}
-          <div class="catpick">
-            {#if chosen}<span class="dot" style:background-color={swatchColor(chosen.swatch)} aria-hidden="true"></span>{/if}
-            <select id={id("category")} class="input" bind:value={f.target} aria-invalid={errorOf("category") ? "true" : undefined} aria-describedby={errorOf("category") ? id("category-error") : undefined} data-invalid={errorOf("category") ? "true" : undefined}>
-              <option value="">{m.budget_choose_category()}</option>
-              {#each categories as c (c.id)}
-                <option value="c:{c.id}">{c.name}</option>
-                {#each c.subcategories as s (s.id)}<option value="s:{s.id}">↳ {s.name}</option>{/each}
-              {/each}
-            </select>
-          </div>
+          <CategoryPicker id={id("category")} {workspaceId} bind:tree bind:filing recent={[]} initialMark={null} invalid={errorOf("category") !== undefined} describedBy={errorOf("category") ? id("category-error") : undefined} />
         {/if}
         {#if errorOf("category")}<p id={id("category-error")} class="error" role="alert"><span aria-hidden="true">▲ </span>{text(errorOf("category")!.key, { currency: f.currency })}</p>{/if}
       </div>
 
       <div class="field">
-        <label class="label" for={id("currency")}>{m.budget_field_currency()}</label>
         {#if initial}
+          <span class="label" id={id("currency-label")}>{m.budget_field_currency()}</span>
           <p id={id("currency")} class="ro" tabindex="-1">{initial.currency}</p>
         {:else}
-          <select id={id("currency")} class="input" value={f.currency} onchange={(e) => chooseCurrency(e.currentTarget.value)}>
-            {#each currencies.length ? currencies : ["EUR"] as code (code)}<option value={code}>{code}</option>{/each}
-          </select>
+          <CurrencyPicker id={id("currency")} label={m.budget_field_currency()} only={currencies.length ? currencies : undefined} value={f.currency} onchoose={chooseCurrency} />
         {/if}
       </div>
 
@@ -238,10 +229,11 @@
         {#if f.projected}
           <div class="field">
             <label class="label" for={id("account")}>{m.budget_field_account()}</label>
-            <select id={id("account")} class="input" bind:value={f.accountId} aria-invalid={errorOf("account") ? "true" : undefined} aria-describedby={errorOf("account") ? id("account-error") : undefined} data-invalid={errorOf("account") ? "true" : undefined}>
-              {#if currencyAccounts.length === 0}<option value="" disabled selected>{m.budget_no_account({ currency: f.currency })}</option>{/if}
-              {#each currencyAccounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-            </select>
+            {#if currencyAccounts.length === 0}
+              <p id={id("account")} class="ro" tabindex="-1">{m.budget_no_account({ currency: f.currency })}</p>
+            {:else}
+              <AccountPicker id={id("account")} accounts={currencyAccounts} bind:value={() => f.accountId ?? "", (v) => (f.accountId = v)} invalid={errorOf("account") !== undefined} describedBy={errorOf("account") ? id("account-error") : undefined} />
+            {/if}
             {#if errorOf("account")}<p id={id("account-error")} class="error" role="alert"><span aria-hidden="true">▲ </span>{text(errorOf("account")!.key)}</p>{/if}
           </div>
         {/if}
@@ -283,8 +275,6 @@
 <style>
   .bd-body { align-content: start; }
   .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-  .catpick { display: flex; align-items: center; gap: var(--space-2); }
-  .catpick select { flex: 1 1 auto; min-width: 0; }
   .ro { display: flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; margin: 0; padding: var(--space-2) var(--space-3); color: var(--ink); background: var(--bg-sunken); border: 1px dashed var(--line-input); border-radius: var(--radius); }
   .ro-text { min-width: 0; overflow-wrap: anywhere; }
   .hint { margin: 0; font-size: var(--text-xs); color: var(--ink-muted); }

@@ -797,7 +797,6 @@
   "budget_reminder_spent_year": "Spent (year)",
   "budget_reminder_remaining": "Remaining",
   "budget_field_category": "Category",
-  "budget_choose_category": "Choose a category",
   "budget_locked_hint": "Set at creation: to change it, create a new Budget.",
   "budget_field_currency": "Currency",
   "budget_field_period": "Period",

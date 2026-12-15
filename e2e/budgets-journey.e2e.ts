@@ -35,6 +35,11 @@ async function post(page: Page, path: string, data: unknown) {
 }
 
 const sheet = (page: Page) => page.locator("dialog.sheet");
+/** The category selector of the dialog (the one of the operation dialog): open it, choose the row that starts with `name`. */
+async function chooseCategory(page: Page, name: string) {
+  await sheet(page).getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
 
 async function setAmount(dialog: import("@playwright/test").Locator, digits: string) {
   const field = dialog.locator("#budget-amount");
@@ -54,7 +59,7 @@ test("a projected Budget from creation to deletion: page, list line, projected b
 
     // Creation: monthly, included in the projected balance, carried by the only account.
     await page.getByTestId("add-budget").click();
-    await sheet(page).getByLabel("Category").selectOption({ label: "Groceries" });
+    await chooseCategory(page, "Groceries");
     await setAmount(sheet(page), "50000");
     await sheet(page).getByText("Include in projected balance").click();
     await expect(sheet(page).getByLabel("Carrying account")).toBeVisible();

@@ -5,11 +5,11 @@
   import { nextIndex } from "../lib/workspace-menu";
 
   /** Search field plus a listbox (ARIA combobox, list always shown): arrows move, Enter chooses. */
-  let { id, label, value, onchoose }: { id: string; label: string; value: string; onchoose: (code: string) => void } = $props();
+  let { id, label, value, onchoose, only }: { id: string; label: string; value: string; onchoose: (code: string) => void; /** Offer these codes only (the currencies of the accounts, for a Budget). */ only?: readonly string[] } = $props();
 
   let query = $state("");
   let active = $state(0);
-  const all = $derived(currencyOptions(currentLocale.value));
+  const all = $derived(currencyOptions(currentLocale.value).filter((o) => only === undefined || only.includes(o.code)));
   const shown = $derived(filterCurrencies(all, query));
   const optionId = (code: string) => `${id}-opt-${code}`;
   const activeId = $derived(shown[active] ? optionId(shown[active].code) : undefined);

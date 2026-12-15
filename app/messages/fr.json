@@ -797,7 +797,6 @@
   "budget_reminder_spent_year": "Consommé (année)",
   "budget_reminder_remaining": "Reste",
   "budget_field_category": "Catégorie",
-  "budget_choose_category": "Choisir une catégorie",
   "budget_locked_hint": "Fixé à la création : pour en changer, créez un nouveau Budget.",
   "budget_field_currency": "Devise",
   "budget_field_period": "Périodicité",

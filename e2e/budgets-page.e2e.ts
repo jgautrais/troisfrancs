@@ -50,6 +50,11 @@ async function setAmount(dialog: import("@playwright/test").Locator, digits: str
 }
 
 const sheet = (page: Page) => page.locator("dialog.sheet");
+/** The category selector of the dialog (the one of the operation dialog): open it, choose the row that starts with `name`. */
+async function chooseCategory(page: Page, name: string) {
+  await sheet(page).getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
 
 test("empty page, creation, closed and open row, revision, turning off and deletion", async ({ browser }) => {
   test.setTimeout(120_000 * slow);
@@ -68,7 +73,7 @@ test("empty page, creation, closed and open row, revision, turning off and delet
     // An empty form: the errors sit under their fields.
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page).getByText("Choose a category.")).toBeVisible();
-    await sheet(page).getByLabel("Category").selectOption({ label: "Groceries" });
+    await chooseCategory(page, "Groceries");
     await setAmount(sheet(page), "50000");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page)).toHaveCount(0);
@@ -103,7 +108,7 @@ test("empty page, creation, closed and open row, revision, turning off and delet
 
     // A second Budget on the same category and currency is refused under the field.
     await page.getByTestId("add-budget").click();
-    await sheet(page).getByLabel("Category").selectOption({ label: "Groceries" });
+    await chooseCategory(page, "Groceries");
     await setAmount(sheet(page), "100");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page).getByText("A Budget already exists for this category in EUR.")).toBeVisible();
@@ -194,6 +199,10 @@ test("another user's workspace is not found, and 390 px has no horizontal scroll
     await row.getByRole("button", { expanded: false }).click();
     await expect(row.getByRole("table")).toBeVisible();
     expect(await a.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The table of values neither scrolls nor loses the state: the Status column is gone, the state sits under the month.
+    expect(await row.locator(".tbl-wrap").evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(row.getByRole("columnheader", { name: "Status" })).toHaveCount(0);
+    await expect(row.locator("tr[data-over] .m-state")).toContainText("Over");
     await row.getByRole("button", { name: /^Edit the Budget/ }).click();
     expect(await a.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   } finally {
