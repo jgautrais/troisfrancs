@@ -7,6 +7,7 @@
   import { latestOnly } from "../lib/latest";
   import { budgetsPath } from "../lib/routes";
   import BudgetRow from "./BudgetRow.svelte";
+  import BudgetTable from "./BudgetTable.svelte";
 
   /**
    * The "Budgets" section of the home page (DESIGN.md, "Budgets on the home page"): the active Budgets of the current year, one card
@@ -60,19 +61,11 @@
       {#each groups as group (group.currency)}
         <div class="bgroup" data-currency={group.currency}>
           <h3 class="bcur">{group.currency}</h3>
-          <div class="brow-head" aria-hidden="true">
-            <span class="h-name">{m.budget_col_category()}</span>
-            <span>{m.budget_col_period()}</span>
-            <span class="r">{m.budget_col_limit()}</span>
-            <span class="r">{m.budget_col_spent()}</span>
-            <span></span>
-            <span class="r">{m.budget_col_remaining()}</span>
-          </div>
-          <ul class="btable" aria-label={m.home_budgets_list_label({ currency: group.currency, count: group.rows.length })}>
+          <BudgetTable label={m.home_budgets_list_label({ currency: group.currency, count: group.rows.length })}>
             {#each group.rows as row (row.budget.id)}
               <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} href={budgetsPath(workspaceId)} />
             {/each}
-          </ul>
+          </BudgetTable>
         </div>
       {/each}
       <p class="ball"><a href={budgetsPath(workspaceId)}>{m.home_budgets_all()}</a></p>
@@ -83,13 +76,6 @@
 <style>
   .bgroup { min-width: 0; margin-bottom: var(--space-4); }
   .bcur { margin: 0 0 var(--space-1); padding-bottom: var(--space-1); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); border-bottom: 1px solid var(--line); }
-  .btable { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
-  .brow-head { display: grid; grid-template-columns: minmax(10rem, 1.7fr) 11rem 8.5rem 6.5rem 8rem 7rem; align-items: center; column-gap: var(--space-3); min-height: 2.25rem; padding: var(--space-1) var(--space-2); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); background: var(--bg-sunken); border-bottom: 1px solid var(--line); }
-  .h-name { padding-left: 1.5rem; }
-  .r { text-align: right; }
-  @media (max-width: 62rem) {
-    .brow-head { display: none; }
-  }
   .ball { margin: 0; font-size: var(--text-sm); }
   .ball a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); text-underline-offset: 2px; }
 </style>

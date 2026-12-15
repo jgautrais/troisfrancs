@@ -1,6 +1,6 @@
 import { isValidDay } from "../../shared/day";
 import { horizonOf } from "../../shared/recurrence";
-import { isProjected, revisionAt, type TrackBudget, type TrackMonth, trackBudgets as compute } from "../../shared/budget-remainder";
+import { isProjected, revisionAt, type TrackBudget, type TrackMonth, trackBudgets as trackMonths } from "../../shared/budget-remainder";
 import type { BudgetView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
@@ -20,6 +20,12 @@ export interface BudgetTracking {
   horizon: string;
   /** The Budgets with at least one line in the year (all of them when one Budget is asked for). */
   budgets: BudgetTrackingView[];
+}
+
+/** The Budgets as the calculation reads them: a subcategory Budget knows its category (what nests it under a category Budget). */
+async function withParentCategory(scope: WorkspaceScope, budgets: readonly BudgetView[]): Promise<TrackBudget[]> {
+  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
+  return budgets.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
 }
 
 const pad = (year: number) => String(year).padStart(4, "0");
@@ -81,8 +87,7 @@ export async function projectedRemainders(scope: WorkspaceScope, query: { today:
   // A Budget that is never Projected neither counts nor deducts anything from another one.
   const budgets = all.filter((b) => b.revisions.some(isProjected));
   if (budgets.length === 0) return [];
-  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
-  const tracked: TrackBudget[] = budgets.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
+  const tracked = await withParentCategory(scope, budgets);
   const fromYear = Number(from.slice(0, 4));
   const toYear = Number(to.slice(0, 4));
   // Monthly Budgets only need the months still open: reading from the first of the current month spares the scan of the year, which a yearly Budget needs (it counts the whole calendar year).
@@ -90,7 +95,7 @@ export async function projectedRemainders(scope: WorkspaceScope, query: { today:
   const consumed = await consumedByBudget(scope, tracked, fromYear, toYear, since);
   const out: ProjectedRemainder[] = [];
   for (let year = fromYear; year <= toYear; year++) {
-    const tracking = compute(tracked, consumed.get(year)!, year, query.today);
+    const tracking = trackMonths(tracked, consumed.get(year)!, year, query.today);
     for (const b of tracked) {
       for (const row of tracking.get(b.id)!) {
         const date = lastDayOf(row.month);
@@ -118,11 +123,10 @@ export async function trackBudgets(scope: WorkspaceScope, input: { year?: string
   const today = input.today;
   const all = await scope.budgets.list();
   if (input.budgetId !== undefined && !all.some((b) => b.id === input.budgetId)) return fail("budget_not_found", 404);
-  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
-  const tracked: TrackBudget[] = all.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
+  const tracked = await withParentCategory(scope, all);
 
   const consumed = (await consumedByBudget(scope, tracked, year, year)).get(year)!;
-  const tracking = compute(tracked, consumed, year, today);
+  const tracking = trackMonths(tracked, consumed, year, today);
   const budgets = tracked
     .filter((b) => (input.budgetId === undefined ? tracking.get(b.id)!.length > 0 : b.id === input.budgetId))
     .map((b) => ({ id: b.id, currency: b.currency, period: b.period, months: tracking.get(b.id)! }));
@@ -151,9 +155,8 @@ export async function trackActiveBudgets(scope: WorkspaceScope, input: { today?:
   const year = Number(today.slice(0, 4));
   const month = today.slice(0, 7);
   const all = await scope.budgets.list();
-  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
-  const tracked: TrackBudget[] = all.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
-  const tracking = compute(tracked, (await consumedByBudget(scope, tracked, year, year)).get(year)!, year, today);
+  const tracked = await withParentCategory(scope, all);
+  const tracking = trackMonths(tracked, (await consumedByBudget(scope, tracked, year, year)).get(year)!, year, today);
   const budgets = all
     .filter((b) => revisionAt(b.revisions, month)?.active === true && tracking.get(b.id)!.length > 0)
     .map((b) => ({ ...b, months: tracking.get(b.id)! }));

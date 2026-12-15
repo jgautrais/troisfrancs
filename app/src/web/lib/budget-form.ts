@@ -1,4 +1,5 @@
-import { inForce, isProjected, type Budget } from "./budgets-page";
+import { isProjected, revisionAt } from "../../shared/budget-remainder";
+import type { Budget } from "./budgets-page";
 
 /** The values of the Budget dialog. */
 export interface BudgetFields {
@@ -43,7 +44,7 @@ export const categoryTargetKey = (budget: Pick<Budget, "categoryId" | "subcatego
 
 /** The fields of an existing Budget at the month of effect: what is in force then (the first revision when it has not started). */
 export function fieldsOf(budget: Budget, month: string): BudgetFields {
-  const revision = inForce(budget, month) ?? budget.revisions[0]!;
+  const revision = revisionAt(budget.revisions, month) ?? budget.revisions[0]!;
   return {
     target: categoryTargetKey(budget),
     currency: budget.currency,

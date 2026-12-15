@@ -13,6 +13,7 @@
   import BudgetDeleteDialog from "../components/BudgetDeleteDialog.svelte";
   import BudgetDialog from "../components/BudgetDialog.svelte";
   import BudgetRow from "../components/BudgetRow.svelte";
+  import BudgetTable from "../components/BudgetTable.svelte";
   import Toast from "../components/Toast.svelte";
 
   /** `oncount` tells the header menu how many Budgets there are, so it never counts them again. */
@@ -174,26 +175,18 @@
   {:else}
     <p class="help">{m.budget_page_help()} <span class="total">{count(budgets.length)}</span></p>
     <div class="register">
-      <div class="brow-head" aria-hidden="true">
-        <span class="h-name">{m.budget_col_category()}</span>
-        <span>{m.budget_col_period()}</span>
-        <span class="r">{m.budget_col_limit()}</span>
-        <span class="r">{m.budget_col_spent()}</span>
-        <span></span>
-        <span class="r">{m.budget_col_remaining()}</span>
-      </div>
-      <ul class="btable" aria-label={m.budget_list_label({ count: active.length })}>
+      <BudgetTable label={m.budget_list_label({ count: active.length })}>
         {#each active as row (row.budget.id)}
           <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
         {/each}
-      </ul>
+      </BudgetTable>
       {#if inactive.length > 0}
         <h2 class="group">{m.budget_inactive_group({ count: inactive.length })}</h2>
-        <ul class="btable" aria-label={m.budget_inactive_list_label({ count: inactive.length })}>
+        <BudgetTable label={m.budget_inactive_list_label({ count: inactive.length })} head={false}>
           {#each inactive as row (row.budget.id)}
             <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
           {/each}
-        </ul>
+        </BudgetTable>
       {/if}
     </div>
   {/if}
@@ -236,12 +229,5 @@
   .empty .muted { margin: 0 0 var(--space-3); max-width: 32rem; font-size: var(--text-sm); }
 
   .register { min-width: 0; }
-  .btable { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
-  .brow-head { display: grid; grid-template-columns: minmax(10rem, 1.7fr) 11rem 8.5rem 6.5rem 8rem 7rem; align-items: center; column-gap: var(--space-3); min-height: 2.25rem; padding: var(--space-1) var(--space-2); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); background: var(--bg-sunken); border-bottom: 1px solid var(--line); }
-  .h-name { padding-left: 1.5rem; }
-  .r { text-align: right; }
   .group { margin: var(--space-5) 0 var(--space-2); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
-  @media (max-width: 62rem) {
-    .brow-head { display: none; }
-  }
 </style>

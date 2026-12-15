@@ -1,5 +1,6 @@
 import { isCurrencyCode } from "../../shared/currency";
 import { isValidDay } from "../../shared/day";
+import { revisionAt } from "../../shared/budget-remainder";
 import { isValidMinor, MAX_MINOR } from "../../shared/money";
 import type { BudgetRevisionFields, BudgetView, ScopeQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
@@ -86,9 +87,6 @@ export async function getBudget(scope: WorkspaceScope, id: string): Promise<Outc
   return found ? { ok: true, value: found } : fail("budget_not_found", 404);
 }
 
-/** The revision in force in `month`: the latest one at or before it. */
-export const inForce = (budget: BudgetView, month: string) => [...budget.revisions].reverse().find((r) => r.month <= month);
-
 /**
  * Creates a Budget and its first revision, at the start month: the current month (from the browser's `today`) or a
  * future one. `projected` without an account takes the first account of the currency.
@@ -150,7 +148,7 @@ export async function reviseBudget(scope: WorkspaceScope, id: string, input: Bud
     const current = await q.budgets.get(id);
     if (!current) return fail("budget_not_found", 404);
     if (month < current.startMonth) return fail("month_before_start");
-    const base = inForce(current, month)!;
+    const base = revisionAt(current.revisions, month)!;
     const nextProjected = projected ?? base.projected;
     // Turning the projection on without naming an account takes the default one; keeping it on keeps the account.
     const asked = accountGiven ? accountId : base.projected && nextProjected ? base.accountId : undefined;

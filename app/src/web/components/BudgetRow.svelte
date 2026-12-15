@@ -138,7 +138,7 @@
 <style>
   .bitem { min-width: 0; border-bottom: 1px solid var(--line); }
   .bitem[data-open] { background: var(--bg-card); border-left: 3px solid var(--ink); }
-  .brow { position: relative; display: grid; grid-template-columns: minmax(10rem, 1.7fr) 11rem 8.5rem 6.5rem 8rem 7rem; align-items: center; column-gap: var(--space-3); min-height: 2.75rem; padding: var(--space-1) var(--space-2); }
+  .brow { position: relative; display: grid; grid-template-columns: var(--budget-cols); align-items: center; column-gap: var(--space-3); min-height: 2.75rem; padding: var(--space-1) var(--space-2); }
   .brow:hover { background: var(--bg-active); }
   .br-toggle { display: flex; align-items: flex-start; gap: var(--space-1); width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--ink); text-align: left; cursor: pointer; background: transparent; border: 0; }
   .br-linked { cursor: default; }

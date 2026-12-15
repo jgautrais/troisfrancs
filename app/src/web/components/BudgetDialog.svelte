@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
+  import { revisionAt } from "../../shared/budget-remainder";
   import { formatAmount } from "../../shared/money";
   import type { AccountWithBalances } from "../lib/accounts";
   import { createBudget, fetchBudgetTracking, reviseBudget } from "../lib/budgets-api";
-  import { budgetErrorKey, formatMonth, inForce, monthOf, targetOf, targetText, type Budget } from "../lib/budgets-page";
+  import { budgetErrorKey, formatMonth, monthOf, targetOf, targetText, type Budget } from "../lib/budgets-page";
   import {
     createBody,
     defaultAccount,
@@ -81,7 +82,7 @@
       .then((out) => {
         const line = out?.budgets[0]?.months.find((x) => x.month === now);
         const yearly = initial.period === "year";
-        const revision = inForce(initial, now) ?? initial.revisions[0]!;
+        const revision = revisionAt(initial.revisions, now) ?? initial.revisions[0]!;
         reminder = {
           amount: revision.amount,
           consumed: line ? (yearly ? (line.cumulative?.consumed ?? line.consumed) : line.consumed) : null,
@@ -89,7 +90,7 @@
         };
       })
       .catch(() => {
-        const revision = inForce(initial, now) ?? initial.revisions[0]!;
+        const revision = revisionAt(initial.revisions, now) ?? initial.revisions[0]!;
         reminder = { amount: revision.amount, consumed: null, remainder: null };
       });
   });
