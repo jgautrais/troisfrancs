@@ -74,8 +74,8 @@ interface Line {
  * `today` is "YYYY-MM-DD", the browser's.
  *
  * Rules:
- * - monthly: `max(0, amount - consumed - remainders of nested Budgets)`;
- * - yearly: `max(0, limit - consumed over the year - remainders of nested Budgets)`, spread evenly over the open months
+ * - monthly: `min(amount, max(0, amount - consumed - remainders of nested Budgets))`: refunds never lift it above the amount;
+ * - yearly: `min(limit, max(0, limit - consumed over the year - remainders of nested Budgets))`, spread evenly over the open months
  *   (the first open month, the current one in the current year, takes the extra minor units). The limit is the amount in
  *   force in the first open month; consumption counts the whole calendar year.
  * - only the current month and later ones up to the horizon of the Schedules have a remainder; a month where the Budget is
@@ -101,7 +101,7 @@ export function trackBudgets(budgets: readonly TrackBudget[], consumed: Readonly
     const out = Array<number | null>(12).fill(null);
     if (b.period === "month") {
       lines.forEach((l, i) => {
-        if (l?.open) out[i] = Math.max(0, l.revision.amount - used[i] - deduction[i]);
+        if (l?.open) out[i] = Math.min(l.revision.amount, Math.max(0, l.revision.amount - used[i] - deduction[i]));
       });
       return out;
     }
@@ -110,7 +110,7 @@ export function trackBudgets(budgets: readonly TrackBudget[], consumed: Readonly
     const limit = lines[open[0]]!.revision.amount;
     const yearTotal = used.reduce((a, v) => a + v, 0);
     const taken = open.reduce((a, i) => a + deduction[i], 0);
-    const parts = spread(Math.max(0, limit - yearTotal - taken), open.length);
+    const parts = spread(Math.min(limit, Math.max(0, limit - yearTotal - taken)), open.length);
     open.forEach((i, k) => (out[i] = parts[k]));
     return out;
   };

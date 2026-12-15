@@ -35,8 +35,28 @@ test("monthly: remainder is amount minus consumed, 0 when exceeded, only from th
   expect(track([budget("b")], { b: used({ 12: 70000 }) }).get("b")![11].remainder).toBe(0);
 });
 
-test("a refund lowers the consumed amount (negative net outflow) and gives back to the budget", () => {
-  expect(track([budget("b")], { b: used({ 12: -2000 }) }).get("b")![11]).toMatchObject({ consumed: -2000, remainder: 52000 });
+test("a refund lowers the consumed amount (negative net outflow) but never lifts the remainder above the amount", () => {
+  expect(track([budget("b")], { b: used({ 12: -2000 }) }).get("b")![11]).toMatchObject({ consumed: -2000, remainder: 50000 });
+  // 100 spent, 300 refunded: consumed -200, remainder the amount (not amount + 200).
+  expect(track([budget("b", { revisions: [rev("2026-01", 500)] })], { b: used({ 12: -200 }) }).get("b")![11]).toMatchObject({ consumed: -200, remainder: 500 });
+  expect(track([budget("b")], { b: used({ 12: 20000 }) }).get("b")![11].remainder).toBe(30000);
+});
+
+test("yearly: refunds cannot lift the envelope above the amount in force before it is spread", () => {
+  const b = budget("y", { period: "year", revisions: [rev("2026-01", 120000)] });
+  const m = track([b], { y: used({ 3: -50000 }) }, "2026-10-05").get("y")!;
+  expect(m.slice(9).map((x) => x.remainder)).toEqual([40000, 40000, 40000]);
+});
+
+test("nesting: the cap applies to the category remainder after the subcategory remainders are deducted", () => {
+  const parent = budget("p", { revisions: [rev("2026-01", 50000)] });
+  const sub = budget("s", { categoryId: null, subcategoryId: "bread", parentCategoryId: "food", revisions: [rev("2026-01", 20000, { projected: true, accountId: "a" })] });
+  const m = track([parent, sub], { p: used({ 12: -9000 }), s: used({ 12: -9000 }) });
+  // The subcategory is capped at 20000; the category: min(50000, 50000 + 9000 - 20000) = 39000, and its own amount when refunds are large.
+  expect(m.get("s")![11].remainder).toBe(20000);
+  expect(m.get("p")![11].remainder).toBe(39000);
+  const big = track([parent, sub], { p: used({ 12: -90000 }), s: used({ 12: 0 }) });
+  expect(big.get("p")![11].remainder).toBe(50000);
 });
 
 test("the current month keeps its remainder on its last day, a month that is over has none", () => {
