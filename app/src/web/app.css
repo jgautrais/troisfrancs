@@ -501,6 +501,11 @@
   .jr-row:hover, .jr-row:focus { background: var(--bg-active); outline: 0; }
   .jr-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .jr-row[data-future] { background: var(--bg-band); }
+  /* A "Budget remaining" line (DESIGN.md, "Reste du budget"): the double rule, the dashed box with the icon, italic text. */
+  .jr-row[data-budget-line]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; border-left: 3px double var(--ink-muted); pointer-events: none; }
+  .budget-box { display: grid; width: 1.5rem; height: 1.5rem; place-items: center; border: 1px dashed var(--ink-muted); color: var(--budget-mark); }
+  .budget-box .budget-icon { width: 1rem; height: 1rem; margin: 0; vertical-align: baseline; }
+  .jr-link.budget-line-text { overflow: visible; font-style: italic; font-weight: var(--weight-medium); color: var(--budget-mark); text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
   .jr-row[data-pending] .jr-desc, .jr-row[data-pending] .jr-amt { opacity: 0.55; }
   .jr-row[data-flash] { animation: flash 1.6s ease-out; }
   .jr-chk { display: grid; place-items: center; }

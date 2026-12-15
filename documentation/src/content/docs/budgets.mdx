@@ -72,3 +72,14 @@ Only the current month and the months after it have a remaining amount, up to th
 When **Include in projected balance** is on, the remaining amount of each open month counts as an outflow of the **carrying account** in the [projected balance](/accounts/), dated the last day of the month. You pick the carrying account among the accounts of the Budget's currency; it defaults to the first one. Without the switch, the Budget is only a measure and changes no balance.
 
 If the carrying account is deleted, the Budget stops counting in the projected balance from then on and stays as a plain Budget.
+
+## The Budget remaining line in the lists
+
+A Budget that counts in the projected balance shows its remaining amount where you read the upcoming transactions: on the **Operations** page and on the page of its carrying account, as a line of its own, for the current month and every month up to the horizon. A month that is over has no line, nor does a Budget that is inactive for the month or does not count in the projected balance. A Budget that is spent keeps its line, at 0.
+
+- The line reads "Budget Groceries · 140 € remaining of 500 €" (an annual Budget: "… remaining of the 1,500 € envelope"). It is dated the **last day of the month**, which is also the day the projected balance counts it, and the amount column shows the remaining amount as an outflow, like an [estimated](/transactions/#estimated-amounts) amount: in italics and in the same colour.
+- It is not a transaction: it has no box to point, it is never late, it cannot be moved, copied or deleted. A dashed box with the Budget icon, a double rule on its left, the "Budget" tag and the words themselves mark it; colour is never the only sign.
+- Select the line, or press Enter on it, to open the **Budget** in its edit sheet; nothing is edited as a transaction.
+- The filters apply to it: account, currency, category (the line of a subcategory Budget belongs to its category), subcategory, and the dates (a line whose date is out of the period is left out). It is left out when you filter on cleared or not cleared transactions, on estimated ones, on income, on transfers, on a payee or on a search text, as it has none of these. Sorted by date it sits before the transactions of its day; sorted by amount or description, the lines come after all the transactions, by date. The count of the page and the total of its day include it.
+- On the [Summary](/summary/), a figure that includes a remaining opens the list of its transactions, with the line, and the totals agree.
+

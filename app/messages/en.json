@@ -843,5 +843,11 @@
   "home_budgets_retry": "Try again",
   "home_budgets_all": "All Budgets →",
   "home_budgets_list_label": "Active Budgets in {currency}: {count}",
-  "budget_toggle_label": "Show the year of the Budget {name}"
+  "budget_toggle_label": "Show the year of the Budget {name}",
+  "budget_line_text": "Budget {name} · {remaining} remaining of {limit}",
+  "budget_line_text_year": "Budget {name} · {remaining} remaining of the {limit} envelope",
+  "budget_line_tag": "Budget",
+  "budget_line_sr": "Budget remaining: {text}, {date}",
+  "budget_line_legend_text": " Budget remaining: computed line, cannot be pointed; opens the Budget",
+  "budget_line_open_error": "Could not open the Budget. Try again."
 }

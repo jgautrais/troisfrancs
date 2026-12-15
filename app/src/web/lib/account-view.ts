@@ -185,9 +185,9 @@ export const showsRunningBalance = (view: View): boolean => view.sort === "date"
 
 /**
  * Query string of `GET /api/workspaces/<id>/operations`: for one account, or (`accountId` undefined) for all of them,
- * narrowed by the account (one `accountId` each) and currency facets of the view.
+ * narrowed by the account (one `accountId` each) and currency facets of the view. `today` (the browser's day) asks for the "Budget remaining" lines.
  */
-export function apiQuery(accountId: string | undefined, view: View): string {
+export function apiQuery(accountId: string | undefined, view: View, today?: string): string {
   const params = new URLSearchParams();
   const accounts = accountId === undefined ? view.accounts : [accountId];
   for (const id of accounts) params.append("accountId", id);
@@ -205,5 +205,6 @@ export function apiQuery(accountId: string | undefined, view: View): string {
   if (view.subcategory) params.set("subcategoryId", view.subcategory);
   if (view.payee) params.set("payeeId", view.payee);
   if (accountId === undefined && view.type !== "all") params.set("type", view.type);
+  if (today !== undefined) params.set("today", today);
   return params.toString();
 }

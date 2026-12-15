@@ -19,7 +19,11 @@ import {
 } from "./account-view";
 
 describe("the view in the address", () => {
-  test("no parameter is the default view", () => {
+  test("the browser's day goes with the query when given (the Budget lines)", () => {
+  expect(apiQuery("acc1", DEFAULT_VIEW, "2026-12-14")).toBe("accountId=acc1&sort=date&dir=desc&page=1&pageSize=50&today=2026-12-14");
+});
+
+test("no parameter is the default view", () => {
     expect(parseView("")).toEqual(DEFAULT_VIEW);
     expect(DEFAULT_VIEW).toEqual({ page: 1, sort: "date", dir: "desc", from: "", to: "", cleared: "all", estimated: false, direction: "all", q: "", category: "", subcategory: "", payee: "", accounts: [], currency: "", type: "all" });
   });

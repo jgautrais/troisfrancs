@@ -48,6 +48,12 @@
   import { markOfRow } from "../lib/category-mark";
   import { recentFilings } from "../lib/category-picker";
   import { fetchOperationPage, updateOperation, type OperationPage, type OperationRow } from "../lib/operations-api";
+  import { budgetLineAmount, budgetLineName, mergeItems, type BudgetLine, type ListItem } from "../lib/budget-lines";
+  import { deleteBudget, fetchBudgets, reviseBudget } from "../lib/budgets-api";
+  import { budgetErrorKey, monthOf } from "../lib/budgets-page";
+  import BudgetDeleteDialog from "./BudgetDeleteDialog.svelte";
+  import type { Budget } from "../lib/budgets-page";
+  import { formatAmount } from "../../shared/money";
   import { plainToast, type ToastData } from "../lib/toast";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
@@ -62,6 +68,8 @@
   import AddOperationButton from "../components/AddOperationButton.svelte";
   import { shortcutAllowed } from "../lib/shortcut-guard";
   import PointingBox from "../components/PointingBox.svelte";
+  import BudgetMark from "../components/BudgetMark.svelte";
+  import BudgetDialog from "../components/BudgetDialog.svelte";
   import Toast from "../components/Toast.svelte";
 
   /**
@@ -219,7 +227,7 @@
 
   $effect(() => {
     const id = workspace.id;
-    const query = apiQuery(accountId, view);
+    const query = apiQuery(accountId, view, today);
     void listVersion;
     // A category filter waits for the tree: an id the tree does not know is dropped before the first request.
     if (view.category !== "" && view.category !== NO_CATEGORY && !categories && !categoriesFailed) return;
@@ -238,7 +246,7 @@
         // Nothing before the default upper date: does anything exist beyond it? If not, this is an empty list, not a filtered one.
         noOperationsAtAll = false;
         if (result && result.total === 0 && view.to !== "" && activeFilterCount({ ...view, to: "" }) === 0) {
-          fetchOperationPage(id, apiQuery(accountId, { ...view, to: "" }))
+          fetchOperationPage(id, apiQuery(accountId, { ...view, to: "" }, today))
             .then((all) => {
               if (isLatest() && all?.total === 0) noOperationsAtAll = true;
             })
@@ -258,7 +266,10 @@
   const newOperationAccountId = $derived(accountId ?? defaultNewAccountId(view, accounts));
   /** An estimated row is on the page: the legend explains the italics. */
   const hasEstimated = $derived(rows.some((r) => r.estimated === true));
-  const groups = $derived(grouped ? groupByDay(rows, list && list !== "error" ? list.dayTotals : {}) : []);
+  /** The "Budget remaining" lines of the page, placed among the rows. */
+  const lines = $derived(list && list !== "error" ? list.budgetLines : []);
+  const items = $derived(mergeItems(rows, lines));
+  const groups = $derived(grouped ? groupByDay(items, list && list !== "error" ? list.dayTotals : {}) : []);
 
   // ---- Dialog, toast, flash, announcements ----
   let dialog = $state<{ operation?: OperationRow; transfer?: TransferValues; startStep?: "delete" } | null>(null);
@@ -266,6 +277,9 @@
   let flashId = $state<string | null>(null);
   let announce = $state("");
   let pending = $state<Record<string, boolean>>({});
+  /** The Budget a "Budget remaining" line opens, in its edit dialog; `opener` takes the focus back. */
+  let budgetDialog = $state<{ budget: Budget; opener: HTMLElement | null } | null>(null);
+  let budgetDeleting = $state<{ budget: Budget; name: string; opener: HTMLElement | null } | null>(null);
   let filtersOpen = $state(false);
   let searchInput = $state<HTMLInputElement>();
 
@@ -378,6 +392,61 @@
     dialog = dialogFor(row);
   }
 
+  /** A "Budget remaining" line opens its Budget (never an operation): the Budget is read when needed, as the dialog edits the whole history. */
+  async function openBudget(line: BudgetLine, opener: HTMLElement | null) {
+    const budget = (await fetchBudgets(workspace.id).catch(() => null))?.find((b) => b.id === line.budgetId);
+    if (!budget || !categories) {
+      toast = plainToast(m.budget_line_open_error());
+      return;
+    }
+    budgetDialog = { budget, opener };
+  }
+
+  function openLine(event: MouseEvent, line: BudgetLine) {
+    if ((event.target as HTMLElement).closest("input, button, a")) return;
+    void openBudget(line, event.currentTarget as HTMLElement);
+  }
+
+  function closeBudget() {
+    const opener = budgetDialog?.opener;
+    budgetDialog = null;
+    if (opener && document.contains(opener)) opener.focus();
+  }
+
+  /** The delete confirmation of the Budget dialog: "Turn off" or delete, then the list is read again. */
+  function askDelete(budget: Budget) {
+    const line = lines.find((l) => l.budgetId === budget.id);
+    budgetDeleting = { budget, name: line ? budgetLineName(line) : "", opener: budgetDialog?.opener ?? null };
+  }
+
+  function closeDelete() {
+    const opener = budgetDeleting?.opener;
+    budgetDeleting = null;
+    if (opener && document.contains(opener)) opener.focus();
+  }
+
+  async function deactivateBudget(budget: Budget): Promise<string | null> {
+    const month = budget.startMonth > monthOf(today) ? budget.startMonth : monthOf(today);
+    const out = await reviseBudget(workspace.id, budget.id, { month, active: false, today });
+    if ("code" in out) return budgetErrorKey(out.code).key;
+    budgetDeleting = null;
+    refresh();
+    return null;
+  }
+
+  async function removeBudget(budget: Budget): Promise<string | null> {
+    const code = await deleteBudget(workspace.id, budget.id);
+    if (code && code !== "budget_not_found") return budgetErrorKey(code).key;
+    budgetDeleting = null;
+    refresh();
+    return null;
+  }
+
+  const lineText = (line: BudgetLine) => {
+    const params = { name: budgetLineName(line), remaining: formatAmount(line.remainder, locale, line.currency), limit: formatAmount(line.limit, locale, line.currency) };
+    return line.period === "year" ? m.budget_line_text_year(params) : m.budget_line_text(params);
+  };
+
   // ---- Keyboard shortcuts (DESIGN.md) ----
   function rowElements() {
     return [...document.querySelectorAll<HTMLElement>("[data-op]")];
@@ -388,6 +457,7 @@
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>("[data-op]");
     const operation = row ? rows.find((r) => r.id === row.dataset.op) : undefined;
+    const line = row ? lines.find((l) => l.id === row.dataset.op) : undefined;
     const move = (step: number) => {
       const all = rowElements();
       const at = row ? all.indexOf(row) : -1;
@@ -412,6 +482,7 @@
         return;
       case "Enter":
         if (operation && target === row) dialog = dialogFor(operation);
+        else if (line && target === row) void openBudget(line, row);
         return;
       case "Delete":
       case "Backspace":
@@ -571,6 +642,10 @@
     <p class="mt-2 hidden font-mono text-xs text-ink-muted lg:block" aria-hidden="true">{m.operation_shortcuts()}</p>
   {/if}
 
+  {#if lines.length > 0}
+    <p class="mt-2 text-xs text-ink-muted" data-note="budget-line-legend"><span class="estimated-legend-sample budget-legend-sample"><BudgetMark /></span>{m.budget_line_legend_text()}</p>
+  {/if}
+
   {#if hasEstimated}
     <p class="mt-2 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
   {/if}
@@ -666,6 +741,32 @@
         </div>
       {/snippet}
 
+      {#snippet budgetRow(l: BudgetLine)}
+        {@const label = lineText(l)}
+        {@const dayText = formatDayLong(l.date, locale, today)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div role="row" class="jr-row" tabindex="-1" data-op={l.id} data-budget-line={l.budgetId} data-future={l.date > today ? "" : undefined} onclick={(e) => openLine(e, l)}>
+          <div role="cell" class="jr-chk"><span class="budget-box" aria-hidden="true"><BudgetMark /></span></div>
+          <div role="cell" class="jr-desc">
+            {#if !grouped}<span class="jr-date">{formatDayShort(l.date, locale)}</span>{/if}
+            <button type="button" class="jr-link budget-line-text" aria-label={m.budget_line_sr({ text: label, date: dayText })} onclick={(e) => void openBudget(l, e.currentTarget)}>{label}</button>
+            <span class="jr-tag" aria-hidden="true">{m.budget_line_tag()}</span>
+          </div>
+          <div role="cell" class="jr-cat">{#if markOfRow(l)}<CategoryMark mark={markOfRow(l)!} framed />{/if}</div>
+          {#if portfolio}
+            <div role="cell" class="jr-acc" title={l.accountName}>
+              <span class="dot" style:background-color={swatchColor(l.accountColor)} aria-hidden="true"></span>
+              <span class="truncate">{l.accountName}</span>
+            </div>
+          {/if}
+          <div role="cell" class="jr-amt"><Amount value={budgetLineAmount(l)} currency={l.currency} size="small" budget /></div>
+        </div>
+      {/snippet}
+
+      {#snippet item(i: ListItem)}
+        {#if i.line}{@render budgetRow(i.line)}{:else if i.row}{@render row(i.row)}{/if}
+      {/snippet}
+
       {#if grouped}
         {#each groups as group (group.date + ":" + group.rows[0].id)}
           {@const tag = dayTag(group.date, today)}
@@ -677,12 +778,12 @@
               </div>
               {#if group.total !== null}<span role="cell"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>{/if}
             </div>
-            {#each group.rows as r (r.id)}{@render row(r)}{/each}
+            {#each group.rows as i (i.id)}{@render item(i)}{/each}
           </div>
         {/each}
       {:else}
         <div role="rowgroup">
-          {#each rows as r (r.id)}{@render row(r)}{/each}
+          {#each items as i (i.id)}{@render item(i)}{/each}
         </div>
       {/if}
     </div>
@@ -708,6 +809,18 @@
       bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
       bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
       onsaved={saved} ondelete={remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={() => (dialog = null)} />
+  {/key}
+{/if}
+
+{#if budgetDialog && categories}
+  {#key budgetDialog}
+    <BudgetDialog workspaceId={workspace.id} budget={budgetDialog.budget} {categories} {accounts} {today} onsaved={() => refresh()} onremove={askDelete} onclose={closeBudget} />
+  {/key}
+{/if}
+
+{#if budgetDeleting}
+  {#key budgetDeleting}
+    <BudgetDeleteDialog name={budgetDeleting.name} inactive={false} ondeactivate={() => deactivateBudget(budgetDeleting!.budget)} onconfirm={() => removeBudget(budgetDeleting!.budget)} onclose={closeDelete} />
   {/key}
 {/if}
 

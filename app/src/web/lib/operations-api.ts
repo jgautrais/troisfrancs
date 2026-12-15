@@ -1,5 +1,6 @@
 import { workspaceCall } from "./api";
 import type { OperationValues } from "./operation-form";
+import type { BudgetLine } from "./budget-lines";
 import type { CategoryLabel } from "./category-mark";
 import type { RepeatBody } from "./recurrence-form";
 import type { ScheduleItem } from "./recurrence-page";
@@ -23,6 +24,8 @@ export interface OperationRow extends OperationValues, CategoryLabel {
 
 export interface OperationPage {
   operations: OperationRow[];
+  /** The "Budget remaining" lines of the page, each with the number of operations that come before it. */
+  budgetLines: BudgetLine[];
   /** Number of rows after the filters, whatever the page. */
   total: number;
   /** Sum of the whole day for each date of the rows (null: mixed accounts); empty when the list is not sorted by date. */
@@ -36,7 +39,7 @@ const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(work
 /** The page asked for (`query` from `apiQuery`), null when the request fails. */
 export async function fetchOperationPage(workspaceId: string, query: string): Promise<OperationPage | null> {
   const out = await workspaceCall(`${base(workspaceId)}?${query}`, "GET");
-  return out.ok ? { operations: out.body.operations, total: out.body.total, dayTotals: out.body.dayTotals ?? {}, hasRunningBalance: !!out.body.hasRunningBalance } : null;
+  return out.ok ? { operations: out.body.operations, budgetLines: out.body.budgetLines ?? [], total: out.body.total, dayTotals: out.body.dayTotals ?? {}, hasRunningBalance: !!out.body.hasRunningBalance } : null;
 }
 
 /** What the API takes: the filing and the payee are optional (a new operation without them sends none) and null clears them. */
