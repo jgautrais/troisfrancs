@@ -109,17 +109,17 @@
                   <th scope="col">{m.budget_col_budget()}</th>
                   <th scope="col">{yearly ? m.budget_col_actual_cumulative() : m.budget_col_actual()}</th>
                   <th scope="col">{m.budget_col_remaining()}</th>
-                  <th scope="col">{m.budget_col_state()}</th>
+                  <th scope="col" class="m-status">{m.budget_col_state()}</th>
                 </tr>
               </thead>
               <tbody>
                 {#each months as x (x.month)}
                   <tr data-over={x.state === "over" ? "" : undefined} data-future={x.state === "future" ? "" : undefined} data-now={x.state === "now" ? "" : undefined}>
-                    <th scope="row">{formatMonth(x.month, locale, "long")}</th>
+                    <th scope="row">{formatMonth(x.month, locale, "long")}<span class="m-state"><span aria-hidden="true">{x.state === "over" ? "▲ " : ""}</span>{stateText(x)}</span></th>
                     <td>{figure(x.budget)}</td>
                     <td>{figure(x.actual)}</td>
                     <td>{figure(x.remainder)}</td>
-                    <td><span aria-hidden="true">{x.state === "over" ? "▲ " : ""}</span>{stateText(x)}</td>
+                    <td class="m-status"><span aria-hidden="true">{x.state === "over" ? "▲ " : ""}</span>{stateText(x)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -182,12 +182,14 @@
   .mt { min-width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
   .mt th, .mt td { padding: 2px var(--space-2); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
   .mt thead th { font: var(--weight-medium) var(--text-xs) var(--font-mono); color: var(--ink-muted); }
-  .mt th:first-child, .mt th:last-child, .mt td:last-child { text-align: left; }
-  .mt th:last-child, .mt td:last-child { white-space: normal; min-width: 6rem; }
+  .mt th:first-child, .mt .m-status { text-align: left; }
+  .mt .m-status { white-space: normal; min-width: 6rem; }
+  /* The state of a month sits in the Status column on a wide screen, under the month on a phone (the column is gone there). */
+  .m-state { display: none; }
   .mt tbody th { font-weight: var(--weight-medium); text-transform: capitalize; }
   .mt tr[data-future] td, .mt tr[data-future] th { font-style: italic; color: var(--ink-muted); }
   .mt tr[data-now] th, .mt tr[data-now] td { font-weight: var(--weight-semibold); }
-  .mt tr[data-over] td:last-child { color: var(--chart-over); font-weight: var(--weight-semibold); }
+  .mt tr[data-over] .m-status, .mt tr[data-over] .m-state { color: var(--chart-over); font-weight: var(--weight-semibold); }
   .reserved { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
   .br-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
 
@@ -205,6 +207,10 @@
     .br-panel { padding-left: var(--space-3); }
   }
   @media (max-width: 40rem) {
+    .m-status { display: none; }
+    .m-state { display: block; font-size: var(--text-xs); font-weight: var(--weight-regular); text-transform: none; color: var(--ink-muted); white-space: normal; }
+    .mt tbody th { font-weight: var(--weight-medium); }
+    .mt th, .mt td { padding-inline: var(--space-1); }
     .br-tags { display: none; }
     .br-amt, .br-spent { font-size: var(--text-xs); color: var(--ink-muted); }
   }
