@@ -105,8 +105,10 @@ export interface OperationQueries {
   /**
    * The signed sum of the operations of one currency (every account of the workspace in it), by month, category and
    * subcategory, between two days included: what a Budget consumes. Transfers are left out, every state counts.
+   * `categoryIds` and `subcategoryIds` keep the operations of those categories (any subcategory) or subcategories only:
+   * the Budgets in play, so the sums of the other categories are never read.
    */
-  consumption(query: { from: string; to: string; currency: string }): Promise<{ month: string; categoryId: string | null; subcategoryId: string | null; total: number }[]>;
+  consumption(query: { from: string; to: string; currency: string; categoryIds?: readonly string[]; subcategoryIds?: readonly string[] }): Promise<{ month: string; categoryId: string | null; subcategoryId: string | null; total: number }[]>;
 }
 
 /** What `summary` returns: the category series and the transfers crossing the selection. */
@@ -517,7 +519,9 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total), estimated: estimatedByNet.get(`${r.month}|${r.accountId}`) ?? 0 })),
       };
     },
-    consumption: async ({ from, to, currency }) => {
+    consumption: async ({ from, to, currency, categoryIds, subcategoryIds }) => {
+      const targets = categoryIds === undefined && subcategoryIds === undefined ? undefined : or(categoryIds?.length ? inArray(operation.categoryId, [...categoryIds]) : undefined, subcategoryIds?.length ? inArray(operation.subcategoryId, [...subcategoryIds]) : undefined);
+      if ((categoryIds ?? subcategoryIds) !== undefined && !categoryIds?.length && !subcategoryIds?.length) return [];
       const month = sql`date_trunc('month', ${operation.date}::timestamp)`;
       const rows = await db
         .select({ month: sql<string>`${month}::date::text`, categoryId: operation.categoryId, subcategoryId: operation.subcategoryId, total: sql<string>`sum(${operation.amount})::text` })
@@ -531,6 +535,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
             isNotNull(operation.categoryId),
             gte(operation.date, from),
             lte(operation.date, to),
+            targets,
           ),
         )
         .groupBy(month, operation.categoryId, operation.subcategoryId);

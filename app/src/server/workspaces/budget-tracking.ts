@@ -38,11 +38,23 @@ async function consumedByBudget(scope: WorkspaceScope, budgets: readonly TrackBu
   const byYear = new Map<number, Map<string, number[]>>();
   for (let y = fromYear; y <= toYear; y++) byYear.set(y, new Map());
   for (const currency of new Set(budgets.map((b) => b.currency))) {
-    const rows = await scope.operations.consumption({ from: since, to: `${pad(toYear)}-12-31`, currency });
-    for (const b of budgets) {
-      if (b.currency !== currency) continue;
+    const own = budgets.filter((b) => b.currency === currency);
+    // Only the categories and subcategories the Budgets name are summed: the rest of the currency is never read.
+    const categoryIds = own.flatMap((b) => (b.categoryId === null ? [] : [b.categoryId]));
+    const subcategoryIds = own.flatMap((b) => (b.subcategoryId === null ? [] : [b.subcategoryId]));
+    const rows = await scope.operations.consumption({ from: since, to: `${pad(toYear)}-12-31`, currency, categoryIds, subcategoryIds });
+    const byCategory = new Map<string, typeof rows>();
+    const bySubcategory = new Map<string, typeof rows>();
+    const file = (index: Map<string, typeof rows>, key: string | null, r: (typeof rows)[number]) => {
+      if (key !== null) (index.get(key) ?? index.set(key, []).get(key)!).push(r);
+    };
+    for (const r of rows) {
+      file(byCategory, r.categoryId, r);
+      file(bySubcategory, r.subcategoryId, r);
+    }
+    for (const b of own) {
       for (const consumed of byYear.values()) consumed.set(b.id, Array<number>(12).fill(0));
-      for (const r of rows) if (b.categoryId !== null ? r.categoryId === b.categoryId : r.subcategoryId === b.subcategoryId) byYear.get(Number(r.month.slice(0, 4)))!.get(b.id)![Number(r.month.slice(5, 7)) - 1] -= r.total;
+      for (const r of (b.categoryId !== null ? byCategory.get(b.categoryId) : bySubcategory.get(b.subcategoryId!)) ?? []) byYear.get(Number(r.month.slice(0, 4)))!.get(b.id)![Number(r.month.slice(5, 7)) - 1] -= r.total;
     }
   }
   return byYear;
