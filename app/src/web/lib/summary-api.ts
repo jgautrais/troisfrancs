@@ -15,9 +15,11 @@ export interface SummaryAnswer extends SummaryFacets {
 }
 
 /** The aggregated rows of a period (in `currency`, else in the most frequent one, of `accountIds`, else of every account) with the years and currencies of the workspace; null when the request fails. */
-export async function fetchSummary(workspaceId: string, from: string, to: string, currency: string, accountIds: readonly string[] = []): Promise<SummaryAnswer | null> {
+export async function fetchSummary(workspaceId: string, from: string, to: string, currency: string, accountIds: readonly string[] = [], today?: string): Promise<SummaryAnswer | null> {
   const query = new URLSearchParams({ from, to });
   if (currency) query.set("currency", currency);
+  // The Budget remainders start from the browser's day.
+  if (today) query.set("today", today);
   for (const id of accountIds) query.append("accountId", id);
   const out = await workspaceCall(`/api/workspaces/${encodeURIComponent(workspaceId)}/summary?${query}`, "GET");
   return out.ok ? (out.body as SummaryAnswer) : null;

@@ -750,6 +750,11 @@
   .sum-table .sum-est, .sum-table .sum-est.sum-dash { font-style: italic; color: var(--estimated); }
   /* Transfers are neutral: an estimated net is italic but stays in ink. */
   .sum-table tbody[data-direction="transfer"] .sum-est, .sum-table tbody[data-direction="transfer"] .sum-est.sum-dash { color: var(--ink); }
+  /* A figure that includes the remainder of a Budget (DESIGN.md, "Reste du budget" line and Summary cell): italic in the Budget mark colour, the icon before the figure, and a 3px double rule on the left of the cell. */
+  .sum-table td[data-budget] { border-left: 3px double var(--ink-muted); }
+  .sum-table td[data-budget] .sum-est { color: var(--budget-mark); }
+  .budget-icon { display: inline-block; width: 0.9em; height: 0.9em; margin-inline-end: 0.3em; vertical-align: -0.1em; color: var(--budget-mark); }
+  .budget-legend-sample { font-style: normal; color: var(--budget-mark); border-left: 3px double var(--ink-muted); padding-inline: 0.25rem; }
   .sum-sechead th, .sum-sechead td { background: var(--bg-sunken); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
   .sum-subtotal th, .sum-subtotal td, .sum-balance th, .sum-balance td { font-weight: 600; border-top: 1px solid var(--line-strong); }
   .sum-table td[data-month="current"], .sum-table th[data-month="current"] { background: var(--bg-active); color: var(--ink); }

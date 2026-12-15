@@ -284,3 +284,46 @@ test("a subcategory row carries the colour of its category; 'no category' and tr
   expect(health.subrows.map((r) => [r.kind, r.swatch])).toEqual([["subcategory", "blue"], ["none", "blue"]]);
   expect(none.swatch).toBeNull();
 });
+
+const budgetRow = (month: number, categoryId: string, subcategoryId: string | null, total: number, remainder: number, estimated = 0): SummaryApiRow => ({ ...row(month, categoryId, subcategoryId, "out", total, estimated), remainder });
+
+test("a Budget remainder on a subcategory is marked in its cell and in every line it feeds, apart from the estimated mark", () => {
+  const t = buildSummary([budgetRow(12, "c1", "c1-Pharmacie", 2000, 1500), row(12, "c1", "c1-Dentiste", "out", 100)], tree, months);
+  const [, expenses] = t.sections;
+  const [health] = expenses.rows;
+  const pharmacy = health.subrows.find((s) => s.id === "c1-Pharmacie")!;
+  const dentist = health.subrows.find((s) => s.id === "c1-Dentiste")!;
+  expect(pharmacy.cells[11]).toBe(2000);
+  expect(pharmacy.budgets[11]).toBe(true);
+  expect(pharmacy.budget).toBe(true);
+  expect(pharmacy.estimated).toBe(false);
+  expect(dentist.budget).toBe(false);
+  // The category cell, the totals of the section and the balance carry the mark; the sums stay exact.
+  expect([health.cells[11], health.budgets[11], health.budgets[10], health.budget]).toEqual([2100, true, false, true]);
+  expect(expenses.totals.budgets[11]).toBe(true);
+  expect(expenses.totals.budget).toBe(true);
+  expect(t.balance.budgets[11]).toBe(true);
+  expect(t.balance.cells[11]).toBe(-2100);
+});
+
+test("a Budget remainder on a whole category belongs to the category row alone, no 'without subcategory' row", () => {
+  const t = buildSummary([row(12, "c1", "c1-Pharmacie", "out", 300), budgetRow(12, "c1", null, 4000, 4000)], tree, months);
+  const [health] = t.sections[1].rows;
+  expect(health.cells[11]).toBe(4300);
+  expect(health.budgets[11]).toBe(true);
+  expect(health.subrows.map((s) => s.id)).toEqual(["c1-Pharmacie"]);
+  expect(health.subrows[0].budget).toBe(false);
+  // With operations of its own in the same cell, those stay in "without subcategory" and the remainder stays out of it.
+  const both = buildSummary([row(12, "c1", "c1-Pharmacie", "out", 300), budgetRow(12, "c1", null, 4050, 4000, 1)], tree, months);
+  const [h2] = both.sections[1].rows;
+  expect(h2.cells[11]).toBe(4350);
+  const none = h2.subrows.find((s) => s.kind === "none")!;
+  expect([none.cells[11], none.budget, none.marks[11]]).toEqual([50, false, true]);
+  expect([h2.marks[11], h2.budgets[11]]).toEqual([true, true]);
+});
+
+test("a table without Budget has no Budget mark", () => {
+  const t = buildSummary([row(1, "c1", null, "out", 500, 1)], tree, months);
+  expect(t.sections[1].rows[0].budget).toBe(false);
+  expect(t.balance.budget).toBe(false);
+});

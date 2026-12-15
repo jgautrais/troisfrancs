@@ -7,6 +7,7 @@
   import { accountRows, accountTokens } from "../lib/account-filter";
   import { swatchColor } from "../lib/workspace-menu";
   import TokenFilter from "./TokenFilter.svelte";
+  import BudgetMark from "./BudgetMark.svelte";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
@@ -69,7 +70,7 @@
     const unknownGone = reconcileAccounts(asked, known, null);
     if (unknownGone !== asked) return onnav(unknownGone, true);
     const isLatest = next();
-    Promise.all([fetchSummary(id, from, to, asked.currency, asked.accounts), fetchCategories(id)])
+    Promise.all([fetchSummary(id, from, to, asked.currency, asked.accounts, today), fetchCategories(id)])
       .catch(() => [null, null] as const)
       .then(([answer, tree]) => {
         if (!isLatest()) return;
@@ -142,6 +143,8 @@
   /** A figure of the table rests on an estimate: the legend explains the italics. */
   const hasEstimated = $derived(table !== null && table !== "error" && (table.balance.estimated || table.sections.some((s) => s.totals.estimated) || (table.transfers?.totals.estimated ?? false)));
   /** The months past the horizon: their recurring operations are not all created yet, so they say so. */
+  /** A figure includes the remainder of a Budget: the legend explains the mark. */
+  const hasBudget = $derived(table !== null && table !== "error" && (table.balance.budget || table.sections.some((s) => s.totals.budget)));
   const partial = $derived(new Set(monthsBeyondHorizon(months, horizon)));
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
 
@@ -180,14 +183,17 @@
   });
 </script>
 
-<!-- `estimated`: the figure rests on at least one estimated operation (italic and colour, never colour alone: the exact amount in the title says so, assistive technology reads "estimated"). Its link lists all the operations of the figure, the estimated ones included. -->
-{#snippet cell(minor: number, to: string | null = null, estimated = false)}
+<!-- `estimated`: the figure rests on at least one estimated operation (italic and colour, never colour alone: the exact amount in the title says so, assistive technology reads "estimated"). `budget`: it includes the remainder of a Budget: italic like an estimate, plus the Budget icon and a double rule on the left of the cell (`data-budget`), and "includes budget remaining" for assistive technology. Its link lists all the operations of the figure, the estimated ones included. -->
+{#snippet cell(minor: number, to: string | null = null, estimated = false, budget = false)}
+  {@const marked = estimated || budget}
+  {@const title = budget ? m.summary_budget_title({ amount: exact(minor) }) : estimated ? m.summary_estimated_title({ amount: exact(minor) }) : exact(minor)}
+  {#snippet notes()}{#if estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}{/snippet}
   {#if minor === 0}
-    <span class="sum-dash" class:sum-est={estimated} aria-label={estimated ? `${m.summary_empty_cell()}${m.amount_estimated_sr()}` : m.summary_empty_cell()}>–</span>
+    <span class="sum-dash" class:sum-est={marked} aria-label={estimated ? `${m.summary_empty_cell()}${m.amount_estimated_sr()}` : m.summary_empty_cell()}>–</span>
   {:else if to}
-    <a class="sum-link" class:sum-est={estimated} href={to} title={estimated ? m.summary_estimated_title({ amount: exact(minor) }) : exact(minor)}>{show(minor)}{#if estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}</a>
+    <a class="sum-link" class:sum-est={marked} href={to} {title}>{#if budget}<BudgetMark />{/if}{show(minor)}{@render notes()}</a>
   {:else}
-    <span class:sum-est={estimated} title={estimated ? m.summary_estimated_title({ amount: exact(minor) }) : exact(minor)}>{show(minor)}{#if estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}</span>
+    <span class:sum-est={marked} {title}>{#if budget}<BudgetMark />{/if}{show(minor)}{@render notes()}</span>
   {/if}
 {/snippet}
 
@@ -198,10 +204,10 @@
 
 {#snippet cells(line: Line, link: ((at: number | "total") => string) | null)}
   {#each line.cells as value, i (months[i])}
-    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i])}</td>
+    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined} data-budget={line.budgets[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i], line.budgets[i])}</td>
   {/each}
-  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated)}</td>
-  <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated} title={line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}</span>{/if}</td>
+  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated, line.budget)}</td>
+  <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated || line.budget} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated || line.budget} title={line.budget ? m.summary_budget_title({ amount: exact(mean) }) : line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{#if line.budget}<BudgetMark />{/if}{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if line.budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}</span>{/if}</td>
 {/snippet}
 
 <section aria-labelledby="summary-title" data-section="summary">
@@ -239,6 +245,9 @@
   <p class="home-help">{m.summary_help()}</p>
   {#if hasEstimated}
     <p class="mt-2 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
+  {/if}
+  {#if hasBudget}
+    <p class="mt-2 text-xs text-ink-muted" data-note="budget-legend"><span class="estimated-legend-sample budget-legend-sample"><BudgetMark /></span>{m.summary_budget_legend_text()}</p>
   {/if}
   {#if table === null}
     <p class="text-ink-muted" role="status">{m.summary_loading()}</p>

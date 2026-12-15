@@ -301,7 +301,7 @@ test("a period past the horizon of the recurrences says how far they are compute
   await page.goto(`/w/${workspaceId}?period=${year + 2}`);
   await page.waitForLoadState("networkidle");
   await expect(summary.locator("[data-summary-table]")).toBeVisible();
-  await expect(note).toHaveText(`Partial months: recurrences computed until 31/12/${year + 1}.`);
+  await expect(note).toHaveText(`Partial months: recurrences and projected Budgets computed until 31/12/${year + 1}.`);
   await expect(summary.locator("[data-beyond-horizon]")).toHaveCount(12);
   await expect(summary.locator("[data-beyond-horizon]").first()).toBeVisible();
   // Readable on a phone, and the page does not scroll sideways.

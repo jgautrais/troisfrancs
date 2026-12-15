@@ -73,13 +73,21 @@ The mark goes up from the figure that holds the estimated transaction:
 
 A figure with no estimated transaction is never marked, and neither is a transaction dated in the future that is exact: only an estimate marks a figure, not a date.
 
+## Budget remaining
+
+A Budget that is set to **count in the projected balance** puts its **remaining** (what is left of its limit, computed and never stored) in the Summary, in the cell of its category or subcategory, month by month, from the current month up to the horizon below. A Budget on a category lands on the cell of that category; a Budget on a subcategory, on the cell of that subcategory (and so in its category). When both exist, the remaining of the category Budget already leaves out that of its subcategories, so nothing is counted twice. A Budget that does not count in the projected balance, an inactive month, or a Budget whose carrying account was deleted adds nothing. Only the accounts you selected count: a Budget is carried by one account.
+
+A figure that includes a Budget remaining is drawn in *italics*, like an estimate, and also carries a small Budget icon and a double rule on the left of its cell, so colour is never the only sign. Screen readers read "includes budget remaining" after the figure, the tooltip says so, and a line under the help text explains the mark while the table holds one. The mark goes up like the [estimated](#estimated-amounts) one: to the category row, the Total and the Average of the row, the total of the section and the Balance. The sums stay exact. A remaining counts at the last day of its month, so the current month shows its remaining until it is over, and a period that ends before the last day of a month does not include it.
+
+A figure that includes a remaining opens the same list as any other: every transaction of the figure. The remaining itself is not a transaction; the line that stands for it is shown on the lists of transactions.
+
 ## Months to come
 
 All twelve months of the period are shown. The current month is highlighted and marked "current"; the months after it are muted and marked "upcoming". Transactions dated in the future count in every figure, so the table also tells what you have planned. "Current" comes from the date of your device.
 
 ## Months beyond the recurrences
 
-A [recurring transaction](/recurring-transactions/) with no end is created ahead of time up to the end of next year, and more occurrences are created as time goes by. A month after that date can therefore miss occurrences that are not created yet. When a rule goes on past that date, such months are tagged "partial" in their heading, and a line under the table says "Partial months: recurrences computed until" followed by that date. The date comes from troisfrancs, not from your device. Nothing is shown for months that are fully covered, or when no rule goes on past that date. Reading the Summary never creates a transaction.
+A [recurring transaction](/recurring-transactions/) with no end is created ahead of time up to the end of next year, and more occurrences are created as time goes by. A month after that date can therefore miss occurrences that are not created yet. When a rule, or a Budget that counts in the projected balance, goes on past that date, such months are tagged "partial" in their heading, and a line under the table says "Partial months: recurrences and projected Budgets computed until" followed by that date. The date comes from troisfrancs, not from your device. Nothing is shown for months that are fully covered, or when nothing goes on past that date. Reading the Summary never creates a transaction.
 
 ## Rounding
 
