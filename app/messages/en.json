@@ -794,6 +794,7 @@
   "budget_reminder_label": "Reminder of the current Budget",
   "budget_reminder_amount": "Current amount",
   "budget_reminder_spent": "Spent ({month})",
+  "budget_reminder_spent_year": "Spent (year)",
   "budget_reminder_remaining": "Remaining",
   "budget_field_category": "Category",
   "budget_choose_category": "Choose a category",

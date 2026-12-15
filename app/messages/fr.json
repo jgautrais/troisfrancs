@@ -794,6 +794,7 @@
   "budget_reminder_label": "Rappel du Budget en cours",
   "budget_reminder_amount": "Montant en cours",
   "budget_reminder_spent": "Consommé ({month})",
+  "budget_reminder_spent_year": "Consommé (année)",
   "budget_reminder_remaining": "Reste",
   "budget_field_category": "Catégorie",
   "budget_choose_category": "Choisir une catégorie",

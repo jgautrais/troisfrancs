@@ -81,12 +81,12 @@
     fetchBudgetTracking(workspaceId, initial.id, year, today)
       .then((out) => {
         const line = out?.budgets[0]?.months.find((x) => x.month === now);
-        const yearly = initial.period === "year";
         const revision = revisionAt(initial.revisions, now) ?? initial.revisions[0]!;
         reminder = {
           amount: revision.amount,
-          consumed: line ? (yearly ? (line.cumulative?.consumed ?? line.consumed) : line.consumed) : null,
-          remainder: line?.remainder ?? null,
+          // The consumed amount of the whole period (the calendar year for a yearly Budget), so that amount minus consumed is the remainder.
+          consumed: line?.periodConsumed ?? null,
+          remainder: line?.periodRemainder ?? null,
         };
       })
       .catch(() => {
@@ -173,7 +173,7 @@
       {#if initial && reminder}
         <dl class="sheet-wide reminder" aria-label={m.budget_reminder_label()}>
           <div><dt class="label">{m.budget_reminder_amount()}</dt><dd>{money(reminder.amount)}{initial.period === "year" ? m.budget_per_year() : m.budget_per_month()}</dd></div>
-          <div><dt class="label">{m.budget_reminder_spent({ month: formatMonth(now, locale, "long") })}</dt><dd>{reminder.consumed === null ? "–" : money(reminder.consumed)}</dd></div>
+          <div><dt class="label">{initial.period === "year" ? m.budget_reminder_spent_year() : m.budget_reminder_spent({ month: formatMonth(now, locale, "long") })}</dt><dd>{reminder.consumed === null ? "–" : money(reminder.consumed)}</dd></div>
           <div><dt class="label">{m.budget_reminder_remaining()}</dt><dd>{reminder.remainder === null ? "–" : money(reminder.remainder)}</dd></div>
         </dl>
       {/if}
