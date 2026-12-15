@@ -184,14 +184,15 @@
 </script>
 
 <!-- `estimated`: the figure rests on at least one estimated operation (italic and colour, never colour alone: the exact amount in the title says so, assistive technology reads "estimated"). `budget`: it includes the remainder of a Budget: italic like an estimate, plus the Budget icon and a double rule on the left of the cell (`data-budget`), and "includes budget remaining" for assistive technology. Its link lists all the operations of the figure, the estimated ones included. -->
-{#snippet cell(minor: number, to: string | null = null, estimated = false, budget = false)}
+{#snippet cell(minor: number, to: string | null = null, estimated = false, budget = false, name = "")}
   {@const marked = estimated || budget}
   {@const title = budget ? m.summary_budget_title({ amount: exact(minor) }) : estimated ? m.summary_estimated_title({ amount: exact(minor) }) : exact(minor)}
   {#snippet notes()}{#if estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}{/snippet}
   {#if minor === 0}
     <span class="sum-dash" class:sum-est={marked} aria-label={estimated ? `${m.summary_empty_cell()}${m.amount_estimated_sr()}` : m.summary_empty_cell()}>–</span>
   {:else if to}
-    <a class="sum-link" class:sum-est={marked} href={to} {title}>{#if budget}<BudgetMark />{/if}{show(minor)}{@render notes()}</a>
+    <!-- A cell with a Budget remaining stays a link to the list; its name says what it is: "<row>, <month>: <amount>, includes a Budget remaining". -->
+    <a class="sum-link" class:sum-est={marked} href={to} {title} aria-label={budget && name ? m.summary_budget_cell({ name, amount: exact(minor) }) : undefined}>{#if budget}<BudgetMark />{/if}{show(minor)}{@render notes()}</a>
   {:else}
     <span class:sum-est={marked} {title}>{#if budget}<BudgetMark />{/if}{show(minor)}{@render notes()}</span>
   {/if}
@@ -202,11 +203,11 @@
   {#if swatch}<span class="dot" style:background-color={swatchColor(swatch)} aria-hidden="true"></span>{/if}
 {/snippet}
 
-{#snippet cells(line: Line, link: ((at: number | "total") => string) | null)}
+{#snippet cells(line: Line, link: ((at: number | "total") => string) | null, label = "")}
   {#each line.cells as value, i (months[i])}
-    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined} data-budget={line.budgets[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i], line.budgets[i])}</td>
+    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined} data-budget={line.budgets[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i], line.budgets[i], label ? `${label}, ${monthLong(months[i])}` : "")}</td>
   {/each}
-  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated, line.budget)}</td>
+  <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated, line.budget, label ? `${label}, ${m.summary_total()}` : "")}</td>
   <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated || line.budget} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated || line.budget} title={line.budget ? m.summary_budget_title({ amount: exact(mean) }) : line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{#if line.budget}<BudgetMark />{/if}{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if line.budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}</span>{/if}</td>
 {/snippet}
 
@@ -297,7 +298,7 @@
                     </div>
                   {/if}
                 </th>
-                {@render cells(row, rowLink(row, section.direction))}
+                {@render cells(row, rowLink(row, section.direction), nameOf(row, false))}
               </tr>
               {#if open[k]}
                 {#each row.subrows as sub (sub.id ?? "none")}
@@ -308,14 +309,14 @@
                         <span class="sum-label" title={nameOf(sub, true)}>{nameOf(sub, true)}</span>
                       </div>
                     </th>
-                    {@render cells(sub, rowLink(sub, section.direction, row))}
+                    {@render cells(sub, rowLink(sub, section.direction, row), nameOf(sub, true))}
                   </tr>
                 {/each}
               {/if}
             {/each}
             <tr class="sum-subtotal" data-total={section.direction}>
               <th scope="row" class="sum-name">{m.summary_total()} {section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
-              {@render cells(section.totals, sectionLink(section.direction))}
+              {@render cells(section.totals, sectionLink(section.direction), `${m.summary_total()} ${section.direction === "in" ? m.summary_income() : m.summary_expenses()}`)}
             </tr>
           </tbody>
         {/each}

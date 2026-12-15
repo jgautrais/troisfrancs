@@ -91,6 +91,8 @@ test("a projected Budget from creation to deletion: page, list line, projected b
     await page.waitForLoadState("networkidle");
     const summary = page.locator('[data-section="summary"]');
     await expect(summary.locator("td[data-budget]").first()).toBeVisible();
+    // The cell stays a link to the list; its name says what the figure holds.
+    await expect(summary.locator("td[data-budget] a").first()).toHaveAccessibleName(/^Groceries, .+: .+, includes a Budget remaining$/);
     await expect(summary.locator('[data-note="budget-legend"]')).toBeVisible();
     // The home section shows the card, right after the accounts.
     const section = page.locator('[data-section="budgets"]');

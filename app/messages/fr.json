@@ -211,6 +211,7 @@
   "summary_accounts_label": "Comptes",
   "summary_empty_cell": "aucune opération",
   "summary_estimated_title": "{amount}, dont des montants estimés",
+  "summary_budget_cell": "{name} : {amount}, contient un Reste du budget",
   "summary_budget_title": "{amount}, dont le reste d'un Budget",
   "summary_budget_legend_text": " : la case inclut le reste d'un Budget prévisionnel",
   "home_edit": "Modifier",

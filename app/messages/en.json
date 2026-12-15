@@ -211,6 +211,7 @@
   "summary_accounts_label": "Accounts",
   "summary_empty_cell": "no operations",
   "summary_estimated_title": "{amount}, includes estimated amounts",
+  "summary_budget_cell": "{name}: {amount}, includes a Budget remaining",
   "summary_budget_title": "{amount}, includes a Budget remaining",
   "summary_budget_legend_text": ": the cell includes the remaining of a projected Budget",
   "home_edit": "Edit",
