@@ -1,7 +1,7 @@
 import { isValidDay } from "../../shared/day";
 import { horizonOf } from "../../shared/recurrence";
 import { isProjected, revisionAt, type TrackBudget, type TrackMonth, trackBudgets as compute } from "../../shared/budget-remainder";
-import type { WorkspaceScope } from "./scoped";
+import type { BudgetView, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
 const fail = (error: string, status: Failure["status"] = 422): { ok: false } & Failure => ({ ok: false, error, status });
@@ -123,6 +123,37 @@ export async function trackBudgets(scope: WorkspaceScope, input: { year?: string
   const budgets = tracked
     .filter((b) => (input.budgetId === undefined ? tracking.get(b.id)!.length > 0 : b.id === input.budgetId))
     .map((b) => ({ id: b.id, currency: b.currency, period: b.period, months: tracking.get(b.id)! }));
+  return { ok: true, value: { year, horizon: horizonOf(today), budgets } };
+}
+
+/** A Budget that is active now, with its months of the current year (the home page card needs the target and the revisions too). */
+export interface ActiveBudgetTracking extends BudgetView {
+  months: TrackMonth[];
+}
+
+export interface ActiveTracking {
+  year: number;
+  horizon: string;
+  budgets: ActiveBudgetTracking[];
+}
+
+/**
+ * `GET /budgets/dashboard?today`: the Budgets active in the current month (a revision in force that is active, so one that
+ * has not started or is turned off is left out) with their follow-up of the current calendar year: one request for the home
+ * page, the same figures as `/budgets/tracking`.
+ */
+export async function trackActiveBudgets(scope: WorkspaceScope, input: { today?: string }): Promise<Outcome<ActiveTracking>> {
+  if (!isValidDay(input.today)) return fail("invalid_today", 400);
+  const today = input.today;
+  const year = Number(today.slice(0, 4));
+  const month = today.slice(0, 7);
+  const all = await scope.budgets.list();
+  const parents = new Map((await scope.subcategories.list()).map((s) => [s.id, s.categoryId]));
+  const tracked: TrackBudget[] = all.map((b) => ({ ...b, parentCategoryId: b.subcategoryId === null ? null : (parents.get(b.subcategoryId) ?? null) }));
+  const tracking = compute(tracked, (await consumedByBudget(scope, tracked, year, year)).get(year)!, year, today);
+  const budgets = all
+    .filter((b) => revisionAt(b.revisions, month)?.active === true && tracking.get(b.id)!.length > 0)
+    .map((b) => ({ ...b, months: tracking.get(b.id)! }));
   return { ok: true, value: { year, horizon: horizonOf(today), budgets } };
 }
 

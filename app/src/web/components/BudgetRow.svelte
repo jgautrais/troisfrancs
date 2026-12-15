@@ -11,13 +11,16 @@
    * One Budget of the register (DESIGN.md, "Budgets page"): a grid row (category, tags, limit, consumed, bar, remainder) that opens
    * a panel with the chart of the year and the table of its values. The figures are the API's: nothing is recalculated here.
    */
-  let { row, year, today, open, ontoggle, onedit }: {
+  let { row, year, today, open, ontoggle, onedit, href }: {
     row: BudgetRow;
     year: number;
     today: string;
     open: boolean;
     ontoggle: () => void;
-    onedit: (opener: HTMLElement) => void;
+    /** Absent on the home page: a Budget is edited on its page only. */
+    onedit?: (opener: HTMLElement) => void;
+    /** The home page: the name is a link to the Budgets page and only the chevron opens the row. */
+    href?: string;
   } = $props();
 
   const uid = $props.id();
@@ -50,6 +53,15 @@
 
 <li class="bitem" data-open={open ? "" : undefined} data-over={row.over ? "" : undefined} data-sub={sub ? "" : undefined} data-budget={row.budget.id}>
   <div class="brow">
+    {#if href}
+      <div class="br-toggle br-linked">
+        <button type="button" class="chev-btn" aria-expanded={open} aria-controls="{uid}-panel" aria-label={m.budget_toggle_label({ name })} disabled={!row.openable} onclick={ontoggle}><span class="chev" aria-hidden="true">▸</span></button>
+        <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
+        <span class="br-name">
+          <a class="br-link" {href}>{#if sub}<span class="tree" aria-hidden="true">└ </span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}</a>
+        </span>
+      </div>
+    {:else}
     <button type="button" class="br-toggle" aria-expanded={open} aria-controls="{uid}-panel" disabled={!row.openable} onclick={ontoggle}>
       <span class="chev" aria-hidden="true">▸</span>
       <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
@@ -57,6 +69,7 @@
         {#if sub}<span class="tree" aria-hidden="true">└ </span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}
       </span>
     </button>
+    {/if}
     <span class="br-tags">
       <span class="tag">{yearly ? m.budget_period_year() : m.budget_period_month()}</span>
       <span class="tag">{currency}</span>
@@ -71,7 +84,7 @@
         {#if row.over}<span class="over-note"><span aria-hidden="true">▲ </span>{m.budget_over_by({ amount: money(row.overBy) })}</span>{/if}
       {:else if noticeText}
         <span class="notice">{noticeText}</span>
-        {#if !row.openable}<button type="button" class="notice-edit" data-act="edit" aria-label={m.budget_edit_label({ name })} onclick={(e) => onedit(e.currentTarget)}>{m.budget_edit()}</button>{/if}
+        {#if !row.openable && onedit}<button type="button" class="notice-edit" data-act="edit" aria-label={m.budget_edit_label({ name })} onclick={(e) => onedit?.(e.currentTarget)}>{m.budget_edit()}</button>{/if}
       {/if}
     </span>
     <span class="br-rest"><span class="rl">{m.budget_col_remaining()} </span>{#if row.remainder !== null}<span class="rest" data-over={row.over ? "" : undefined}><BudgetAmount value={row.remainder} {currency} /></span>{:else}<span aria-hidden="true">–</span><span class="sr-only">{m.budget_none_value()}</span>{/if}</span>
@@ -115,9 +128,9 @@
         </div>
       </div>
       {#if reservedText}<p class="reserved">{reservedText}</p>{/if}
-      <div class="br-actions">
-        <button type="button" class="btn btn-secondary" data-act="edit" aria-label={m.budget_edit_label({ name })} onclick={(e) => onedit(e.currentTarget)}>{m.budget_edit()}</button>
-      </div>
+      {#if onedit}<div class="br-actions">
+        <button type="button" class="btn btn-secondary" data-act="edit" aria-label={m.budget_edit_label({ name })} onclick={(e) => onedit?.(e.currentTarget)}>{m.budget_edit()}</button>
+      </div>{/if}
     </div>
   {/if}
 </li>
@@ -128,6 +141,13 @@
   .brow { position: relative; display: grid; grid-template-columns: minmax(10rem, 1.7fr) 11rem 8.5rem 6.5rem 8rem 7rem; align-items: center; column-gap: var(--space-3); min-height: 2.75rem; padding: var(--space-1) var(--space-2); }
   .brow:hover { background: var(--bg-active); }
   .br-toggle { display: flex; align-items: flex-start; gap: var(--space-1); width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--ink); text-align: left; cursor: pointer; background: transparent; border: 0; }
+  .br-linked { cursor: default; }
+  .chev-btn { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.625rem; padding: 0; color: inherit; cursor: pointer; background: transparent; border: 0; }
+  .chev-btn:disabled { cursor: default; }
+  .chev-btn:focus-visible, .br-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .chev-btn[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .br-link { color: var(--ink); text-decoration: none; }
+  .br-link:hover { text-decoration: underline; text-underline-offset: 2px; }
   .br-toggle:disabled { cursor: default; }
   .br-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .chev { display: grid; flex: none; place-items: center; width: 1.5rem; height: 2.75rem; font-size: var(--text-xs); }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TrackMonth } from "../../shared/budget-remainder";
 import type { CategoryNode } from "./category-manage";
-import { budgetErrorKey, budgetRow, budgetRows, budgetsLostWith, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
+import { budgetErrorKey, budgetRow, dashboardGroups, budgetRows, budgetsLostWith, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
 
 const TODAY = "2026-12-14";
 
@@ -170,3 +170,29 @@ describe("budgetErrorKey", () => {
   });
 });
 
+
+describe("dashboardGroups", () => {
+  const withMonths = (b: Budget, months: TrackMonth[]) => ({ ...b, months });
+  const dash = (budgets: ReturnType<typeof withMonths>[]) => ({ year: 2026, horizon: "2027-12-31", budgets });
+  test("groups the rows by currency, in the order of the categories inside a group", () => {
+    const groups = dashboardGroups(
+      dash([
+        withMonths(budget({ id: "usd", categoryId: "fun", currency: "USD" }), [line("2026-12")]),
+        withMonths(budget({ id: "fun", categoryId: "fun" }), [line("2026-12")]),
+        withMonths(budget({ id: "food" }), [line("2026-12")]),
+      ]),
+      categories,
+      TODAY,
+    );
+    expect(groups.map((g) => [g.currency, g.rows.map((r) => r.budget.id)])).toEqual([["EUR", ["food", "fun"]], ["USD", ["usd"]]]);
+  });
+  test("a Budget without a line, or turned off now, is left out; no Budget gives no group", () => {
+    const off = budget({ id: "off", revisions: [rev("2026-01", 100), rev("2026-11", 100, { active: false })] });
+    expect(dashboardGroups(dash([withMonths(budget({ id: "empty" }), []), withMonths(off, [line("2026-12")])]), categories, TODAY)).toEqual([]);
+    expect(dashboardGroups(dash([]), categories, TODAY)).toEqual([]);
+  });
+  test("the card is the one of the Budgets page: figures of the current month", () => {
+    const [group] = dashboardGroups(dash([withMonths(budget(), [line("2026-12", { consumed: 60000, remainder: null })])]), categories, TODAY);
+    expect(group!.rows[0]).toMatchObject({ limit: 50000, consumed: 60000, over: true, percent: 100 });
+  });
+});

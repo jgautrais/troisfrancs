@@ -836,5 +836,12 @@
   "category_delete_budgets_one": "Cette catégorie porte un Budget, supprimé avec elle, historique compris : {list}.",
   "category_delete_budgets_many": "Cette catégorie porte {count} Budgets, supprimés avec elle, historique compris : {list}.",
   "subcategory_delete_budgets_one": "Cette sous-catégorie porte un Budget, supprimé avec elle, historique compris : {list}.",
-  "subcategory_delete_budgets_many": "Cette sous-catégorie porte {count} Budgets, supprimés avec elle, historique compris : {list}."
+  "subcategory_delete_budgets_many": "Cette sous-catégorie porte {count} Budgets, supprimés avec elle, historique compris : {list}.",
+  "home_budgets_title": "Budgets",
+  "home_budgets_loading": "Chargement des Budgets…",
+  "home_budgets_error": "Impossible de charger les Budgets.",
+  "home_budgets_retry": "Réessayer",
+  "home_budgets_all": "Tous les Budgets →",
+  "home_budgets_list_label": "Budgets actifs en {currency} : {count}",
+  "budget_toggle_label": "Afficher l'année du Budget {name}"
 }

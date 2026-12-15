@@ -142,3 +142,34 @@ test("isolation: the follow-up of another workspace is a 404, a foreign Budget i
   await expectWorkspaceIsolated(f, (w) => url(w, ""));
   await expectWorkspaceIsolated(f, (w) => url(w, `/${made.id}`));
 });
+
+test("dashboard variant: only the Budgets active now, with their target and the follow-up of the current year, in one request", async () => {
+  const { f, cat, acc, op, create, api, w } = await fresh();
+  const food = await cat(f.a);
+  const fun = await cat(f.a, "Fun");
+  const trips = await cat(f.a, "Trips");
+  const a = await acc(f.a, "A");
+  const live = await create(f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 50000 });
+  const yearly = await create(f.a, { categoryId: fun.id, currency: "EUR", period: "year", amount: 120000 });
+  const later = await create(f.a, { categoryId: trips.id, currency: "EUR", period: "month", amount: 100, startMonth: "2027-03" });
+  const off = await create(f.a, { categoryId: (await cat(f.a, "Gifts")).id, currency: "EUR", period: "month", amount: 100 });
+  expect((await api(f.a, "PATCH", w(f.a, `/budgets/${off.id}`), { month: "2026-12", active: false, today: TODAY })).status).toBe(200);
+  await op(f.a, a.id, -10000, "2026-12-02", { categoryId: food.id });
+  const res = await api(f.a, "GET", w(f.a, `/budgets/dashboard?today=${TODAY}`));
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ year: YEAR, horizon: "2027-12-31" });
+  expect(res.body.budgets.map((b: any) => b.id).sort()).toEqual([live.id, yearly.id].sort());
+  const food12 = res.body.budgets.find((b: any) => b.id === live.id);
+  expect(food12).toMatchObject({ categoryId: food.id, subcategoryId: null, startMonth: "2026-12", revisions: [{ month: "2026-12", amount: 50000, active: true }] });
+  expect(decemberOf(food12)).toEqual({ month: "2026-12", amount: 50000, consumed: 10000, remainder: 40000 });
+  expect(later.id).toBeDefined();
+});
+
+test("dashboard variant: bad today is a 400, and another workspace sees nothing", async () => {
+  const { f, cat, create, api, w } = await fresh();
+  await create(f.a, { categoryId: (await cat(f.a)).id, currency: "EUR", period: "month", amount: 100 });
+  const bad = await api(f.a, "GET", w(f.a, "/budgets/dashboard"));
+  expect([bad.status, bad.body.error]).toEqual([400, "invalid_today"]);
+  expect((await api(f.b, "GET", w(f.b, `/budgets/dashboard?today=${TODAY}`))).body.budgets).toEqual([]);
+  await expectWorkspaceIsolated(f, (id) => `/api/workspaces/${id}/budgets/dashboard?today=${TODAY}`);
+});

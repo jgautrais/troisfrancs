@@ -1,5 +1,5 @@
 import { workspaceCall } from "./api";
-import type { Budget, TrackingYear } from "./budgets-page";
+import type { Budget, DashboardTracking, TrackingYear } from "./budgets-page";
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/budgets`;
 
@@ -37,4 +37,10 @@ export async function reviseBudget(workspaceId: string, id: string, body: Record
 export async function deleteBudget(workspaceId: string, id: string): Promise<string | null> {
   const out = await workspaceCall(`${base(workspaceId)}/${encodeURIComponent(id)}`, "DELETE");
   return out.ok ? null : out.code;
+}
+
+/** The Budgets active now with their follow-up of the current year, in one request (the home page). */
+export async function fetchActiveBudgets(workspaceId: string, today: string): Promise<DashboardTracking | null> {
+  const out = await workspaceCall(`${base(workspaceId)}/dashboard?today=${today}`, "GET");
+  return out.ok ? out.body : null;
 }

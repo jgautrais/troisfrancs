@@ -13,7 +13,7 @@ import {
   updateCategory,
   updateSubcategory,
 } from "./categories";
-import { trackBudgets } from "./budget-tracking";
+import { trackActiveBudgets, trackBudgets } from "./budget-tracking";
 import { createBudget, deleteBudget, getBudget, listBudgets, reviseBudget } from "./budgets";
 import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount } from "./financial-accounts";
 import { createOperation } from "./operations";
@@ -123,6 +123,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   );
 
   routes.get("/:id/budgets", async (c) => c.json(await listBudgets(c.get("scope"))));
+  routes.get("/:id/budgets/dashboard", async (c) => respond(c, await trackActiveBudgets(c.get("scope"), { today: c.req.query("today") })));
   routes.get("/:id/budgets/tracking", async (c) => respond(c, await trackBudgets(c.get("scope"), { year: c.req.query("year"), today: c.req.query("today") })));
   routes.get("/:id/budgets/:budgetId/tracking", async (c) =>
     respond(c, await trackBudgets(c.get("scope"), { year: c.req.query("year"), today: c.req.query("today"), budgetId: c.req.param("budgetId") })),

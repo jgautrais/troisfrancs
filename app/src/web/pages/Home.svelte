@@ -28,6 +28,7 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
   import { projectedIsApproximate, projectionStart } from "../lib/account-balances";
+  import BudgetsDashboard from "../components/BudgetsDashboard.svelte";
   import SummaryTable from "../components/SummaryTable.svelte";
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
@@ -527,6 +528,8 @@
   {#if sections && sections !== "error" && [...sections.todo.rows, ...sections.recent.rows].some((r) => r.estimated === true)}
     <p class="-mt-4 mb-0 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
   {/if}
+
+  <BudgetsDashboard workspaceId={workspace.id} {today} reload={reload + summaryTick} />
 
   {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}

@@ -269,3 +269,18 @@ export function budgetErrorKey(code: string): { key: string; field: "category" |
       return { key: "budget_error_generic", field: null };
   }
 }
+
+/** What the home page gets in one request (`GET /budgets/dashboard`): the active Budgets with their months of the current year. */
+export interface DashboardTracking {
+  year: number;
+  horizon: string;
+  budgets: (Budget & { months: TrackMonth[] })[];
+}
+
+/** The rows of the active Budgets of the current year, grouped by currency (alphabetical order), each group in the display order of the register. */
+export function dashboardGroups(tracking: DashboardTracking, categories: readonly CategoryNode[], today: string): { currency: string; rows: BudgetRow[] }[] {
+  const tracked = { year: tracking.year, horizon: tracking.horizon, budgets: tracking.budgets.map((b) => ({ id: b.id, currency: b.currency, period: b.period, months: b.months })) };
+  const rows = budgetRows(tracking.budgets, categories, tracked, { year: tracking.year, today }).filter((r) => !r.inactive && r.openable);
+  const currencies = [...new Set(rows.map((r) => r.budget.currency))].sort();
+  return currencies.map((currency) => ({ currency, rows: rows.filter((r) => r.budget.currency === currency) }));
+}
