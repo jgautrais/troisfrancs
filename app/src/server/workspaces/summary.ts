@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { WorkspaceEnv } from "./routes";
 import { isValidDay } from "../../shared/day";
 import { ownsAccounts, parseAccountIds } from "./account-ids";
-import { isProjected } from "../../shared/budget-remainder";
+import { isProjected, revisionAt } from "../../shared/budget-remainder";
 import { horizonOf } from "../../shared/recurrence";
 import { utcToday } from "./schedules";
 import { projectedRemainders, withRemainders } from "./budget-tracking";
@@ -48,7 +48,11 @@ export function summaryRoutes() {
     const currency = asked ?? facets.currencies[0]?.currency ?? null;
     // The remainders of the Projected Budgets in the cells of their category (dated the last day of their month: only the months
     // that end inside the period); a Projected Budget that is still active at the horizon also asks for the notice.
-    const budgetsGoOn = (await scope.budgets.list()).some((b) => b.revisions.length > 0 && b.revisions[b.revisions.length - 1].active && isProjected(b.revisions[b.revisions.length - 1]));
+    const horizonMonth = horizon.slice(0, 7);
+    const budgetsGoOn = (await scope.budgets.list()).some((b) => {
+      const atHorizon = revisionAt(b.revisions, horizonMonth);
+      return atHorizon !== undefined && atHorizon.active && isProjected(atHorizon);
+    });
     const recurrenceHorizon = goesOn || budgetsGoOn ? horizon : null;
     // `accountIds`: the selection as applied (null: every account). `years` and `currencies` always cover the whole workspace.
     return c.json({ from, to, currency, accountIds: accountIds ?? null, ...series, rows: withRemainders(series.rows, remainders), ...facets, recurrenceHorizon });

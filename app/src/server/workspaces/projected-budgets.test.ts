@@ -191,3 +191,18 @@ test("Summary: the horizon notice also covers a Projected Budget; today is valid
   expect((await summary(f.a)).body.recurrenceHorizon).toBeNull();
   expect((await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=EUR&today=nope")).status).toBe(400);
 });
+
+test("Summary: the horizon notice follows the revision in force at the horizon, not the last one", async () => {
+  const { f, cat, acc, create, revise, summary } = await fresh();
+  const food = await cat(f.a);
+  const a = await acc(f.a, "A");
+  const made = await create(f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 1000, projected: true, accountId: a.id });
+  // Turned off after the horizon (December 2027): the Budget is still projected at the horizon.
+  await revise(f.a, made.id, { active: false, month: "2028-03" });
+  expect((await summary(f.a)).body.recurrenceHorizon).toBe("2027-12-31");
+  // A projected revision that only starts after the horizon does not count.
+  const later = await create(f.a, { categoryId: (await cat(f.a, "Fun")).id, currency: "EUR", period: "month", amount: 500, startMonth: "2026-12" });
+  await revise(f.a, later.id, { projected: true, accountId: a.id, month: "2028-03" });
+  await revise(f.a, made.id, { active: false, month: "2027-06" });
+  expect((await summary(f.a)).body.recurrenceHorizon).toBeNull();
+});
