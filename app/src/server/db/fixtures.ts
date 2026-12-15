@@ -62,6 +62,14 @@ export interface FixtureSet {
    * dated 3 days before the day of loading or earlier (as for operations) is then pointed, and an estimated one confirmed by it. A refused Schedule fails the whole load.
    */
   schedules?: Record<string, unknown>[];
+  /**
+   * Budgets, written after the Schedules straight through the Budget queries (the service refuses a past start month, a
+   * sample needs past months to show consumption): `workspaceId` (name or id), `category` (name) and optionally `subcategory`
+   * (name, in that category: the Budget is then the subcategory's), `currency`, `period`, and `revisions`: at least one,
+   * each `{ month, amount, active?, projected?, account? }` with `month` an offset in months from the month of loading
+   * (negative: in the past) and `account` an account name (needed when projected). The first revision is the start month.
+   */
+  budgets?: Record<string, unknown>[];
 }
 
 /**
@@ -501,6 +509,7 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
         await inTx(workspaceId).schedules.settleThrough(out.value.scheduleId, resolveRelativeDate({ $days: -3, $as: "date" }, today) as string);
       }
     }
+    await loadBudgets(tx, inTx, set.budgets ?? [], resolveWorkspace, accounts, resolveRelativeDate({ $days: 0, $as: "date" }, today) as string);
     if (scheduleRows.length === 0) return;
     const todayDay = resolveRelativeDate({ $days: 0, $as: "date" }, today) as string;
     const pointedUntil = resolveRelativeDate({ $days: -3, $as: "date" }, today) as string;
@@ -535,4 +544,59 @@ export async function loadFixtures(database: Database, set: FixtureSet, { today 
       await inTx(workspaceId).schedules.settleThrough(out.value.schedule.id, pointedUntil);
     }
   });
+}
+
+/** "YYYY-MM" of the month `offset` months from the one of `day` ("YYYY-MM-DD"). */
+function monthFrom(day: string, offset: number): string {
+  const index = Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1 + offset;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Inserts the `budgets` of a set (see {@link FixtureSet}); a reference that matches nothing fails the whole load. */
+async function loadBudgets(
+  tx: Pick<Database["db"], "select">,
+  inTx: (workspaceId: string) => ReturnType<typeof createScope>,
+  rows: Row[],
+  resolveWorkspace: (ref: unknown) => unknown,
+  accounts: { id: string; name: string; workspaceId: string }[],
+  todayDay: string,
+) {
+  if (rows.length === 0) return;
+  const categories = await tx.select({ id: category.id, name: category.name, workspaceId: category.workspaceId }).from(category);
+  const subcategories = await tx.select({ id: subcategory.id, name: subcategory.name, categoryId: subcategory.categoryId }).from(subcategory);
+  for (const [i, row] of rows.entries()) {
+    const label = `budget #${i + 1}`;
+    const workspaceId = resolveWorkspace(row.workspaceId) as string;
+    const found = categories.filter((c) => c.workspaceId === workspaceId && nameKey(c.name) === nameKey(String(row.category)));
+    if (found.length !== 1) throw new Error(`Fixtures: ${label}: category "${row.category}" matches ${found.length} of its workspace, expected exactly one`);
+    let subcategoryId: string | null = null;
+    if (row.subcategory !== undefined) {
+      const subs = subcategories.filter((s) => s.categoryId === found[0].id && nameKey(s.name) === nameKey(String(row.subcategory)));
+      if (subs.length !== 1) throw new Error(`Fixtures: ${label}: subcategory "${row.subcategory}" matches ${subs.length}, expected exactly one`);
+      subcategoryId = subs[0].id;
+    }
+    const revisions = (row.revisions ?? []) as { month: number; amount: number; active?: boolean; projected?: boolean; account?: string }[];
+    if (revisions.length === 0) throw new Error(`Fixtures: ${label}: needs at least one revision`);
+    const fields = revisions.map((r) => {
+      let accountId: string | null = null;
+      if (r.projected) {
+        const wanted = accounts.filter((a) => a.workspaceId === workspaceId && nameKey(a.name) === nameKey(String(r.account)));
+        if (wanted.length !== 1) throw new Error(`Fixtures: ${label}: account "${r.account}" matches ${wanted.length} of its workspace, expected exactly one`);
+        accountId = wanted[0].id;
+      }
+      return { month: monthFrom(todayDay, r.month), amount: r.amount, active: r.active ?? true, projected: r.projected ?? false, accountId };
+    });
+    const { month: startMonth, ...first } = fields[0];
+    const queries = inTx(workspaceId).budgets;
+    const made = await queries.insert({
+      categoryId: subcategoryId === null ? found[0].id : null,
+      subcategoryId,
+      currency: String(row.currency),
+      period: row.period as "month" | "year",
+      startMonth,
+      first,
+    });
+    if (made === "exists") throw new Error(`Fixtures: ${label}: a Budget already exists for this category and currency`);
+    for (const { month, ...rest } of fields.slice(1)) await queries.upsertRevision(made.id, month, rest);
+  }
 }

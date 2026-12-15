@@ -211,6 +211,33 @@ function sampleOtherTransfers(): Row[] {
   ];
 }
 
+/**
+ * Budgets of "Personnel" (months are offsets from the month of loading, so the sample stays current): a monthly one
+ * projected on the checking account (Courses), a Budget of a category with a Budget of one of its subcategories inside
+ * (Logement, Énergie), a yearly one with a revision in the year (Loisirs), one that only measures (Restaurants), one
+ * that is always over (Abonnements: a single bill exceeds it) and an inactive one (Transports).
+ */
+export function sampleBudgets(): Row[] {
+  const monthly = (category: string, revisions: Row[], subcategory?: string): Row => ({
+    workspaceId: PERSONAL,
+    category,
+    ...(subcategory ? { subcategory } : {}),
+    currency: "EUR",
+    period: "month",
+    revisions,
+  });
+  const checking = { projected: true, account: "Compte courant" };
+  return [
+    monthly("Courses", [{ month: -2, amount: 45_000, ...checking }]),
+    monthly("Logement", [{ month: -2, amount: 110_000, ...checking }]),
+    monthly("Logement", [{ month: -2, amount: 9_000, ...checking }], "Énergie"),
+    { ...monthly("Loisirs", [{ month: -2, amount: 60_000 }, { month: 0, amount: 72_000 }]), period: "year" },
+    monthly("Restaurants", [{ month: -2, amount: 15_000 }]),
+    monthly("Abonnements", [{ month: -2, amount: 3_000, ...checking }]),
+    monthly("Transports", [{ month: -2, amount: 8_000 }, { month: 0, amount: 8_000, active: false }]),
+  ];
+}
+
 /** Payees of the two sample workspaces: a new workspace has none. One of "Personnel" has a name of 97 characters. */
 export function samplePayees(): Row[] {
   const of = (workspaceId: unknown, names: Record<string, string>) => [...new Set(Object.values(names))].map((name) => ({ workspaceId, name }));
@@ -267,4 +294,5 @@ export const devFixtures: FixtureSet = {
   },
   transfers: sampleTransfers(),
   schedules: sampleSchedules(),
+  budgets: sampleBudgets(),
 };
