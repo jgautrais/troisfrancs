@@ -4,6 +4,8 @@ Trois Francs is a self-hosted budgeting app. People sign in with a password or a
 
 Documentation (installation, configuration, operations such as resetting a forgotten password): https://troisfrancs-docs.jeremygautrais.fr
 
+Try it without installing anything (one shared account, data reset regularly): https://troisfrancs-demo.jeremygautrais.fr
+
 Released under the [MIT license](LICENSE). To report a security issue, see [SECURITY.md](SECURITY.md).
 
 ## Run locally
