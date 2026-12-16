@@ -156,8 +156,9 @@ test("the lines count in the total and the pagination: every operation and line 
     };
     expected.push(...merged(all));
     expect(expected).toHaveLength(20);
-    // A line comes before the operations of its day, whatever the direction.
-    expect(expected.indexOf("L2026-12-31")).toBeLessThan(expected.indexOf("2026-12-31"));
+    // In time a line comes after the operations of its day: above them by descending date, below them by ascending date.
+    if (dir === "desc") expect(expected.indexOf("L2026-12-31")).toBeLessThan(expected.indexOf("2026-12-31"));
+    else expect(expected.indexOf("L2026-12-31")).toBeGreaterThan(expected.indexOf("2026-12-31"));
     for (const size of [1, 3, 7, 50]) {
       const got: string[] = [];
       for (let page = 1; page <= Math.ceil(20 / size); page++) got.push(...merged(await list(f.a, `&dir=${dir}&pageSize=${size}&page=${page}`)));
@@ -273,13 +274,13 @@ test("a line has its own balance and the operations after it count it, by descen
   expect(line("2027-12-31").balance).toBe(10000 - 100 - 50 - 30 + 200 - 13 * 1000);
 });
 
-test("by ascending date the line comes before the operations of its day, and they count it", async () => {
+test("by ascending date the line comes after the operations of its day, with the same balances as by descending date", async () => {
   const { forAccount } = await balanceFixture();
   const page = await forAccount("&dir=asc&pageSize=50");
   const op = (date: string) => page.operations.find((o: any) => o.date === date);
   const line = (date: string) => page.budgetLines.find((l: any) => l.date === date);
-  expect(line("2026-12-31").balance).toBe(8900);
-  expect(op("2026-12-31").runningBalance).toBe(8850);
+  expect(op("2026-12-31").runningBalance).toBe(9850);
+  expect(line("2026-12-31").balance).toBe(8850);
   expect(op("2027-01-15").runningBalance).toBe(8820);
   expect(line("2027-01-31").balance).toBe(7820);
   expect(op("2027-02-10").runningBalance).toBe(8020);
@@ -296,6 +297,7 @@ test("balances read top to bottom are coherent with the display, in both directi
       const [later, earlier] = dir === "desc" ? [whole[i], whole[i + 1]] : [whole[i + 1], whole[i]];
       expect(later.balance! - earlier.balance!).toBe(later.amount);
     }
+    expect(whole[0].balance).toBe(dir === "desc" ? 10000 - 100 - 50 - 30 + 200 - 13000 : 9900);
     for (const size of [1, 6]) expect(await walk(forList, a.id, dir, size)).toEqual(whole);
   }
 });
@@ -364,4 +366,51 @@ test("a bounded period keeps the balance of its lines", async () => {
   const bounded = await forAccount("&dir=desc&to=2027-01-31");
   expect(bounded.hasRunningBalance).toBe(true);
   expect(bounded.budgetLines.map((l: any) => l.balance)).toEqual([7820, 8850]);
+});
+
+/** Two Budgets whose lines fall on the same days, and operations on the last day of a month. */
+async function sameDayFixture() {
+  const t = await fresh();
+  const food = await t.cat(t.f.a, "Food");
+  const fun = await t.cat(t.f.a, "Fun");
+  const a = await accountWithBalance(t.api, t.w, t.f.a, "A");
+  await t.create(t.f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 1000, projected: true, accountId: a.id });
+  await t.create(t.f.a, { categoryId: fun.id, currency: "EUR", period: "month", amount: 300, projected: true, accountId: a.id });
+  await t.op(t.f.a, a.id, -100, "2026-12-15");
+  await t.op(t.f.a, a.id, -40, "2026-12-31");
+  await t.op(t.f.a, a.id, 10, "2026-12-31");
+  await t.op(t.f.a, a.id, -5, "2027-01-04");
+  return { ...t, a };
+}
+
+test("one order in time: every row has the same balance in both directions, the lines of a day after its operations", async () => {
+  const { a, list, f } = await sameDayFixture();
+  const forList = (q: string) => list(f.a, `${q}&to=2027-01-31`);
+  const desc = await walk(forList, a.id, "desc", 50);
+  const asc = await walk(forList, a.id, "asc", 50);
+  expect(desc).toHaveLength(asc.length);
+  expect(desc.filter((r) => r.line).length).toBeGreaterThanOrEqual(4);
+  // The descending list is the exact inverse of the ascending one, balances included.
+  expect(desc.map((r) => [r.id, r.balance])).toEqual(asc.map((r) => [r.id, r.balance]).reverse());
+  // On the last day of December: the two operations, then the two lines (in time), whichever the direction.
+  const day = asc.filter((r) => r.date === "2026-12-31");
+  expect(day.map((r) => r.line)).toEqual([false, false, true, true]);
+  // Along the whole list, each row = the previous one in time + its amount (the first starts from the opening balance).
+  let before = 10000;
+  for (const r of asc) {
+    expect(r.balance).toBe(before + r.amount);
+    before = r.balance!;
+  }
+  // The same through the pages, one row at a time.
+  for (const dir of ["asc", "desc"]) expect(await walk(forList, a.id, dir, 1)).toEqual(dir === "asc" ? asc : desc);
+});
+
+test("the lines of a day read upwards in the descending list are chronological: by ascending id from the top", async () => {
+  const { a, list, f } = await sameDayFixture();
+  const desc = await list(f.a, `&accountId=${a.id}&dir=desc&pageSize=50&to=2027-01-31`);
+  const top = desc.budgetLines.filter((l: any) => l.date === "2026-12-31");
+  expect(top).toHaveLength(2);
+  expect(top[0].id.localeCompare(top[1].id)).toBeLessThan(0);
+  // Top to bottom the balance rises: the lower line comes first in time, the upper one is taken off after it.
+  expect(top[1].balance! - top[0].balance!).toBe(top[0].remainder);
 });

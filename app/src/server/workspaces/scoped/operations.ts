@@ -752,7 +752,10 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       const wantsLines = q.budgetLines !== undefined && !countInPage;
       // The operations are counted while the lines are computed.
       const pendingTotal = wantsLines ? countListed() : undefined;
-      const lines = wantsLines ? [...(await q.budgetLines!)].sort((a, b) => (q.sort === "date" && q.dir === "desc" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || a.id.localeCompare(b.id)) : [];
+      // One chronological order for the lines: by date, then by descending id. The descending list is its exact inverse
+      // (the lines of a day by ascending id), so each line has the same balance in both directions.
+      const chronological = wantsLines ? [...(await q.budgetLines!)].sort((a, b) => a.date.localeCompare(b.date) || b.id.localeCompare(a.id)) : [];
+      const lines = q.sort === "date" && q.dir === "desc" ? [...chronological].reverse() : chronological;
       const opsTotal = pendingTotal === undefined ? undefined : await pendingTotal;
       const placed: { line: BudgetListLine; position: number }[] = [];
       const first = (q.page - 1) * q.pageSize;
@@ -769,9 +772,9 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         const dates = [...perDate.keys()].sort();
         const rankOf = (date: string): number => {
           if (q.sort !== "date") return opsTotal!;
-          // Operations of the same day come after the line, whatever the direction.
-          if (q.dir === "desc") return dates.filter((d) => d > date).reduce((sum, d) => sum + perDate.get(d)!, 0);
-          return opsTotal! - dates.filter((d) => d >= date).reduce((sum, d) => sum + perDate.get(d)!, 0);
+          // In time, the lines of a day come after its operations: below them by ascending date, above them by descending date.
+          const after = dates.filter((d) => d > date).reduce((sum, d) => sum + perDate.get(d)!, 0);
+          return q.dir === "desc" ? after : opsTotal! - after;
         };
         lines.forEach((line, i) => placed.push({ line, position: rankOf(line.date) + i }));
         const before = placed.filter((p) => p.position < first).length;
@@ -837,10 +840,9 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       let balances: (number | null)[] = rows.map(() => null);
       const hasRunningBalance = q.runningBalance && single !== undefined && !payeeApplied;
       // The "Budget remaining" lines count in the running balance, as they count in the day sums and the Projected balance.
-      // Their order against the operations of the same day is the one the list shows (a line above the operations of its
-      // day, whichever the direction), read chronologically: by ascending date the line comes before them, by descending date
-      // after them. Lines of a day keep the order of their ids, oldest first.
-      const remainderBefore = (date: string) => lines.reduce((sum, l) => ((q.dir === "asc" ? l.date <= date : l.date < date) ? sum + BigInt(l.remainder) : sum), 0n);
+      // There is one order in time, whichever the sort direction: on a date, the operations first, then the lines. A row
+      // therefore has the same balance in both directions, and the lines of a day before it are those of earlier dates.
+      const remainderBefore = (date: string) => chronological.reduce((sum, l) => (l.date < date ? sum + BigInt(l.remainder) : sum), 0n);
       if (hasRunningBalance && single !== undefined && rows.length > 0) {
         // Balance after a row = opening balance + every operation up to it in the stable order - the lines before it. One range sum up to
         // the newest row of the page, then the amounts of the page rows that come after each row are taken off.
@@ -871,10 +873,8 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           (await db.select({ openingBalance: financialAccount.openingBalance }).from(financialAccount).where(and(eq(financialAccount.id, single), eq(financialAccount.workspaceId, workspaceId))))[0]?.openingBalance;
         if (opening !== undefined) {
           const dates = [...new Set(pageLines.map((l) => l.date))].sort();
-          const cmp = q.dir === "asc" ? sql.raw("<") : sql.raw("<=");
-          const sums = Object.fromEntries(dates.map((d, i) => [`s${i}`, sql<string>`coalesce(sum(${operation.amount}) filter (where ${operation.date} ${cmp} ${d}::date), 0)::text`]));
+          const sums = Object.fromEntries(dates.map((d, i) => [`s${i}`, sql<string>`coalesce(sum(${operation.amount}) filter (where ${operation.date} <= ${d}::date), 0)::text`]));
           const [before] = await db.select(sums).from(operation).where(and(ownAccount(single), lte(operation.date, dates[dates.length - 1])));
-          const chronological = [...lines].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
           for (const l of pageLines) {
             const upToLine = chronological.slice(0, chronological.findIndex((c) => c.id === l.id) + 1).reduce((sum, c) => sum + BigInt(c.remainder), 0n);
             l.balance = sumToInteger((BigInt(opening) + BigInt(before[`s${dates.indexOf(l.date)}`]) - upToLine).toString());
