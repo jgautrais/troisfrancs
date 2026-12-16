@@ -38,7 +38,7 @@
   ] as const;
 </script>
 
-<div class="mx-auto flex w-full max-w-md flex-col gap-8">
+<div class="panel mx-auto flex w-full max-w-md flex-col gap-8">
   <h1 class="text-3xl">{m.settings_title()}</h1>
 
   <section class="flex flex-col gap-3" aria-labelledby="settings-language">

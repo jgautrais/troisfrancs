@@ -187,7 +187,7 @@
 <svelte:window {onpopstate} />
 
 <section class="page" data-pane={pane} aria-busy={!tree && !failed}>
-  <div class="list-pane">
+  <div class="list-pane panel">
     <header class="list-head">
       <h1 class="title">{m.category_page_title()}</h1>
       {#if tree}<span class="total" class:full title={m.category_counter_label({ count: categories.length, max: CATEGORIES_MAX })}>{categories.length}/{CATEGORIES_MAX}</span>{/if}
@@ -241,7 +241,7 @@
     {/if}
   </div>
 
-  <div class="detail-pane">
+  <div class="detail-pane" class:panel={tree && categories.length > 0}>
     {#if tree && categories.length > 0}
       {#if chosen ?? shown}
         {@const category = (chosen ?? shown)!}
@@ -274,7 +274,7 @@
 
 <style>
   .page { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: var(--space-5); align-items: start; max-width: 60rem; margin-inline: auto; }
-  .list-pane { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius-card); }
+  .list-pane { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; padding: 0; overflow-y: auto; }
   .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); }
   .title { margin: 0; font-size: var(--text-xl); }
   .total { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }

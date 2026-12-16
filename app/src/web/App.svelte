@@ -113,8 +113,8 @@
 </script>
 
 {#key currentLocale.value}
-<div class="mx-auto flex min-h-screen w-full max-w-(--paper-width) flex-col border-x border-line bg-paper">
-  <header class="flex flex-wrap items-stretch border-b border-line-strong {workspace ? 'border-t-[3px]' : ''}"
+<div class="mx-auto flex min-h-screen w-full max-w-(--paper-width) flex-col border-x border-line bg-sunken">
+  <header class="flex flex-wrap items-stretch bg-paper border-b border-line-strong {workspace ? 'border-t-[3px]' : ''}"
     style:border-top-color={workspace ? swatchColor(workspace.color) : undefined}>
     <a href="/" class="flex items-center gap-3 px-5 py-3 text-ink no-underline" aria-label={m.app_name()}>
       <Logo />
@@ -145,7 +145,7 @@
     {/if}
   </header>
 
-  <main class="w-full flex-1 px-5 py-12 focus:outline-none" tabindex="-1">
+  <main class="shell-main w-full flex-1 focus:outline-none" tabindex="-1">
     {#if !ready}
       <p class="text-ink-muted">{m.loading()}</p>
     {:else if publicPage === "setup"}

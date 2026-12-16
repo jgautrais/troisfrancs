@@ -70,6 +70,7 @@
         <AddOperationButton onclick={() => operations?.add()} floating={addButton} />
       </div>
 
+      <div class="panel flex flex-col gap-5">
       <dl class="ticker" aria-label={m.account_balances_label()}>
         <div data-balance="balance">
           <dt class="label">{m.account_balance()}</dt>
@@ -102,6 +103,7 @@
       {#if projectedIsApproximate(account)}<p class="m-0 -mt-3 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>{/if}
 
       <OperationsList bind:this={operations} bind:modified={listModified} {workspace} accounts={accountList} {accountId} displayReset={{ visible: displayModified, onreset: reset }} {oncount} {onpayees} onchanged={() => balancesVersion++} />
+      </div>
     {/if}
   </section>
 {/if}

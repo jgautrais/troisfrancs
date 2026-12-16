@@ -139,7 +139,7 @@
   const count = (n: number) => (n === 1 ? m.budget_page_count_one() : m.budget_page_count_many({ count: n }));
 </script>
 
-<section class="page" data-page="budgets" aria-busy={(!budgets && !failed) || loadingYear}>
+<section class="page panel" data-page="budgets" aria-busy={(!budgets && !failed) || loadingYear}>
   <header class="head">
     <h1 class="title">{m.budget_page_title()}</h1>
     {#if budgets && budgets.length > 0}

@@ -113,7 +113,7 @@
     <p class="mt-3 text-ink-muted">{m.workspaces_intro()}</p>
   </div>
 
-  <section aria-labelledby="ws-list" class="flex flex-col">
+  <section aria-labelledby="ws-list" class="panel flex flex-col">
     <h2 id="ws-list" class="label mb-3">{m.workspaces_list_label()}</h2>
     <ul class="m-0 list-none border-t border-line p-0">
       {#each sorted as w (w.id)}
@@ -151,7 +151,7 @@
     </ul>
   </section>
 
-  <section aria-labelledby="ws-new">
+  <section aria-labelledby="ws-new" class="panel">
     <h2 id="ws-new" class="label mb-3">{m.workspaces_create_title()}</h2>
     <form class="flex flex-col gap-5" onsubmit={create} novalidate>
       <label class="label flex flex-col gap-2">{m.workspace_name_label()}

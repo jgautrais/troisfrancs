@@ -27,13 +27,14 @@
 </div>
 
 <style>
-  .btbl { --budget-cols: minmax(10rem, 1.7fr) 11rem 8.5rem 6.5rem 8rem 7rem; min-width: 0; }
+  /* The layout follows the width of the table, not of the window: the table sits in a full-width panel on the Budgets page and in a half-width one on the home page. */
+  .btbl { --budget-cols: minmax(10rem, 20rem) 11rem 8.5rem 6.5rem minmax(8rem, 1fr) 7rem; min-width: 0; container-type: inline-size; }
   .btable { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
   .brow-head { display: grid; grid-template-columns: var(--budget-cols); align-items: center; column-gap: var(--space-3); min-height: 2.25rem; padding: var(--space-1) var(--space-2); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); background: var(--bg-sunken); border-bottom: 1px solid var(--line); }
   .h-name { padding-left: 1.5rem; }
   .r { text-align: right; }
-  /* Same breakpoint as the rows of `BudgetRow`, which stack their cells there. */
-  @media (max-width: 62rem) {
+  /* Same breakpoint as the rows of `BudgetRow`, which regroup their cells there. */
+  @container (max-width: 62rem) {
     .brow-head { display: none; }
   }
 </style>

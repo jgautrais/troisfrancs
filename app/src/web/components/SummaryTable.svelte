@@ -211,7 +211,7 @@
   <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated || line.budget} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated || line.budget} title={line.budget ? m.summary_budget_title({ amount: exact(mean) }) : line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{#if line.budget}<BudgetMark />{/if}{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if line.budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}</span>{/if}</td>
 {/snippet}
 
-<section aria-labelledby="summary-title" data-section="summary">
+<section aria-labelledby="summary-title" data-section="summary" class="panel">
   <div class="home-sechead">
     <h2 id="summary-title" class="label">{m.summary_title()}</h2>
     <span class="home-count">{cur}</span>

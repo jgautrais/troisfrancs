@@ -95,7 +95,8 @@
   --space-8: 4rem;
   --space-9: 5rem;
   --space-10: 6rem;
-  --paper-width: 74rem;
+  --paper-width: 90rem;
+  --panel-pad: var(--space-5);
 }
 
 @media (prefers-color-scheme: dark) {

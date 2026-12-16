@@ -141,7 +141,7 @@
   }
 </script>
 
-<section class="page" aria-busy={!payees && !failed}>
+<section class="page panel" aria-busy={!payees && !failed}>
   <header class="head">
     <h1 class="title">{m.payee_page_title()}</h1>
     {#if payees}<span class="total" class:full title={m.payee_counter_label({ count: all.length, max: PAYEES_MAX })}>{all.length}/{PAYEES_MAX}</span>{/if}

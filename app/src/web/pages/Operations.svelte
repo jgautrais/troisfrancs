@@ -30,6 +30,8 @@
   {:else if !accounts}
     <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
   {:else}
-    <OperationsList bind:this={operations} {workspace} {accounts} {oncount} {onpayees} />
+    <div class="panel">
+      <OperationsList bind:this={operations} {workspace} {accounts} {oncount} {onpayees} />
+    </div>
   {/if}
 </section>

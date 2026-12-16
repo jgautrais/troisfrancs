@@ -138,7 +138,7 @@
   };
 </script>
 
-<section class="page" data-page="recurrences" aria-busy={!items && !failed}>
+<section class="page panel" data-page="recurrences" aria-busy={!items && !failed}>
   <header class="head">
     <h1 class="title">{m.recur_page_title()}</h1>
     {#if items && items.length > 0 && accounts.length > 0}

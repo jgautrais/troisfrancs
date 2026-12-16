@@ -52,7 +52,7 @@
 </script>
 
 {#if loaded === "error" || groups.length > 0}
-  <section aria-labelledby="budgets-title" data-section="budgets">
+  <section aria-labelledby="budgets-title" data-section="budgets" class="panel">
     <h2 id="budgets-title" class="label mb-3">{m.home_budgets_title()}</h2>
     {#if loaded === "error"}
       <p role="alert" class="alert alert-danger">{m.home_budgets_error()}</p>

@@ -155,7 +155,7 @@
   .br-toggle .dot { margin: 0.875rem 2px 0; }
   .bitem[data-sub] .br-toggle { padding-left: var(--space-4); }
   .bitem[data-sub] .br-toggle .dot { margin-left: 0; }
-  .br-name { min-width: 0; padding-top: 0.6875rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .br-name { min-width: 0; padding-top: 0.6875rem; line-height: 1.3; overflow-wrap: break-word; }
   .tree { color: var(--ink-muted); }
   .br-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
   .tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius); }
@@ -193,18 +193,29 @@
   .reserved { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
   .br-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
 
-  @media (max-width: 62rem) {
-    .brow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name rest" "tags tags" "bar bar" "amt spent"; row-gap: var(--space-1); padding-block: var(--space-2); }
+  /* Below the width of the full grid (a half-width panel, a tablet): two lines. The name, the tags and the remainder, then the bar, the limit and the spent. */
+  @container (max-width: 62rem) {
+    .brow { grid-template-columns: minmax(8rem, 1fr) 10.5rem 9.5rem; grid-template-areas: "name tags rest" "bar amt spent"; row-gap: 0; padding-block: var(--space-1); }
     .br-toggle { grid-area: name; }
-    .br-tags { grid-area: tags; padding-left: 1.5rem; }
-    .br-bar { grid-area: bar; margin-left: 1.5rem; }
-    .br-amt { grid-area: amt; margin-left: 1.5rem; text-align: left; }
+    .br-tags { grid-area: tags; flex-wrap: nowrap; justify-content: flex-end; align-self: center; }
+    .br-bar { grid-area: bar; align-self: start; margin-left: 1.5rem; }
+    .br-amt { grid-area: amt; }
     .br-spent { grid-area: spent; }
     .br-rest { grid-area: rest; align-self: start; padding-top: 0.6875rem; }
+    .br-amt, .br-spent { padding-bottom: var(--space-1); color: var(--ink-muted); font-size: var(--text-xs); }
     .rl { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; margin-right: 0.375rem; font: var(--text-xs) var(--font-mono); text-transform: uppercase; color: var(--ink-muted); }
     .br-split { display: block; }
     .br-values { margin-top: var(--space-3); }
     .br-panel { padding-left: var(--space-3); }
+  }
+  /* A phone, or a narrow panel: the cells stack on four lines. */
+  @container (max-width: 33rem) {
+    .brow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name rest" "tags tags" "bar bar" "amt spent"; row-gap: var(--space-1); padding-block: var(--space-2); }
+    .br-tags { justify-content: flex-start; flex-wrap: wrap; padding-left: 1.5rem; }
+    .br-bar { align-self: auto; }
+    .br-amt { margin-left: 1.5rem; text-align: left; }
+    .br-spent { text-align: right; }
+    .br-amt, .br-spent { padding-bottom: 0; font-size: var(--text-sm); color: inherit; }
   }
   @media (max-width: 40rem) {
     .m-status { display: none; }

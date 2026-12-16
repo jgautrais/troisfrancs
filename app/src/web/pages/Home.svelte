@@ -438,7 +438,7 @@
 
 {#snippet listSection(key: "todo" | "recent", title: string, help: string, empty: string)}
   {@const id = `home-${key}-title`}
-  <section aria-labelledby={id} data-section={key}>
+  <section aria-labelledby={id} data-section={key} class="panel">
     <div class="home-sechead">
       <h2 {id} class="label">{title}</h2>
       {#if sections && sections !== "error"}
@@ -459,7 +459,7 @@
   </section>
 {/snippet}
 
-<section class="flex flex-col gap-8" data-workspace={workspace.id}>
+<section class="flex flex-col gap-5" data-workspace={workspace.id}>
   <div class="flex flex-wrap items-end gap-3">
     <div class="min-w-0">
       <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
@@ -468,7 +468,9 @@
     {#if accounts.length > 0}<AddOperationButton onclick={add} floating={addButton} />{/if}
   </div>
 
-  <section aria-labelledby="accounts-title">
+  <div class="home-grid">
+  <div class="home-col">
+  <section aria-labelledby="accounts-title" class="panel">
     <h2 id="accounts-title" class="label mb-3">{m.accounts_title()}</h2>
     {#if loaded === null}
       <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
@@ -525,14 +527,17 @@
     {/if}
   </section>
 
-  {#if sections && sections !== "error" && [...sections.todo.rows, ...sections.recent.rows].some((r) => r.estimated === true)}
-    <p class="-mt-4 mb-0 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
-  {/if}
-
   <BudgetsDashboard workspaceId={workspace.id} {today} reload={reload + summaryTick} />
 
+  </div>
+  <div class="home-col">
   {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
   {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
+  {#if sections && sections !== "error" && [...sections.todo.rows, ...sections.recent.rows].some((r) => r.estimated === true)}
+    <p class="mb-0 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
+  {/if}
+  </div>
+  </div>
 
   {#if accounts.length > 0}
     <SummaryTable workspaceId={workspace.id} nav={summaryNav} accounts={loaded && loaded !== "error" ? loaded.accounts : null} onnav={goSummary} {today} refreshKey={reload + summaryTick} />
