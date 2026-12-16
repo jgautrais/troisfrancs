@@ -3,10 +3,9 @@
 # phone and on a desktop screen (4 PNG files). Run it before handing in a change that touches the interface.
 #   sh scripts/shoot.sh <path> <output-folder> [name]
 #   sh scripts/shoot.sh / /tmp/shots home            -> /tmp/shots/home-{light,dark}-{mobile,desktop}.png
-# A stack must be running, with the sample account (`bun run db:seed`):
-# the preview (`docker compose -p troisfrancs -f compose.dev.yml up -d --build`) reached through the VM
-# Traefik on 127.0.0.1:80. Environment: SHOOT_URL (the address the app believes it has, default
-# https://troisfrancs.test.jeremygautrais.fr), SHOOT_EMAIL, SHOOT_PASSWORD (the sample account by default).
+# A stack must be running, with the sample account (`bun run db:seed`), reached through a reverse proxy
+# on 127.0.0.1:80 (for example `docker compose up -d`). Environment: SHOOT_URL (the address the app believes
+# it has, default http://troisfrancs.localhost), SHOOT_EMAIL, SHOOT_PASSWORD (the sample account by default).
 # Options (environment):
 #   SHOOT_CLICK   CSS selectors separated by `|||`, clicked in order before every capture (open a filter, a menu...);
 #                 one that is not visible at that screen size is skipped with a message.
@@ -19,7 +18,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 path=$1
 out=$2
 name=${3:-page}
-url=${SHOOT_URL:-https://troisfrancs.test.jeremygautrais.fr}
+url=${SHOOT_URL:-http://troisfrancs.localhost}
 mkdir -p "$out"
 
 docker build -q -t tf-shoot "$root/e2e" >/dev/null
