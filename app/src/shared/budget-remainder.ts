@@ -94,6 +94,8 @@ interface Line {
  * - yearly: `min(limit, max(0, limit - consumed over the year - remainders of nested Budgets))`, spread evenly over the open months
  *   (the first open month, the current one in the current year, takes the extra minor units). The limit is the amount in
  *   force in the first open month; consumption counts the whole calendar year.
+ * - a future revision counts now: its gap to the amount before it is spread over the open months it covers (the extra
+ *   minor units on the first of them), a decrease never takes a month below 0; several revisions apply in cascade;
  * - only the current month and later ones up to the horizon of the Schedules have a remainder; a month where the Budget is
  *   inactive, or before its start month, has no line at all;
  * - a category Budget deducts the remainders of the active, projected Budgets of its subcategories (same currency).
@@ -127,6 +129,16 @@ export function trackBudgets(budgets: readonly TrackBudget[], consumed: Readonly
     const yearTotal = used.reduce((a, v) => a + v, 0);
     const taken = open.reduce((a, i) => a + deduction[i], 0);
     const parts = spread(Math.min(limit, Math.max(0, limit - yearTotal - taken)), open.length);
+    // A future revision counts now: its gap to the amount before it is spread over the open months it covers, in cascade.
+    let before = limit;
+    for (const [k, i] of open.entries()) {
+      const r = lines[i]!.revision;
+      if (k === 0 || r === lines[open[k - 1]]!.revision) continue;
+      const gap = r.amount - before;
+      before = r.amount;
+      const tail = open.slice(k);
+      spread(gap, tail.length).forEach((part, t) => (parts[k + t] = Math.max(0, parts[k + t] + part)));
+    }
     open.forEach((i, k) => (out[i] = parts[k]));
     return out;
   };

@@ -166,3 +166,50 @@ test("a monthly category Budget lists what its projected subcategory Budgets kee
   expect(m.get("p")![0].reserved).toEqual([]);
   expect(m.get("s1")![11].reserved).toEqual([]);
 });
+
+const yearly = (...revisions: TrackRevision[]) => budget("y", { period: "year", revisions });
+const yrem = (b: TrackBudget, c: number[], today: string) => track([b], { y: c }, today).get("y")!.map((x) => x.remainder);
+
+test("yearly, future revision: it counts now in the months it covers (1200 to 1500 from September, 500 used on June 15)", () => {
+  const r = yrem(yearly(rev("2026-01", 120000), rev("2026-09", 150000)), used({ 1: 50000 }), "2026-06-15");
+  expect(r.slice(0, 5)).toEqual([null, null, null, null, null]);
+  expect(r.slice(5)).toEqual([10000, 10000, 10000, 17500, 17500, 17500, 17500]);
+  expect(r.slice(5).reduce((a, x) => a! + x!, 0)).toBe(150000 - 50000);
+});
+
+test("yearly, future revision: the cap applies to the envelope in force, the raise is added on top", () => {
+  // Refunds lift the base only up to the 1200 envelope; the raise of 300 comes on top.
+  const r = yrem(yearly(rev("2026-01", 120000), rev("2026-09", 150000)), used({ 1: -9000 }), "2026-06-15");
+  expect(r.slice(5).reduce((a, x) => a! + x!, 0)).toBe(150000);
+});
+
+test("yearly, future revision: a decrease is taken off the months covered, never below 0", () => {
+  const b = yearly(rev("2026-01", 120000), rev("2026-09", 60000));
+  expect(yrem(b, used({ 1: 50000 }), "2026-06-15").slice(5)).toEqual([10000, 10000, 10000, 0, 0, 0, 0]);
+  const c = yearly(rev("2026-01", 120000), rev("2026-09", 90000));
+  expect(yrem(c, used({ 1: 50000 }), "2026-06-15").slice(5)).toEqual([10000, 10000, 10000, 2500, 2500, 2500, 2500]);
+});
+
+test("yearly, future revision: minor units go to the first month of each tranche", () => {
+  const r = yrem(yearly(rev("2026-01", 100000), rev("2026-09", 100301)), used({}), "2026-06-15");
+  // 100000 / 7 = 14285 r 5; 301 / 4 = 75 r 1.
+  expect(r.slice(5)).toEqual([14290, 14285, 14285, 14361, 14360, 14360, 14360]);
+  expect(r.slice(5).reduce((a, x) => a! + x!, 0)).toBe(100301);
+});
+
+test("yearly, several future revisions: the same rule in cascade", () => {
+  const b = yearly(rev("2026-01", 120000), rev("2026-09", 150000), rev("2026-11", 130000));
+  // base 10000; +7500 from Sep; -20000 / 2 = -10000 from Nov.
+  expect(yrem(b, used({ 1: 50000 }), "2026-06-15").slice(5)).toEqual([10000, 10000, 10000, 17500, 17500, 7500, 7500]);
+});
+
+test("yearly, future revision that deactivates months: they have no remainder, the others keep their share", () => {
+  const b = yearly(rev("2026-01", 120000), rev("2026-09", 120000, { active: false }), rev("2026-11", 120000));
+  const r = yrem(b, used({ 1: 50000 }), "2026-06-15");
+  expect(r.slice(5)).toEqual([14000, 14000, 14000, 14000, 14000]); // September and October have no line
+});
+
+test("yearly, revision in force at the first open month is the envelope, not a future one", () => {
+  const b = yearly(rev("2026-01", 120000), rev("2026-06", 150000));
+  expect(yrem(b, used({ 1: 50000 }), "2026-06-15").slice(5).reduce((a, x) => a! + x!, 0)).toBe(100000);
+});

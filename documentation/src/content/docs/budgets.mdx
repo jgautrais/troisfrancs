@@ -64,7 +64,7 @@ Deleting a category or a subcategory deletes its Budgets with it, history includ
 Only the current month and the months after it have a remaining amount, up to the same horizon as [recurring transactions](/recurring-transactions/): the end of next year. A month that is over has none.
 
 - **Monthly**: the limit, minus what is consumed, minus what the Budgets of the subcategories keep (see below), and never below zero or above the limit.
-- **Annual**: the yearly amount minus the spending of the whole calendar year, shared evenly between the months that are still open. The current month takes the extra cents. The row of an annual Budget shows the sum of those monthly remaining amounts.
+- **Annual**: the yearly amount minus the spending of the whole calendar year, shared evenly between the months that are still open. The current month takes the extra cents. A revision that starts in a later month already counts: its difference with the previous amount is shared between the months it covers (a decrease is taken off them, never below zero), so the total remains the final yearly amount minus the spending. The row of an annual Budget shows the sum of those monthly remaining amounts.
 - **Nested Budgets**: a category Budget counts the spending of its subcategories too. Its remaining amount gives up what the subcategory Budgets that are active, count in the projected balance (with a carrying account) and share its currency still have to spend, so the same money is never counted twice.
 
 ## The projected balance
