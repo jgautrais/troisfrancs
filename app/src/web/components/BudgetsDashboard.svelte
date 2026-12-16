@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import { fetchActiveBudgets } from "../lib/budgets-api";
-  import { dashboardGroups, type DashboardTracking } from "../lib/budgets-page";
+  import { dashboardGroups, nestedBudgetIds, type DashboardTracking } from "../lib/budgets-page";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { latestOnly } from "../lib/latest";
@@ -59,11 +59,12 @@
       <button type="button" class="btn btn-secondary mt-3" onclick={() => load(workspaceId, today)}>{m.home_budgets_retry()}</button>
     {:else}
       {#each groups as group (group.currency)}
+        {@const nested = nestedBudgetIds(group.rows)}
         <div class="bgroup" data-currency={group.currency}>
           <h3 class="bcur">{group.currency}</h3>
           <BudgetTable label={m.home_budgets_list_label({ currency: group.currency, count: group.rows.length })}>
             {#each group.rows as row (row.budget.id)}
-              <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} href={budgetsPath(workspaceId)} />
+              <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} href={budgetsPath(workspaceId)} nested={nested.has(row.budget.id)} />
             {/each}
           </BudgetTable>
         </div>

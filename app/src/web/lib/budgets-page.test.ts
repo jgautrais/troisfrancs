@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TrackMonth } from "../../shared/budget-remainder";
 import type { CategoryNode } from "./category-manage";
-import { budgetErrorKey, budgetRow, dashboardGroups, budgetRows, budgetsLostWith, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
+import { budgetErrorKey, budgetRow, dashboardGroups, budgetRows, budgetsLostWith, nestedBudgetIds, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
 
 const TODAY = "2026-12-14";
 
@@ -201,5 +201,19 @@ describe("dashboardGroups", () => {
   test("the card is the one of the Budgets page: figures of the current month", () => {
     const [group] = dashboardGroups(dash([withMonths(budget(), [line("2026-12", { consumed: 60000, remainder: null })])]), categories, TODAY);
     expect(group!.rows[0]).toMatchObject({ limit: 50000, consumed: 60000, over: true, percent: 100 });
+  });
+});
+
+describe("nestedBudgetIds", () => {
+  const entry = (id: string, over: Partial<Budget>) => { const b = budget({ id, ...over }); return { budget: b, target: targetOf(b, categories)! }; };
+  test("a subcategory Budget is nested only under the Budget of its category, above it, in the same currency", () => {
+    const rows = [
+      entry("fun", { categoryId: "fun" }),
+      entry("alone", { categoryId: null, subcategoryId: "out" }),
+      entry("food", { categoryId: "food" }),
+      entry("under", { categoryId: null, subcategoryId: "bread" }),
+      entry("usd", { categoryId: null, subcategoryId: "bread", currency: "USD" }),
+    ];
+    expect([...nestedBudgetIds(rows)]).toEqual(["under"]);
   });
 });

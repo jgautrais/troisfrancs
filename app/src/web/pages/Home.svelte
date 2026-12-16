@@ -482,6 +482,7 @@
         <button type="button" class="btn btn-primary" onclick={oncreate}>{m.accounts_create()}</button>
       </div>
     {:else}
+      <div class="acct-wrap">
       <ul class="acct-cards" aria-label={m.accounts_title()}>
         {#each accounts as a (a.id)}
           <li class="acct-card" data-account={a.name}>
@@ -501,6 +502,7 @@
           </li>
         {/each}
       </ul>
+      </div>
       <button type="button" class="btn btn-secondary mt-4" onclick={oncreate}>{m.account_add()}</button>
       <div class="mt-6 flex flex-col gap-2" data-totals>
         <h3 class="label">{m.accounts_totals()}</h3>

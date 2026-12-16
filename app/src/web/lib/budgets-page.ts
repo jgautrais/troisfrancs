@@ -257,6 +257,21 @@ export interface DashboardTracking {
   budgets: (Budget & { months: TrackMonth[] })[];
 }
 
+/**
+ * The ids of the subcategory Budgets that sit under the Budget of their category: that row is in the same list, above them, in the same
+ * currency. Any other subcategory Budget is not indented and is named "Category › Subcategory".
+ */
+export function nestedBudgetIds(rows: readonly { budget: Budget; target: BudgetTarget }[]): Set<string> {
+  const seen = new Set<string>();
+  const nested = new Set<string>();
+  for (const r of rows) {
+    const key = `${r.target.categoryId}|${r.budget.currency}`;
+    if (r.target.subcategoryId === null) seen.add(key);
+    else if (seen.has(key)) nested.add(r.budget.id);
+  }
+  return nested;
+}
+
 /** The rows of the active Budgets of the current year, grouped by currency (alphabetical order), each group in the display order of the register. */
 export function dashboardGroups(tracking: DashboardTracking, categories: readonly CategoryNode[], today: string): { currency: string; rows: BudgetRow[] }[] {
   const tracked = { year: tracking.year, horizon: tracking.horizon, budgets: tracking.budgets.map((b) => ({ id: b.id, currency: b.currency, period: b.period, months: b.months })) };

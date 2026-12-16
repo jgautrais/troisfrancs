@@ -11,7 +11,7 @@
    * One Budget of the register (DESIGN.md, "Budgets page"): a grid row (category, tags, limit, consumed, bar, remainder) that opens
    * a panel with the chart of the year and the table of its values. The figures are the API's: nothing is recalculated here.
    */
-  let { row, year, today, open, ontoggle, onedit, href }: {
+  let { row, year, today, open, ontoggle, onedit, href, nested = false }: {
     row: BudgetRow;
     year: number;
     today: string;
@@ -21,6 +21,8 @@
     onedit?: (opener: HTMLElement) => void;
     /** The home page: the name is a link to the Budgets page and only the chevron opens the row. */
     href?: string;
+    /** A subcategory Budget whose category Budget is a row of the same list, above it: only then is it indented under it. Else it reads "Category › Subcategory". */
+    nested?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -51,14 +53,16 @@
   const name = $derived(targetText(row.target));
 </script>
 
-<li class="bitem" data-open={open ? "" : undefined} data-over={row.over ? "" : undefined} data-sub={sub ? "" : undefined} data-budget={row.budget.id}>
+{#snippet label()}{#if sub && !nested}<span class="br-parent" aria-hidden="true">{row.target.parent}</span><span class="br-sep" aria-hidden="true">›</span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}{/snippet}
+
+<li class="bitem" data-open={open ? "" : undefined} data-over={row.over ? "" : undefined} data-sub={sub ? "" : undefined} data-nested={nested ? "" : undefined} data-budget={row.budget.id}>
   <div class="brow">
     {#if href}
       <div class="br-toggle br-linked">
         <button type="button" class="chev-btn" aria-expanded={open} aria-controls="{uid}-panel" aria-label={m.budget_toggle_label({ name })} disabled={!row.openable} onclick={ontoggle}><span class="chev" aria-hidden="true">▸</span></button>
         <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
         <span class="br-name">
-          <a class="br-link" {href}>{#if sub}<span class="tree" aria-hidden="true">└ </span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}</a>
+          <a class="br-link" {href}>{@render label()}</a>
         </span>
       </div>
     {:else}
@@ -66,7 +70,7 @@
       <span class="chev" aria-hidden="true">▸</span>
       <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
       <span class="br-name">
-        {#if sub}<span class="tree" aria-hidden="true">└ </span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}
+        {@render label()}
       </span>
     </button>
     {/if}
@@ -153,10 +157,12 @@
   .chev { display: grid; flex: none; place-items: center; width: 1.5rem; height: 2.75rem; font-size: var(--text-xs); }
   .br-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
   .br-toggle .dot { margin: 0.875rem 2px 0; }
-  .bitem[data-sub] .br-toggle { padding-left: var(--space-4); }
-  .bitem[data-sub] .br-toggle .dot { margin-left: 0; }
-  .br-name { min-width: 0; padding-top: 0.6875rem; line-height: 1.3; overflow-wrap: break-word; }
-  .tree { color: var(--ink-muted); }
+  /* A nested subcategory is indented under the row of its category, with a drawn elbow before the dot (decorative). */
+  .bitem[data-nested] .br-toggle { padding-left: var(--space-4); }
+  .bitem[data-nested] .brow::before { content: ""; position: absolute; left: calc(var(--space-2) + 0.25rem); top: 0.625rem; width: 0.5rem; height: 0.75rem; border-bottom: 1px solid var(--line-strong); border-left: 1px solid var(--line-strong); }
+  .br-name { min-width: 0; padding-block: 0.6875rem 0.25rem; line-height: 1.3; overflow-wrap: break-word; }
+  .br-parent, .br-sep { color: var(--ink-muted); }
+  .br-sep { margin-inline: 0.25em; }
   .br-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
   .tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius); }
   .tag-proj { color: var(--budget-mark); font-style: italic; }

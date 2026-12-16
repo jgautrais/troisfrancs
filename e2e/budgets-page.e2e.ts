@@ -143,10 +143,16 @@ test("a past month is refused, a future month is a revision, and deleting a cate
     const { w, category, sub } = await seed(page, workspaceId);
     const made = await post(page, `${w}/budgets`, { categoryId: category.id, currency: "EUR", period: "month", amount: 50000, today: today() });
     await post(page, `${w}/budgets`, { subcategoryId: sub.id, currency: "EUR", period: "year", amount: 120000, today: today() });
+    // A subcategory Budget whose category has none is named in full and not indented; under its category's Budget it is nested.
+    const fun = await post(page, `${w}/categories`, { name: "Fun" });
+    const cinema = await post(page, `${w}/categories/${fun.id}/subcategories`, { name: "Cinema" });
+    await post(page, `${w}/budgets`, { subcategoryId: cinema.id, currency: "EUR", period: "month", amount: 2000, today: today() });
     const past = await page.request.patch(`${w}/budgets/${made.id}`, { data: { amount: 1, month: "2000-01", today: today() }, headers: fromApp(page) });
     expect(past.status()).toBe(422);
 
     await page.goto(`/w/${workspaceId}/budgets`);
+    await expect(page.locator("li.bitem", { hasText: /Fun\s*›\s*Cinema/ })).not.toHaveAttribute("data-nested", "");
+    await expect(page.locator("li.bitem", { hasText: "Bread" })).toHaveAttribute("data-nested", "");
     const row = page.locator("li.bitem", { hasText: "Groceries" }).first();
     await row.getByRole("button", { expanded: false }).click();
     await row.getByRole("button", { name: "Edit the Budget Groceries" }).click();

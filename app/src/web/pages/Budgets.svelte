@@ -4,7 +4,7 @@
   import { fetchAccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import { deleteBudget, fetchBudgets, fetchTracking, reviseBudget } from "../lib/budgets-api";
-  import { budgetErrorKey, budgetRows, monthOf, targetText, type Budget, type TrackingYear } from "../lib/budgets-page";
+  import { budgetErrorKey, budgetRows, monthOf, nestedBudgetIds, targetText, type Budget, type TrackingYear } from "../lib/budgets-page";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { categoriesPath } from "../lib/routes";
@@ -41,6 +41,8 @@
   const rows = $derived(budgets ? budgetRows(budgets, categories, tracking, { year, today }) : []);
   const active = $derived(rows.filter((r) => !r.inactive));
   const inactive = $derived(rows.filter((r) => r.inactive));
+  const nestedActive = $derived(nestedBudgetIds(active));
+  const nestedInactive = $derived(nestedBudgetIds(inactive));
   const say = (message: string) => (toast = plainToast(message));
   const text = (key: string) => (m as unknown as Record<string, () => string>)[key]();
 
@@ -177,14 +179,14 @@
     <div class="register">
       <BudgetTable label={m.budget_list_label({ count: active.length })}>
         {#each active as row (row.budget.id)}
-          <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
+          <BudgetRow nested={nestedActive.has(row.budget.id)} {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
         {/each}
       </BudgetTable>
       {#if inactive.length > 0}
         <h2 class="group">{m.budget_inactive_group({ count: inactive.length })}</h2>
         <BudgetTable label={m.budget_inactive_list_label({ count: inactive.length })} head={false}>
           {#each inactive as row (row.budget.id)}
-            <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
+            <BudgetRow nested={nestedInactive.has(row.budget.id)} {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
           {/each}
         </BudgetTable>
       {/if}

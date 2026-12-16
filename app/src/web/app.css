@@ -664,7 +664,7 @@
   /* Account recap, track C "Journal": cells of one frame separated by rules; the totals as a ticker between two rules. */
   .acct-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -673,16 +673,25 @@
     background: var(--bg-card);
     overflow: hidden;
   }
+  /* The columns follow the width of the section, not of the window: one card on a phone, two in a half-width column, three only on a full-width one. */
+  .acct-wrap { container-type: inline-size; min-width: 0; }
+  @container (min-width: 26rem) {
+    .acct-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (min-width: 54rem) {
+    .acct-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   .acct-card { position: relative; display: grid; gap: var(--space-1); align-content: start; min-width: 0; margin: 0 -1px -1px 0; padding: var(--space-3) var(--space-4); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .acct-card:hover { background: var(--bg-active); }
-  .acct-card-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--text-sm); }
+  .acct-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; font-size: var(--text-sm); }
   .acct-card .amount-large, .acct-ticker .amount-large { font-size: var(--text-xl); overflow-wrap: anywhere; white-space: normal; }
   .acct-proj { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; font-size: var(--text-xs); color: var(--ink-muted); }
   .acct-proj .amount-small { font-size: var(--text-xs); }
   .acct-ticker { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--line-strong); }
   .acct-ticker > div { min-width: 0; }
   .acct-ticker dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; }
-  .acct-link { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+  /* The name has the priority: it wraps between words, and the currency and Edit go to a second line before it gets narrower than 6rem. */
+  .acct-link { flex: 1 1 6rem; min-width: 0; color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
   /* The whole cell opens the account; the edit button sits above that area. */
   .acct-link::after { content: ""; position: absolute; inset: 0; }
   .acct-link:hover { text-decoration: underline; }
