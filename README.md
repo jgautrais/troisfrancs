@@ -1,9 +1,10 @@
 # Trois Francs
 
-Trois Francs is a personal budgeting app. It is in preparation: for now the repository holds
-the application skeleton (Bun, Hono and a Svelte single-page app) and the release pipeline.
+Trois Francs is a self-hosted budgeting app. People sign in with a password or an OpenID Connect provider, and organise their money in workspaces: accounts, transactions, transfers, categories, payees, recurring transactions and budgets, with a summary of where the money goes. It ships as a single container image and stores its data in PostgreSQL.
 
 Documentation (installation, configuration, operations such as resetting a forgotten password): https://troisfrancs-docs.jeremygautrais.fr
+
+Released under the [MIT license](LICENSE). To report a security issue, see [SECURITY.md](SECURITY.md).
 
 ## Run locally
 
