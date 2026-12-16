@@ -3,6 +3,8 @@
 Trois Francs is a personal budgeting app. It is in preparation: for now the repository holds
 the application skeleton (Bun, Hono and a Svelte single-page app) and the release pipeline.
 
+Documentation (installation, configuration, operations such as resetting a forgotten password): https://troisfrancs-docs.jeremygautrais.fr
+
 ## Run locally
 
 ```
@@ -48,19 +50,3 @@ docker run --rm -p 8080:3000 troisfrancs
 
 The version reported by `/api/health` and shown in the page is set with
 `--build-arg VERSION=X.Y.Z` (default: `dev`).
-
-## Operations
-
-### Reset a forgotten password
-
-There is no email: an operator resets a password from the server. The command sets a new
-password, closes every session of that account, and prints the new password (generated when
-you do not give one). It fails with an error message when no account has that email.
-
-```
-docker compose exec troisfrancs bun run user:reset-password <email>
-```
-
-Use `--password-stdin` to choose the password yourself (10 to 128 characters):
-`echo 'a long new password' | docker compose exec -T troisfrancs bun run user:reset-password <email> --password-stdin`.
-The service is called `troisfrancs` in the provided compose files.
