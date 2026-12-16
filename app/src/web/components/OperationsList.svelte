@@ -760,6 +760,9 @@
             </div>
           {/if}
           <div role="cell" class="jr-amt"><Amount value={budgetLineAmount(l)} currency={l.currency} size="small" budget /></div>
+          {#if hasBalance && l.balance !== null}
+            <div role="cell" class="jr-bal"><Amount value={l.balance} currency={l.currency} size="small" budget /></div>
+          {/if}
         </div>
       {/snippet}
 

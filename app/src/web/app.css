@@ -527,6 +527,7 @@
   .jr-amt .amount { font-size: var(--text-sm); }
   .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
+  .jr-bal .amount[data-estimated] { color: var(--estimated); }
   .jr-table[data-balance="false"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 24rem) minmax(0, 14rem) minmax(7rem, 1fr); }
   .jr-table[data-scope="all"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 20rem) minmax(0, 12rem) minmax(0, 12rem) minmax(7rem, 1fr); }
   .jr-head .col-account { text-align: left; }

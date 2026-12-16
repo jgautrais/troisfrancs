@@ -25,6 +25,8 @@ export interface BudgetLine {
   subcategoryName: string | null;
   /** How many operations of the page come before it. */
   at: number;
+  /** The account balance after this line, the remainder counted as spent (an estimate); null when the list shows no balance. */
+  balance: number | null;
 }
 
 /** What the table lists: an operation or a Budget line, with what the grouping by day and the amount column need. */

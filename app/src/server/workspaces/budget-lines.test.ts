@@ -217,3 +217,151 @@ test("a spent Budget still has its line, at 0 (the Summary has no remainder to s
   expect(page.budgetLines[0]).toMatchObject({ remainder: 0, limit: 1000 });
   expect(page.dayTotals["2026-12-31"]).toBe(0);
 });
+
+// ---- Running balance of an account list: the lines count in it ----
+
+/** An account with an opening balance of 10,000, as the balance tests need one that is not 0. */
+const accountWithBalance = async (api: any, w: any, u: IsolationUser, name: string) =>
+  (await api(u, "POST", w(u, "/accounts"), { name, currency: "EUR", openingBalance: 10000 })).body;
+
+/** The whole list of an account, page by page, as `[id, kind, date, amount, balance]` in display order (a line's amount is minus its remainder). */
+async function walk(list: any, accountId: string, dir: string, size: number) {
+  const out: { id: string; line: boolean; date: string; amount: number; balance: number | null }[] = [];
+  for (let page = 1; ; page++) {
+    const p = await list(`&accountId=${accountId}&dir=${dir}&pageSize=${size}&page=${page}`);
+    expect(p.hasRunningBalance).toBe(true);
+    let i = 0;
+    for (let k = 0; k <= p.operations.length; k++) {
+      while (i < p.budgetLines.length && p.budgetLines[i].at === k) {
+        const l = p.budgetLines[i++];
+        out.push({ id: l.id, line: true, date: l.date, amount: -l.remainder, balance: l.balance });
+      }
+      if (k < p.operations.length) out.push({ id: p.operations[k].id, line: false, date: p.operations[k].date, amount: p.operations[k].amount, balance: p.operations[k].runningBalance });
+    }
+    if (page * size >= p.total) break;
+  }
+  return out;
+}
+
+async function balanceFixture() {
+  const t = await fresh();
+  const food = await t.cat(t.f.a);
+  const a = await accountWithBalance(t.api, t.w, t.f.a, "A");
+  // 1,000 a month on A, from this month (2026-12) to the horizon (2027-12): 13 lines. No operation of the Category, so each line is 1,000.
+  await t.create(t.f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 1000, projected: true, accountId: a.id });
+  await t.op(t.f.a, a.id, -100, "2026-12-02");
+  await t.op(t.f.a, a.id, -50, "2026-12-31");
+  await t.op(t.f.a, a.id, -30, "2027-01-15");
+  await t.op(t.f.a, a.id, 200, "2027-02-10");
+  return { ...t, food, a, forAccount: (q = "") => t.list(t.f.a, `&accountId=${a.id}${q}`) };
+}
+
+test("a line has its own balance and the operations after it count it, by descending date", async () => {
+  const { forAccount } = await balanceFixture();
+  const page = await forAccount("&dir=desc&pageSize=50");
+  expect(page.hasRunningBalance).toBe(true);
+  const line = (date: string) => page.budgetLines.find((l: any) => l.date === date);
+  const op = (date: string) => page.operations.find((o: any) => o.date === date);
+  expect(op("2026-12-02").runningBalance).toBe(9900);
+  // By descending date a line shows above the operations of its day: it comes after them in time.
+  expect(op("2026-12-31").runningBalance).toBe(9850);
+  expect(line("2026-12-31").balance).toBe(8850);
+  expect(op("2027-01-15").runningBalance).toBe(8820);
+  expect(line("2027-01-31").balance).toBe(7820);
+  expect(op("2027-02-10").runningBalance).toBe(8020);
+  expect(line("2027-02-28").balance).toBe(7020);
+  expect(line("2027-12-31").balance).toBe(10000 - 100 - 50 - 30 + 200 - 13 * 1000);
+});
+
+test("by ascending date the line comes before the operations of its day, and they count it", async () => {
+  const { forAccount } = await balanceFixture();
+  const page = await forAccount("&dir=asc&pageSize=50");
+  const op = (date: string) => page.operations.find((o: any) => o.date === date);
+  const line = (date: string) => page.budgetLines.find((l: any) => l.date === date);
+  expect(line("2026-12-31").balance).toBe(8900);
+  expect(op("2026-12-31").runningBalance).toBe(8850);
+  expect(op("2027-01-15").runningBalance).toBe(8820);
+  expect(line("2027-01-31").balance).toBe(7820);
+  expect(op("2027-02-10").runningBalance).toBe(8020);
+});
+
+test("balances read top to bottom are coherent with the display, in both directions and on every page size", async () => {
+  const { a, list, f } = await balanceFixture();
+  const forList = (q: string) => list(f.a, q);
+  for (const dir of ["desc", "asc"]) {
+    const whole = await walk(forList, a.id, dir, 50);
+    expect(whole).toHaveLength(4 + 13);
+    // Each row's balance is the one of the row before it (in time) plus its amount: down the page by descending date, up it by ascending date.
+    for (let i = 0; i + 1 < whole.length; i++) {
+      const [later, earlier] = dir === "desc" ? [whole[i], whole[i + 1]] : [whole[i + 1], whole[i]];
+      expect(later.balance! - earlier.balance!).toBe(later.amount);
+    }
+    for (const size of [1, 6]) expect(await walk(forList, a.id, dir, size)).toEqual(whole);
+  }
+});
+
+test("the last balance of a wide period is the Projected balance of the account on that day", async () => {
+  const { f, projected, forAccount } = await balanceFixture();
+  const page = await forAccount("&dir=desc&pageSize=50");
+  const first = page.budgetLines.find((l: any) => l.at === 0);
+  expect(first.date).toBe("2027-12-31");
+  expect((await projected(f.a, first.date))["A"][0]).toBe(first.balance);
+  // And every line is the Projected balance at its own date.
+  for (const date of ["2026-12-31", "2027-01-31", "2027-06-30"]) {
+    expect((await projected(f.a, date))["A"][0]).toBe(page.budgetLines.find((l: any) => l.date === date).balance);
+  }
+});
+
+test("a spent month still has its line, and its balance follows the operations of the Category", async () => {
+  const { f, food, a, op, forAccount } = await balanceFixture();
+  await op(f.a, a.id, -1500, "2026-12-20", { categoryId: food.id });
+  const page = await forAccount("&dir=desc&pageSize=50");
+  const dec = page.budgetLines.find((l: any) => l.date === "2026-12-31");
+  expect(dec.remainder).toBe(0);
+  expect(dec.balance).toBe(10000 - 100 - 1500 - 50);
+});
+
+test("a Budget that is not Projected, or carried by another account, changes no balance", async () => {
+  const { f, api, w, cat, acc, op, create, list } = await fresh();
+  const food = await cat(f.a);
+  const a = await accountWithBalance(api, w, f.a, "A");
+  const b = await acc(f.a, "B");
+  await create(f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 1000, projected: false });
+  await op(f.a, a.id, -100, "2026-12-02");
+  await op(f.a, a.id, -50, "2027-01-15");
+  const none = await list(f.a, `&accountId=${a.id}&dir=desc`);
+  expect(none.budgetLines).toEqual([]);
+  expect(none.operations.map((o: any) => o.runningBalance)).toEqual([9850, 9900]);
+  // Projected, but on account B: A's list has no line and keeps its balances.
+  const other = (await cat(f.a, "Fun"));
+  await create(f.a, { categoryId: other.id, currency: "EUR", period: "month", amount: 700, projected: true, accountId: b.id });
+  const onA = await list(f.a, `&accountId=${a.id}&dir=desc`);
+  expect(onA.budgetLines).toEqual([]);
+  expect(onA.operations.map((o: any) => o.runningBalance)).toEqual([9850, 9900]);
+  const onB = await list(f.a, `&accountId=${b.id}&dir=desc`);
+  expect(onB.budgetLines).toHaveLength(13);
+  expect(onB.budgetLines[0].balance).toBe(-13 * 700);
+  expect(onB.budgetLines[12].balance).toBe(-700);
+});
+
+test("no balance without a running balance: another sort, a filter, all the accounts", async () => {
+  const { a, forAccount, list, f } = await balanceFixture();
+  for (const q of ["&sort=amount&dir=asc", "&direction=out", "&cleared=no", "&q=x"]) {
+    const page = await forAccount(q);
+    expect(page.hasRunningBalance).toBe(false);
+    expect(page.operations.every((o: any) => o.runningBalance === null)).toBe(true);
+    expect(page.budgetLines.every((l: any) => l.balance === null)).toBe(true);
+  }
+  const all = await list(f.a, "&dir=desc");
+  expect(all.hasRunningBalance).toBe(false);
+  expect(all.budgetLines.length).toBeGreaterThan(0);
+  expect(all.budgetLines.every((l: any) => l.balance === null)).toBe(true);
+  void a;
+});
+
+test("a bounded period keeps the balance of its lines", async () => {
+  const { forAccount } = await balanceFixture();
+  const bounded = await forAccount("&dir=desc&to=2027-01-31");
+  expect(bounded.hasRunningBalance).toBe(true);
+  expect(bounded.budgetLines.map((l: any) => l.balance)).toEqual([7820, 8850]);
+});
