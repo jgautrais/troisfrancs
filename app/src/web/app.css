@@ -476,9 +476,9 @@
 
   /* Operations table (the Journal). */
   .jr-table { border-top: 1px solid var(--line-strong); }
-  .jr-head, .jr-row {
+  .jr-head, .jr-row, .jr-day {
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 28rem) minmax(0, 14rem) minmax(7rem, 1fr) 9rem;
+    grid-template-columns: 2.75rem minmax(0, 22rem) minmax(0, 14rem) minmax(7rem, 1fr) 9rem;
     align-items: center;
     column-gap: var(--space-3);
     padding-right: var(--space-3);
@@ -495,17 +495,17 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    display: flex;
     min-height: 2rem;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 var(--space-3);
     background: var(--bg-sunken);
     border-bottom: 1px solid var(--line);
   }
-  .jr-day-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
+  /* Same columns as the rows: the title spans the leading ones, the total sits under Amount. */
+  .jr-day-title { grid-column: 1 / -3; padding-left: var(--space-3); display: flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
   .jr-day-tag { padding: 0 var(--space-1); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); }
   .jr-day .amount { font-size: var(--text-sm); }
+  .jr-day-total { grid-column: -3 / -2; text-align: right; }
+  .jr-table[data-balance="false"] .jr-day-title { grid-column: 1 / -2; }
+  .jr-table[data-balance="false"] .jr-day-total { grid-column: -2 / -1; }
   .jr-row { position: relative; min-height: 2.75rem; border-bottom: 1px solid var(--line); }
   .jr-row:hover, .jr-row:focus { background: var(--bg-active); outline: 0; }
   .jr-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -527,8 +527,8 @@
   .jr-amt .amount { font-size: var(--text-sm); }
   .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
   .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
-  .jr-table[data-balance="false"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 30rem) minmax(0, 14rem) minmax(7rem, 1fr); }
-  .jr-table[data-scope="all"] :is(.jr-head, .jr-row) { grid-template-columns: 2.75rem minmax(0, 24rem) minmax(0, 12rem) minmax(0, 12rem) minmax(7rem, 1fr); }
+  .jr-table[data-balance="false"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 24rem) minmax(0, 14rem) minmax(7rem, 1fr); }
+  .jr-table[data-scope="all"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 20rem) minmax(0, 12rem) minmax(0, 12rem) minmax(7rem, 1fr); }
   .jr-head .col-account { text-align: left; }
   .jr-acc { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); }
   /* A merged transfer: the source, then "→ target" below it, each on its own line so the target is never cut off first. */
@@ -538,6 +538,9 @@
   .pager-buttons { display: flex; align-items: center; gap: var(--space-3); }
   @media (max-width: 760px) {
     .jr-head { display: none; }
+    .jr-table[data-balance] .jr-day { grid-template-columns: minmax(0, 1fr) auto; }
+    .jr-table[data-balance] .jr-day-title { grid-column: 1; }
+    .jr-table[data-balance] .jr-day-total { grid-column: 2; }
     .jr-row { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "chk desc amt" "chk cat bal"; }
     .jr-table[data-balance="false"] .jr-row { grid-template-areas: "chk desc amt" "chk cat amt"; }
     .jr-cat { grid-area: cat; padding-bottom: var(--space-2); }

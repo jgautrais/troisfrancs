@@ -776,7 +776,7 @@
                 <span>{formatDayLong(group.date, locale, today)}</span>
                 {#if tag}<span class="jr-day-tag">{text(`day_${tag}`)}</span>{/if}
               </div>
-              {#if group.total !== null}<span role="cell"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>{/if}
+              {#if group.total !== null}<span role="cell" class="jr-day-total"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>{/if}
             </div>
             {#each group.rows as i (i.id)}{@render item(i)}{/each}
           </div>
