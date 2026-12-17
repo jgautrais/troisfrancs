@@ -29,6 +29,7 @@
   import Amount from "../components/Amount.svelte";
   import { projectedIsApproximate, projectionStart } from "../lib/account-balances";
   import BudgetsDashboard from "../components/BudgetsDashboard.svelte";
+  import DashboardBalance from "../components/DashboardBalance.svelte";
   import SummaryTable from "../components/SummaryTable.svelte";
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
@@ -467,6 +468,10 @@
     </div>
     {#if accounts.length > 0}<AddOperationButton onclick={add} floating={addButton} />{/if}
   </div>
+
+  {#if accounts.length > 0}
+    <DashboardBalance workspaceId={workspace.id} {accounts} {today} refreshKey={reload + summaryTick} />
+  {/if}
 
   <div class="home-grid">
   <div class="home-col">

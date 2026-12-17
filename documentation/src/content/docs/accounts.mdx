@@ -46,6 +46,12 @@ The amount field works like a cash register: digits enter from the right, so you
 
 Behind the scenes troisfrancs only stores whole numbers of the smallest unit of the currency (cents for EUR, whole yen for JPY), never decimals, so sums are always exact.
 
+## Balance over time on the home page
+
+At the very top of the home page, above everything else, a **Balance over time** panel draws your accounts day by day over the current month and the next, whole. There is one block per currency (currencies are never drawn on the same chart): its code, the **total balance today**, then a chart with one thick line for the total and a thin line per account, all always visible. Up to today the lines are solid, after it they are dashed and give the projected balance, with the budget remainders at the end of the month. With a single account in a currency, the chart shows one line, which is both the total and the account.
+
+The panel does not follow the Period, Currency and Accounts menus of the [Summary](/summary/#balance-over-time), and does not change them. It is absent when the workspace has no account, and it is updated when you add, change or delete a transaction. Reading values with the pointer, the keyboard or a long press, the text summary and the **Data** table (one row per day) work as on the page of an account, above.
+
 ## Balances on the home page
 
 The home page lists your accounts with two figures: the **Balance** (the opening balance plus the transactions dated up to today) and the **Projected balance** at the end of the current month, and below them the difference between income and expenses of the month, also totalled for each currency (the [Settings](/settings/#preferences) page can count transfers in it; the total per currency stays the same). All are computed by the server. Today is the date of your browser.
