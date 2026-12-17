@@ -3,6 +3,7 @@
   import { workspaceCall } from "../lib/api";
   import { latestOnly } from "../lib/latest";
   import { balanceSeriesPath, chartData, type BalanceSeriesAnswer } from "../lib/summary-balance";
+  import type { Account } from "../lib/accounts";
   import type { BalanceAccount } from "../lib/balance-chart";
   import BalanceChart from "./BalanceChart.svelte";
 
@@ -18,7 +19,7 @@
     currency: string;
     /** Ids of the Accounts selected in the Summary (empty: every Account of the Currency). */
     selection: readonly string[];
-    accounts: readonly { id: string; name: string; color: string; currency: string }[];
+    accounts: readonly Pick<Account, "id" | "name" | "color" | "currency">[];
     today: string;
     refreshKey?: number;
   } = $props();
@@ -27,7 +28,7 @@
   const next = latestOnly();
 
   $effect(() => {
-    const path = balanceSeriesPath(workspaceId, range, currency, selection, today);
+    const path = balanceSeriesPath(workspaceId, range, today, { currency, accountIds: selection });
     const list = accounts;
     const cur = currency;
     void refreshKey;

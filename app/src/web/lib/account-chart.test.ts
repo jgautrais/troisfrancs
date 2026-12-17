@@ -1,23 +1,11 @@
 import { expect, test } from "bun:test";
-import { chartAccount, chartDays, chartView, shiftYear, withPeriod } from "./account-chart";
+import { chartDays, chartView, shiftYear, withPeriod } from "./account-chart";
 
 test("the days of a period, from its first to its last, leap day included", () => {
   expect(chartDays("2026-12-30", "2027-01-02")).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
   expect(chartDays("2028-02-28", "2028-03-01")).toEqual(["2028-02-28", "2028-02-29", "2028-03-01"]);
   expect(chartDays("2026-01-01", "2026-12-31")).toHaveLength(365);
   expect(chartDays("2028-01-01", "2028-12-31")).toHaveLength(366);
-});
-
-test("the series of an Account becomes the line of the chart, in the Swatch of the Account", () => {
-  const points = [
-    { date: "2026-12-01", balance: 100, projected: false },
-    { date: "2026-12-02", balance: -50, projected: true },
-  ];
-  expect(chartAccount({ id: "a1", name: "Main", color: "teal" }, { accountId: "a1", currency: "EUR", points })).toEqual({ id: "a1", name: "Main", swatch: "teal", values: [100, -50] });
-});
-
-test("an answer without a series (an Account with nothing to show) is a flat line at zero", () => {
-  expect(chartAccount({ id: "a1", name: "Main", color: "teal" }, undefined, 3)).toEqual({ id: "a1", name: "Main", swatch: "teal", values: [0, 0, 0] });
 });
 
 test("the short period is the short view; the others are the long view", () => {

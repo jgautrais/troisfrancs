@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "./routes";
-import { isValidDay } from "../../shared/day";
+import { addDays, isValidDay } from "../../shared/day";
 import { ownsAccounts, parseAccountIds } from "./account-ids";
 import { projectedRemainders } from "./budget-tracking";
 import type { WorkspaceScope } from "./scoped";
@@ -9,7 +9,6 @@ import type { WorkspaceScope } from "./scoped";
 export const SERIES_MAX_DAYS = 366;
 
 const invalid = { error: "invalid_query" } as const;
-const DAY_MS = 86_400_000;
 
 export interface BalancePoint {
   /** "YYYY-MM-DD". */
@@ -31,8 +30,6 @@ const safe = (n: number): number => {
   if (!Number.isSafeInteger(n)) throw new RangeError(`Balance out of the safe integer range: ${n}`);
   return n;
 };
-
-const dayAfter = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
 
 /**
  * The daily balance of accounts from `from` to `to` (inclusive): the opening balance plus the operations dated up to the day
@@ -68,7 +65,7 @@ export async function balanceSeries(
       if (from > today && date < from) owed += amount;
       else if (date === today) pending += amount;
     }
-    for (let day = from; day <= to; day = dayAfter(day)) {
+    for (let day = from; day <= to; day = addDays(day, 1)) {
       running = safe(running + (days?.get(day) ?? 0));
       const projected = day > today;
       if (projected) {
@@ -92,8 +89,7 @@ export function balanceSeriesRoutes() {
     const { from, to, today, currency } = c.req.query();
     if (!isValidDay(from) || !isValidDay(to) || !isValidDay(today) || from > to) return c.json(invalid, 400);
     if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) return c.json(invalid, 400);
-    const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS + 1;
-    if (days > SERIES_MAX_DAYS) return c.json(invalid, 400);
+    if (to > addDays(from, SERIES_MAX_DAYS - 1)) return c.json(invalid, 400);
     const accountIds = parseAccountIds(new URL(c.req.url).searchParams);
     if (accountIds === "invalid") return c.json(invalid, 400);
     const scope = c.get("scope");

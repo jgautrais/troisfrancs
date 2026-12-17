@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { dashboardBalancePath, dashboardBalanceRange, dashboardBlocks, type DashboardBalanceAnswer } from "./dashboard-balance";
+import { dashboardBalancePath, dashboardBalanceRange, dashboardBlocks } from "./dashboard-balance";
+import type { BalanceSeriesAnswer } from "./summary-balance";
 
 const pts = (balances: number[]) => balances.map((balance, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, balance, projected: i > 1 }));
 const accounts = [
@@ -23,7 +24,7 @@ test("one request asks for every Currency: no Currency, no Account", () => {
   expect([...url.searchParams]).toEqual([["from", "2026-12-01"], ["to", "2027-01-31"], ["today", "2026-12-17"]]);
 });
 
-const answer: DashboardBalanceAnswer = {
+const answer: BalanceSeriesAnswer = {
   series: [
     { accountId: "a", currency: "EUR", points: pts([1, 2, 3]) },
     { accountId: "b", currency: "EUR", points: pts([10, 20, 30]) },

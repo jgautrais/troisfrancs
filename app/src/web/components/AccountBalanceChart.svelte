@@ -2,7 +2,9 @@
   import { m } from "../paraglide/messages";
   import { workspaceCall } from "../lib/api";
   import { latestOnly } from "../lib/latest";
-  import { chartAccount, chartDays, chartView, shiftYear, type AccountSeries } from "../lib/account-chart";
+  import { chartDays, chartView, shiftYear } from "../lib/account-chart";
+  import type { Account } from "../lib/accounts";
+  import { balanceSeriesPath, chartAccount, type AccountSeries } from "../lib/summary-balance";
   import { accountPeriodMonths, periodBounds, type AccountPeriod } from "../lib/summary-nav";
   import BalanceChart from "./BalanceChart.svelte";
 
@@ -12,7 +14,7 @@
    */
   let { workspaceId, account, today, period, refreshKey = 0, onperiod }: {
     workspaceId: string;
-    account: { id: string; name: string; color: string; currency: string };
+    account: Pick<Account, "id" | "name" | "color" | "currency">;
     today: string;
     period: AccountPeriod;
     refreshKey?: number;
@@ -31,8 +33,7 @@
     const { from, to } = bounds;
     void refreshKey;
     const isLatest = next();
-    const query = new URLSearchParams({ from, to, today, accountId: account.id });
-    workspaceCall(`/api/workspaces/${encodeURIComponent(workspaceId)}/balance-series?${query}`, "GET").then((out) => {
+    workspaceCall(balanceSeriesPath(workspaceId, { from, to }, today, { accountIds: [account.id] }), "GET").then((out) => {
       if (!isLatest()) return;
       answer = out.ok ? { key: asked, series: (out.body.series as AccountSeries[]).find((s) => s.accountId === account.id) } : "error";
     });

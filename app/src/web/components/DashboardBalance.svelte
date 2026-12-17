@@ -2,7 +2,9 @@
   import { m } from "../paraglide/messages";
   import { workspaceCall } from "../lib/api";
   import { latestOnly } from "../lib/latest";
-  import { dashboardBalancePath, dashboardBlocks, type DashboardBalanceAnswer, type DashboardBlock } from "../lib/dashboard-balance";
+  import { dashboardBalancePath, dashboardBlocks, type DashboardBlock } from "../lib/dashboard-balance";
+  import type { Account } from "../lib/accounts";
+  import type { BalanceSeriesAnswer } from "../lib/summary-balance";
   import Amount from "./Amount.svelte";
   import BalanceChart from "./BalanceChart.svelte";
 
@@ -13,7 +15,7 @@
    */
   let { workspaceId, accounts, today, refreshKey = 0 }: {
     workspaceId: string;
-    accounts: readonly { id: string; name: string; color: string; currency: string }[];
+    accounts: readonly Pick<Account, "id" | "name" | "color" | "currency">[];
     today: string;
     refreshKey?: number;
   } = $props();
@@ -37,7 +39,7 @@
     void refreshKey;
     const isLatest = next();
     workspaceCall(path, "GET")
-      .then((out) => (out.ok ? (out.body as DashboardBalanceAnswer) : null))
+      .then((out) => (out.ok ? (out.body as BalanceSeriesAnswer) : null))
       .catch(() => null)
       .then((answer) => {
         if (!isLatest()) return;
