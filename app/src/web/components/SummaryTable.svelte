@@ -8,6 +8,7 @@
   import { swatchColor } from "../lib/workspace-menu";
   import TokenFilter from "./TokenFilter.svelte";
   import BudgetMark from "./BudgetMark.svelte";
+  import SummaryBalance from "./SummaryBalance.svelte";
   import { latestOnly } from "../lib/latest";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
@@ -107,6 +108,9 @@
   const href = (drill: Omit<Drill, "currency" | "accounts">) => drillHref(workspaceId, { currency: cur, accounts: nav.accounts, ...drill });
   /** The accounts of the displayed currency: what the selector offers. */
   const offered = $derived((accounts ?? []).filter((a) => a.currency === cur));
+  /** The chart follows the table's currency; a workspace without operation has none yet: its first account's. */
+  const chartCurrency = $derived(cur || (accounts ?? [])[0]?.currency || "");
+  const chartAccounts = $derived((accounts ?? []).filter((a) => a.currency === chartCurrency));
   const span = $derived(periodBounds(months));
   /** The whole table period of a figure: both bounds, 12 months. */
   const whole = $derived({ from: span.from, to: span.to });
@@ -243,6 +247,12 @@
       </div>
     {/if}
   </div>
+  {#if table !== null && table !== "error" && months.length > 0 && chartAccounts.length > 0}
+    <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} />
+    {#if partial.size > 0 && horizon}
+      <p class="mt-2 text-xs text-ink-muted" data-note="balance-horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
+    {/if}
+  {/if}
   <p class="home-help">{m.summary_help()}</p>
   {#if hasEstimated}
     <p class="mt-2 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>

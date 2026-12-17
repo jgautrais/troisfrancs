@@ -17,6 +17,18 @@ The Summary is a table on the home page of a [workspace](/workspaces/), under th
 - Each section ends with its total. The last row, **Balance**, is income minus expenses, plus the net of the **Transfers** section when there is one, month by month and over the period. It is signed, like the rows of the Transfers section.
 - A cell with nothing in it shows a dash.
 
+## Balance over time
+
+Above the table, the Summary draws the **balance over time** of your accounts, day by day, over the same months as the table: for the last 12 months, from the first day of the first month to the end of the current one, so the right of the chart is in the future; for a year, from 1 January to 31 December. It always follows the **Period**, **Currency** and **Accounts** menus: change one and the chart and the table change together. The address stays the only place those choices live.
+
+- The thick line is the **total** of the accounts counted: every account of the currency, or only those you selected. Each account also has its own thin line, in its colour, and a shape next to its name so colour is never the only sign.
+- Up to today the line is solid and shows the balance. After today it is dashed and shows the projected balance, with the [Budget remaining](#budget-remaining) of the months to come. A vertical mark says "today".
+- When one account is counted, the chart draws that account alone, and a line says so.
+- The list of accounts above the chart is clickable: select an account to hide it or show it again. The total, and the scale of the chart, follow the accounts shown. The last account shown cannot be hidden. The choice is not kept: it starts over when you reload the page, change the currency or change the selected accounts. The table underneath does not change.
+- Point the chart, or press the left and right arrow keys once it has the focus, or press and hold on a touch screen, to read the balance of each account on that day. A text summary, and a **Data** table folded under the chart with one row per month, give the same figures to screen readers and to anyone who prefers numbers.
+- When the period reaches past the date the recurrences are computed until (see [Months beyond the recurrences](#months-beyond-the-recurrences)), the chart goes on to the end of the period but leaves out the recurring transactions not created yet after that date, and the same line as under the table says so.
+- A currency with no transaction is a flat line at the opening balance; a workspace without an account has no chart.
+
 ## Choosing the period
 
 The **Period** menu offers:

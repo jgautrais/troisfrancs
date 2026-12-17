@@ -67,6 +67,10 @@
   const hideKey = $derived(`${currency}|${accounts.map((a) => a.id).join(",")}`);
   let hiddenState = $state<{ key: string; ids: Set<string> }>({ key: "", ids: new Set() });
   const hidden = $derived(hiddenState.key === hideKey ? hiddenState.ids : new Set<string>());
+  // Forgotten for good when the key changes: coming back to a previous selection does not bring the hidden Accounts back.
+  $effect.pre(() => {
+    if (hiddenState.key !== hideKey) hiddenState = { key: hideKey, ids: new Set() };
+  });
   const series = $derived(shownSeries(accounts, hidden));
   /** The single line drawn when one Account is shown: its values, colour and rank. */
   const single = $derived(series.accounts.length === 1 ? series.accounts[0]! : null);

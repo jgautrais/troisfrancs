@@ -310,3 +310,67 @@ test("a period past the horizon of the recurrences says how far they are compute
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
+
+test("the Balance chart of the Summary follows its period, currency and accounts; its legend hides an account without touching the table", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Bea Balance", "bea-balance@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const make = async (path: string, data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/${path}`, { data, headers: from })).json()).id as string;
+  const main = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 100_000 });
+  await make("accounts", { name: "Savings", currency: "EUR", openingBalance: 500_000 });
+  const dollars = await make("accounts", { name: "Dollars", currency: "USD", openingBalance: 7_000 });
+  const year = new Date().getFullYear();
+  const post = (accountId: string, amount: number) => page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId, cleared: false, description: "x", amount, date: `${year}-01-10` }, headers: from });
+  for (const [id, amount] of [[main, -1000], [main, -300], [dollars, -50]] as const) expect((await post(id, amount)).status()).toBe(201);
+  const asked = (period: string) => page.waitForRequest((r) => r.url().includes("/balance-series?") && r.url().includes(period));
+
+  const first = asked(`from=${year}-01-01&to=${year}-12-31`);
+  await page.goto(`/w/${workspaceId}`);
+  await first;
+  const summary = page.locator('[data-section="summary"]');
+  const chart = summary.locator("[data-summary-balance]");
+  const table = summary.locator("[data-summary-table]");
+  await expect(chart.getByRole("group", { name: "Balance over time" })).toBeVisible();
+  // Above the table, 375 px or 1280 px wide without sideways scrolling.
+  const [chartTop, tableTop] = await Promise.all([chart.boundingBox(), table.boundingBox()]);
+  expect(chartTop!.y).toBeLessThan(tableTop!.y);
+  await expect(chart.getByRole("button", { name: "Main" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByRole("button", { name: "Savings" })).toBeVisible();
+  await expect(chart.getByRole("button", { name: "Dollars" })).toHaveCount(0);
+
+  // The legend hides an account; the last one cannot be hidden; the table stays.
+  const out = await table.locator('[data-total="out"]').innerText();
+  await chart.getByRole("button", { name: "Savings" }).click();
+  await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "false");
+  await expect(chart.getByRole("button", { name: "Main" })).toHaveAttribute("aria-disabled", "true");
+  await chart.getByRole("button", { name: "Main" }).click({ force: true });
+  await expect(chart.getByRole("button", { name: "Main" })).toHaveAttribute("aria-pressed", "true");
+  expect(await table.locator('[data-total="out"]').innerText()).toBe(out);
+
+  // The period, then the selection, then the currency: the chart is asked again each time, and its legend starts over.
+  const rolling = asked("to=" + new Date(year, new Date().getMonth() + 1, 0).toLocaleDateString("sv"));
+  await summary.getByLabel("Period").selectOption("12m");
+  await rolling;
+  // A new period keeps the hidden account hidden.
+  await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "false");
+  const selected = asked(`accountId=${main}`);
+  const picker = summary.getByRole("combobox", { name: "Accounts", exact: true });
+  await picker.click();
+  await summary.getByRole("listbox", { name: "Filter by account" }).getByRole("option", { name: /Main/ }).click();
+  await picker.press("Escape");
+  await selected;
+  await expect(chart.getByRole("button")).toHaveCount(1);
+  await expect(chart.getByText("One account: the total line is the account's line.")).toBeVisible();
+  await picker.click();
+  await summary.getByRole("listbox", { name: "Filter by account" }).getByRole("option", { name: /All accounts/ }).click();
+  await picker.press("Escape");
+  await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "true");
+  const dollarsAsked = asked("currency=USD");
+  await summary.getByLabel("Currency").selectOption("USD");
+  await dollarsAsked;
+  await expect(chart.getByRole("button", { name: "Dollars" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});
