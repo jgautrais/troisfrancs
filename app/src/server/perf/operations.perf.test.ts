@@ -8,6 +8,7 @@ import { createTestDatabase, serverUrl } from "../test-db";
 import { budgetListLines } from "../workspaces/budget-lines";
 import { projectedRemainders, trackBudgets, withRemainders } from "../workspaces/budget-tracking";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
+import { balanceSeries } from "../workspaces/balance-series";
 import { listAccountsWithBalances } from "../workspaces/financial-accounts";
 import { createSchedule, refillWorkspace } from "../workspaces/schedules";
 import { createScope, NO_CATEGORY, NO_PAYEE, NO_SUBCATEGORY, type OperationListQuery } from "../workspaces/scoped";
@@ -28,6 +29,11 @@ const PAGE_SIZE = 50;
 const DEEP_PAGE = 900;
 
 const day = (offset: number) => new Date(Date.parse(`${PERF_TODAY}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+
+/** The Balance chart window: 11 months back and the current month to its end (the Budget remainders land on its last day). */
+const monthStart = (offset: number) => new Date(Date.UTC(Number(PERF_TODAY.slice(0, 4)), Number(PERF_TODAY.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 10);
+const SERIES_FROM = monthStart(-11);
+const SERIES_TO = new Date(Date.parse(`${monthStart(1)}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 const base = (accountId: string | undefined): OperationListQuery => ({
   accountIds: accountId === undefined ? undefined : [accountId],
@@ -189,6 +195,8 @@ perf(
           if (!out.ok) throw new Error("balances refused");
           return out;
         }, true],
+        ["balance series: 12 months (11 past + current month), every account", () => balanceSeries(scope, { from: SERIES_FROM, to: SERIES_TO, today: PERF_TODAY }), true],
+        ["balance series: 12 months, the largest account", () => balanceSeries(scope, { from: SERIES_FROM, to: SERIES_TO, today: PERF_TODAY, accountIds: [big] }), true],
         ["section To clear (not cleared, to today + 7, 20 rows)", workspaceList({ cleared: false, to: day(7), dir: "asc", pageSize: 20 }), true],
         ["section Recently cleared (today - 7 .. today, 20 rows)", workspaceList({ cleared: true, from: day(-7), to: day(0), pageSize: 20 }), true],
         ["total of the whole workspace list (page 1)", workspaceList({}), true],

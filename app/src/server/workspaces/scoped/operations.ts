@@ -74,6 +74,12 @@ export interface OperationQueries {
    */
   sums(dates: { today: string; until?: string; from?: string; transfersInNet?: boolean }): Promise<Map<string, OperationSums>>;
   /**
+   * The sums behind a daily balance series: per account the sum of the operations dated before `from` (`before`) and the
+   * sum of each day from `from` to `to` (`days`, "YYYY-MM-DD" keys; days without operation are absent). Accounts without
+   * operation are absent. Two grouped queries; throws a RangeError when a sum leaves the safe integer range.
+   */
+  dailySums(range: { from: string; to: string; accountIds?: readonly string[] }): Promise<{ before: Map<string, number>; days: Map<string, Map<string, number>> }>;
+  /**
    * Number of operations per category (subcategories included) and per subcategory, in one grouped query.
    * Categories and subcategories without operation are absent from the maps (their count is 0).
    * With `categoryId`, only the operations of that category are read (its subcategories included): the write paths
@@ -452,6 +458,31 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           { upToToday: sumToInteger(r.upToToday), cleared: sumToInteger(r.cleared), upToUntil: sumToInteger(r.upToUntil), estimatedUpToUntil: estimatedAccounts.has(r.accountId), periodNet: sumToInteger(r.periodNet) },
         ]),
       );
+    },
+    dailySums: async ({ from, to, accountIds }) => {
+      // The accounts of the workspace as an array rather than the workspace column: the planner then reads the covering index
+      // `operation_account_order` (index-only, no heap) instead of filtering every row of the workspace (see the Database finding).
+      const mine = eq(operation.accountId, sql`any(array(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.workspaceId} = ${workspaceId}))`);
+      const selected = and(mine, accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]));
+      const [before, days] = await Promise.all([
+        db
+          .select({ accountId: operation.accountId, total: sql<string>`sum(${operation.amount})::text` })
+          .from(operation)
+          .where(and(selected, lt(operation.date, from)))
+          .groupBy(operation.accountId),
+        db
+          .select({ accountId: operation.accountId, date: sql<string>`${operation.date}::text`, total: sql<string>`sum(${operation.amount})::text` })
+          .from(operation)
+          .where(and(selected, gte(operation.date, from), lte(operation.date, to)))
+          .groupBy(operation.accountId, operation.date),
+      ]);
+      const perAccount = new Map<string, Map<string, number>>();
+      for (const r of days) {
+        const mine = perAccount.get(r.accountId) ?? new Map<string, number>();
+        mine.set(r.date, sumToInteger(r.total));
+        perAccount.set(r.accountId, mine);
+      }
+      return { before: new Map(before.map((r) => [r.accountId, sumToInteger(r.total)])), days: perAccount };
     },
     summary: async ({ from, to, currency, accountIds }) => {
       // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.

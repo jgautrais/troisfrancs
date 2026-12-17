@@ -22,6 +22,7 @@ import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, re
 import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { summaryRoutes } from "./summary";
+import { balanceSeriesRoutes } from "./balance-series";
 import { createRepeatedTransfer, createTransfer } from "./transfers";
 import { createScope, type WorkspaceScope } from "./scoped";
 import { createWorkspace, deleteWorkspace, listWorkspaces, setLastWorkspace, updateWorkspace, type Outcome } from "./service";
@@ -181,6 +182,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
   );
   routes.route("/", operationsListRoutes());
   routes.route("/", summaryRoutes());
+  routes.route("/", balanceSeriesRoutes());
 
   return routes;
 }
