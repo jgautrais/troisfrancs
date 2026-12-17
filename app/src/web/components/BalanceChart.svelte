@@ -127,7 +127,8 @@
   let live = $state("");
   let plotEl = $state<HTMLElement>();
   let bubbleWidth = $state(216);
-  const compact = $derived(accounts.length > 3);
+  // Two columns beyond three Accounts shown (a hidden Account takes no row).
+  const compact = $derived(series.accounts.length > 3);
 
   const cursorDay = $derived(cursor !== null ? days[cursor] : undefined);
   const cursorFuture = $derived(cursorDay !== undefined && isFuture(cursorDay, today));
@@ -179,6 +180,7 @@
   function onfocus() {
     focused = true;
     if (cursor === null && n > 0) cursor = initialCursor(days, today);
+    if (cursor !== null) announce(cursor);
   }
   function onblur() {
     focused = false;
