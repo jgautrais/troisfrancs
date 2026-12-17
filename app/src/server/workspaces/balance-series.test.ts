@@ -127,6 +127,20 @@ test("a Budget that is not projected has no remainder; a remainder dated today w
   expect(byId(res.body, a.id).points.map((p: any) => p.balance)).toEqual([0, 0, -200, -200]);
 });
 
+test("a window entirely after today starts from the remainders already owed before it", async () => {
+  const { f, cat, acc, op, create, series, projected } = await fresh();
+  const food = await cat(f.a);
+  const a = await acc(f.a, "A");
+  await create(f.a, { categoryId: food.id, currency: "EUR", period: "month", amount: 50000, projected: true, accountId: a.id });
+  await op(f.a, a.id, 300, "2027-01-10");
+  const res = await series(f.a, `from=2027-03-01&to=2027-03-05&today=${TODAY}`);
+  const s = byId(res.body, a.id);
+  expect(s.points[0].projected).toBe(true);
+  expect(s.points[0].balance).not.toBe(300);
+  expect(s.points[0].balance).toBe((await projected(f.a, "2027-03-01")).A[0]);
+  expect(s.points[4].balance).toBe((await projected(f.a, "2027-03-05")).A[0]);
+});
+
 test("accounts, currencies and the whole workspace in one request", async () => {
   const { f, acc, op, series } = await fresh();
   const a = await acc(f.a, "A");

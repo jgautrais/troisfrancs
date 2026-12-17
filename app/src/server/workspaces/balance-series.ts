@@ -60,9 +60,14 @@ export async function balanceSeries(
     for (const r of remainders) if (r.accountId === a.id) steps.set(r.date, (steps.get(r.date) ?? 0) + r.amount);
     const points: BalancePoint[] = [];
     let running = safe(a.openingBalance + (sums.before.get(a.id) ?? 0));
-    let owed = 0;
     // A remainder dated `today` (none is dated earlier) weighs from the next day: the Balance of `today` never carries one.
-    let pending = [...steps].filter(([date]) => date === today).reduce((n, [, amount]) => n + amount, 0);
+    // A window after `today` starts with every remainder of the days from `today` to `from` (excluded) already owed.
+    let owed = 0;
+    let pending = 0;
+    for (const [date, amount] of steps) {
+      if (from > today && date < from) owed += amount;
+      else if (date === today) pending += amount;
+    }
     for (let day = from; day <= to; day = dayAfter(day)) {
       running = safe(running + (days?.get(day) ?? 0));
       const projected = day > today;
