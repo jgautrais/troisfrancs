@@ -872,5 +872,15 @@
   "balance_chart_col_end": "End of month",
   "balance_chart_col_min": "Lowest",
   "balance_chart_on_day": "day {day}",
-  "balance_chart_proj_tag": "(proj.)"
+  "balance_chart_proj_tag": "(proj.)",
+  "account_chart_title": "Balance over time",
+  "account_chart_error": "The balance chart could not be loaded.",
+  "account_chart_loading": "Loading the balance chart…",
+  "account_period_label": "Period",
+  "account_period_short": "2 months",
+  "account_period_rolling": "12 months",
+  "account_period_year": "Year",
+  "account_year_label": "Year shown",
+  "account_year_previous": "Previous year",
+  "account_year_next": "Next year"
 }

@@ -872,5 +872,15 @@
   "balance_chart_col_end": "Fin de mois",
   "balance_chart_col_min": "Minimum",
   "balance_chart_on_day": "le {day}",
-  "balance_chart_proj_tag": "(prév.)"
+  "balance_chart_proj_tag": "(prév.)",
+  "account_chart_title": "Évolution du solde",
+  "account_chart_error": "Impossible de charger l'évolution du solde.",
+  "account_chart_loading": "Chargement de l'évolution du solde…",
+  "account_period_label": "Période",
+  "account_period_short": "2 mois",
+  "account_period_rolling": "12 mois",
+  "account_period_year": "Année",
+  "account_year_label": "Année affichée",
+  "account_year_previous": "Année précédente",
+  "account_year_next": "Année suivante"
 }

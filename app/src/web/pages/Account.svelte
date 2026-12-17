@@ -11,12 +11,22 @@
   import Amount from "../components/Amount.svelte";
   import AddOperationButton from "../components/AddOperationButton.svelte";
   import OperationsList from "../components/OperationsList.svelte";
+  import AccountBalanceChart from "../components/AccountBalanceChart.svelte";
+  import { parseAccountPeriod, type AccountPeriod } from "../lib/summary-nav";
+  import { withPeriod } from "../lib/account-chart";
   import AccountNotFound from "./AccountNotFound.svelte";
 
   /** `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again. */
   let { workspace, accountId, addButton = true, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; accountId: string; addButton?: boolean; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
 
   const today = localToday();
+
+  /** The period of the chart lives in the address (`?period=`), apart from the projection and the filters of the list. */
+  let period = $state<AccountPeriod>(parseAccountPeriod(location.search));
+  function goPeriod(next: AccountPeriod) {
+    period = next;
+    history.pushState(null, "", location.pathname + withPeriod(location.search, next));
+  }
 
   let projection = $state<Projection>(DEFAULT_PROJECTION);
   /** The table below holds a view other than the default one (the list tells us). */
@@ -53,6 +63,8 @@
 
   const locale = $derived(currentLocale.value);
 </script>
+
+<svelte:window onpopstate={() => (period = parseAccountPeriod(location.search))} />
 
 {#if accounts && accounts !== "error" && !account}
   <AccountNotFound workspaceId={workspace.id} />
@@ -101,6 +113,8 @@
         {/if}
       </dl>
       {#if projectedIsApproximate(account)}<p class="m-0 -mt-3 text-xs text-ink-muted" data-note="approximate-balance">{m.estimated_balance_note()}</p>{/if}
+
+      <AccountBalanceChart workspaceId={workspace.id} {account} {today} {period} refreshKey={balancesVersion} onperiod={goPeriod} />
 
       <OperationsList bind:this={operations} bind:modified={listModified} {workspace} accounts={accountList} {accountId} displayReset={{ visible: displayModified, onreset: reset }} {oncount} {onpayees} onchanged={() => balancesVersion++} />
       </div>

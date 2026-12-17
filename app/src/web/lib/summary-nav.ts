@@ -111,3 +111,27 @@ export function toggleSummaryAccount(nav: SummaryNav, id: string, offered: reado
 export function chooseCurrency(nav: SummaryNav, currency: string, currencies: SummaryFacets["currencies"]): SummaryNav {
   return { ...nav, currency: currency === defaultCurrencyOf(currencies) ? "" : currency, accounts: [] };
 }
+
+/**
+ * The period of the Balance chart of an Account page, in `?period=2m|12m|<year>`: the Summary's periods (`rolling`, a year) plus the
+ * short view `short` (this month and the next), which is the default here. The Summary's own parsing is unchanged.
+ */
+export type AccountPeriod = "short" | "rolling" | number;
+
+export function parseAccountPeriod(search: string): AccountPeriod {
+  const period = new URLSearchParams(search).get("period") ?? "";
+  return period === ROLLING ? "rolling" : /^\d{4}$/.test(period) ? Number(period) : "short";
+}
+
+export function accountPeriodSearch(period: AccountPeriod): string {
+  return period === "short" ? "" : `?period=${period === "rolling" ? ROLLING : period}`;
+}
+
+/** The months ("YYYY-MM") of an Account period: `today`'s month and the next, or those of the Summary's period. */
+export function accountPeriodMonths(period: AccountPeriod, today: string): string[] {
+  if (period !== "short") return periodMonths(period, today);
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const pad = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+  return [pad(year, month), month === 12 ? pad(year + 1, 1) : pad(year, month + 1)];
+}

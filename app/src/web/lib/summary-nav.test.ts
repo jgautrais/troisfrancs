@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   DEFAULT_NAV,
+  accountPeriodMonths,
+  accountPeriodSearch,
+  parseAccountPeriod,
   chooseCurrency,
   offeredYears,
   parseSummaryNav,
@@ -115,4 +118,32 @@ test("changing the currency starts the selection over", () => {
   const currencies = [{ currency: "EUR", count: 9 }, { currency: "USD", count: 2 }];
   expect(chooseCurrency({ period: 2025, currency: "", accounts: ["a1"] }, "USD", currencies)).toEqual({ period: 2025, currency: "USD", accounts: [] });
   expect(chooseCurrency({ period: 2025, currency: "USD", accounts: ["u1"] }, "EUR", currencies).accounts).toEqual([]);
+});
+
+test("the period of an Account page: 2m by default, 12m, or a year; anything else is the default", () => {
+  expect(parseAccountPeriod("")).toBe("short");
+  expect(parseAccountPeriod("?period=2m")).toBe("short");
+  expect(parseAccountPeriod("?period=12m")).toBe("rolling");
+  expect(parseAccountPeriod("?period=2025")).toBe(2025);
+  expect(parseAccountPeriod("?period=abc")).toBe("short");
+  expect(parseAccountPeriod("?period=20255")).toBe("short");
+  // The Summary keeps its own default: no parameter is the current year there.
+  expect(parseSummaryNav("").period).toBeNull();
+  expect(parseSummaryNav("?period=2m").period).toBeNull();
+});
+
+test("the address spells the period of an Account page; the default has no parameter", () => {
+  expect(accountPeriodSearch("short")).toBe("");
+  expect(accountPeriodSearch("rolling")).toBe("?period=12m");
+  expect(accountPeriodSearch(2026)).toBe("?period=2026");
+  for (const p of ["short", "rolling", 2024] as const) expect(parseAccountPeriod(accountPeriodSearch(p))).toBe(p);
+});
+
+test("the months of an Account period: this month and the next, the Summary's 12 months, or a calendar year", () => {
+  expect(accountPeriodMonths("short", "2026-12-17")).toEqual(["2026-12", "2027-01"]);
+  expect(accountPeriodMonths("short", "2026-03-31")).toEqual(["2026-03", "2026-04"]);
+  expect(accountPeriodMonths("rolling", "2026-12-17")).toEqual(periodMonths("rolling", "2026-12-17"));
+  expect(accountPeriodMonths(2025, "2026-12-17")).toEqual(periodMonths(2025, "2026-12-17"));
+  expect(periodBounds(accountPeriodMonths("short", "2026-12-17"))).toEqual({ from: "2026-12-01", to: "2027-01-31" });
+  expect(periodBounds(accountPeriodMonths("short", "2028-01-10"))).toEqual({ from: "2028-01-01", to: "2028-02-29" });
 });

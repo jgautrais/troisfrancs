@@ -2,6 +2,8 @@
   import { datePicker } from "../actions/date-picker";
   import { onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
+  import { parseAccountPeriod } from "../lib/summary-nav";
+  import { withPeriod } from "../lib/account-chart";
   import type { WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import {
@@ -125,7 +127,8 @@
 
   function go(next: View, replace = false) {
     view = next;
-    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + viewSearch(next, { defaultTo }));
+    // The chart of the Account page keeps its own `period` in the same address.
+    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + withPeriod(viewSearch(next, { defaultTo }), parseAccountPeriod(location.search)));
   }
 
   /** Back to the default view: no filter, newest first, page 1, up to the end of next month. */
