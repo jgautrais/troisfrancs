@@ -459,7 +459,7 @@
 
   {#if table && !empty}
     <details class="bc-data">
-      <summary><span>{m.balance_chart_data()}</span><span class="bc-chev" aria-hidden="true">▸</span></summary>
+      <summary><span>{m.balance_chart_data()}</span><span class="bc-chev" aria-hidden="true"></span></summary>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="bc-scroll" role="region" tabindex="0" aria-label={m.balance_chart_data_region({ title })}>
         <table>
@@ -570,7 +570,9 @@
   .bc-data summary { display: flex; align-items: center; padding: 0 var(--space-2); min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; font: var(--text-xs) var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink); }
   .bc-data summary:hover { background: var(--bg-active); }
   .bc-data summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .bc-chev { display: grid; place-items: center; width: 1.5rem; height: 2.75rem; font-size: var(--text-xs); }
+  /* A drawn triangle, centred in its box, so its centre is that of the label whatever the font; it turns around its own centre. */
+  .bc-chev { position: relative; flex: none; width: 1.5rem; height: 1.5rem; }
+  .bc-chev::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -4px 0 0 -3px; border-block: 4px solid transparent; border-left: 6px solid currentColor; }
   .bc-data[open] .bc-chev { transform: rotate(90deg); }
   @media (prefers-reduced-motion: no-preference) { .bc-chev { transition: transform 0.12s; } }
   .bc-under { color: var(--amount-over); }
