@@ -1,4 +1,5 @@
 import { expect, test, type Browser } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The Summary of the home page: the table of the current year from the API sums, then the empty state. Runs after
 // auth.e2e.ts (files run in name order); each story has its own user. Keep each test short (see profile.e2e.ts).
@@ -80,7 +81,7 @@ test("a figure opens the filtered Operations page; the period and currency are i
   const table = summary.locator("[data-summary-table]");
   await expect(table).toBeVisible();
   // The two currencies: the selector shows, the default is the one with most operations (EUR).
-  await expect(summary.getByLabel("Currency")).toHaveValue("EUR");
+  await expect(summary.getByLabel("Currency")).toHaveAttribute("data-value", "EUR");
 
   // A cell: January, Health, expenses, EUR = the two operations that add up to the figure.
   await table.locator(`[data-row="out:${health}"] td`).nth(0).getByRole("link").click();
@@ -99,19 +100,19 @@ test("a figure opens the filtered Operations page; the period and currency are i
   await page.goBack();
 
   // Period: last year only has one operation; the address keeps it through a reload and the back button.
-  await summary.getByLabel("Period").selectOption(String(year - 1));
+  await pick(summary.getByLabel("Period"), String(year - 1));
   await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}$`));
   await expect(table.locator('[data-total="out"]')).toContainText("€7");
   await page.reload();
-  await expect(summary.getByLabel("Period")).toHaveValue(String(year - 1));
-  await summary.getByLabel("Currency").selectOption("USD");
+  await expect(summary.getByLabel("Period")).toHaveAttribute("data-value", String(year - 1));
+  await pick(summary.getByLabel("Currency"), "USD");
   await expect(page).toHaveURL(new RegExp(`period=${year - 1}&currency=USD`));
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}$`));
-  await expect(summary.getByLabel("Currency")).toHaveValue("EUR");
+  await expect(summary.getByLabel("Currency")).toHaveAttribute("data-value", "EUR");
   // An unknown period and currency fall back to the default view.
   await page.goto(`/w/${workspaceId}?period=1999&currency=JPY`);
-  await expect(summary.getByLabel("Period")).toHaveValue(String(year));
+  await expect(summary.getByLabel("Period")).toHaveAttribute("data-value", String(year));
   await expect(table).toBeVisible();
   await context.close();
 });
@@ -163,7 +164,7 @@ test("the Summary counts the accounts shown in its chart legend only; the select
   await expect(summary.getByText("No operations in this period")).toBeVisible();
   await expect(legend.getByRole("button", { name: "Cash" })).toHaveAttribute("aria-pressed", "true");
   // Changing the currency starts the selection over.
-  await summary.getByLabel("Currency").selectOption("USD");
+  await pick(summary.getByLabel("Currency"), "USD");
   await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}&currency=USD$`));
   // A phone width does not widen the page.
   await page.setViewportSize({ width: 390, height: 800 });
@@ -353,7 +354,7 @@ test("the Balance chart of the Summary follows its period, currency and accounts
   // The table follows the filter: its drill links carry it.
   await expect(table.locator("a[href*='account=']").first()).toHaveAttribute("href", new RegExp(`account=${main}`));
   // A new period keeps the account hidden; the currency starts over.
-  await summary.getByLabel("Period").selectOption("12m");
+  await pick(summary.getByLabel("Period"), "12m");
   await expect(page).toHaveURL(/period=12m/);
   await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "false");
   // Showing it back leaves no selection: the address is canonical again and the table is the same as at the start.
@@ -362,7 +363,7 @@ test("the Balance chart of the Summary follows its period, currency and accounts
   await expect(page).not.toHaveURL(/account=/);
   expect(out.length).toBeGreaterThan(0);
   const dollarsAsked = asked("currency=USD");
-  await summary.getByLabel("Currency").selectOption("USD");
+  await pick(summary.getByLabel("Currency"), "USD");
   await dollarsAsked;
   await expect(chart.getByRole("button", { name: "Dollars" })).toHaveAttribute("aria-pressed", "true");
 

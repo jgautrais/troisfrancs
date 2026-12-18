@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { datePicker } from "../actions/date-picker";
+  import DateInput from "./DateInput.svelte";
+  import SelectMenu from "./SelectMenu.svelte";
   import { onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { parseAccountPeriod } from "../lib/summary-nav";
@@ -565,40 +566,25 @@
         {/if}
         {#if portfolio && currencies.length > 1}
           <div class="field-small">
-            <label class="label" for="filter-currency">{m.operation_filter_currency()}</label>
-            <select id="filter-currency" class="input" value={view.currency} onchange={(e) => go(chooseCurrency(view, e.currentTarget.value, accounts))}>
-              <option value="">{m.filter_currency_all()}</option>
-              {#each currencies as c (c)}<option value={c}>{c}</option>{/each}
-            </select>
+            <span class="label" id="filter-currency-label">{m.operation_filter_currency()}</span>
+            <SelectMenu id="filter-currency" labelledBy="filter-currency-label" label={m.operation_filter_currency()} value={view.currency} options={[{ value: "", label: m.filter_currency_all() }, ...currencies.map((c) => ({ value: c, label: c }))]} onchange={(v) => go(chooseCurrency(view, v, accounts))} />
           </div>
         {/if}
         <div class="field-small">
-          <label class="label" for="filter-cleared">{m.operation_filter_cleared()}</label>
-          <select id="filter-cleared" class="input" value={view.cleared} onchange={(e) => go(changeFilter(view, { cleared: e.currentTarget.value as View["cleared"] }))}>
-            <option value="all">{m.cleared_all()}</option>
-            <option value="yes">{m.cleared_yes()}</option>
-            <option value="no">{m.cleared_no()}</option>
-          </select>
+          <span class="label" id="filter-cleared-label">{m.operation_filter_cleared()}</span>
+          <SelectMenu id="filter-cleared" labelledBy="filter-cleared-label" label={m.operation_filter_cleared()} value={view.cleared} options={[{ value: "all", label: m.cleared_all() }, { value: "yes", label: m.cleared_yes() }, { value: "no", label: m.cleared_no() }]} onchange={(v) => go(changeFilter(view, { cleared: v as View["cleared"] }))} />
         </div>
         <button type="button" class="btn btn-secondary" aria-pressed={view.estimated} data-testid="filter-estimated" onclick={() => go(changeFilter(view, { estimated: !view.estimated }))}>
           {#if view.estimated}<span aria-hidden="true" class="mr-1">✓</span>{/if}{m.operation_filter_estimated()}
         </button>
         <div class="field-small">
-          <label class="label" for="filter-direction">{m.operation_filter_direction()}</label>
-          <select id="filter-direction" class="input" value={view.direction} onchange={(e) => go(changeFilter(view, { direction: e.currentTarget.value as View["direction"] }))}>
-            <option value="all">{m.direction_all()}</option>
-            <option value="in">{m.direction_in()}</option>
-            <option value="out">{m.direction_out()}</option>
-          </select>
+          <span class="label" id="filter-direction-label">{m.operation_filter_direction()}</span>
+          <SelectMenu id="filter-direction" labelledBy="filter-direction-label" label={m.operation_filter_direction()} value={view.direction} options={[{ value: "all", label: m.direction_all() }, { value: "in", label: m.direction_in() }, { value: "out", label: m.direction_out() }]} onchange={(v) => go(changeFilter(view, { direction: v as View["direction"] }))} />
         </div>
         {#if portfolio}
           <div class="field-small">
-            <label class="label" for="filter-type">{m.xfer_filter_type()}</label>
-            <select id="filter-type" class="input" value={view.type} onchange={(e) => go(changeFilter(view, { type: e.currentTarget.value as View["type"] }))}>
-              <option value="all">{m.xfer_type_all()}</option>
-              <option value="operation">{m.xfer_type_operation()}</option>
-              <option value="transfer">{m.xfer_type_transfer()}</option>
-            </select>
+            <span class="label" id="filter-type-label">{m.xfer_filter_type()}</span>
+            <SelectMenu id="filter-type" labelledBy="filter-type-label" label={m.xfer_filter_type()} value={view.type} options={[{ value: "all", label: m.xfer_type_all() }, { value: "operation", label: m.xfer_type_operation() }, { value: "transfer", label: m.xfer_type_transfer() }]} onchange={(v) => go(changeFilter(view, { type: v as View["type"] }))} />
           </div>
         {/if}
         {#if categories && (categories.length > 0 || view.category)}
@@ -623,17 +609,15 @@
         {/if}
         <div class="field-small">
           <label class="label" for="filter-from">{m.operation_filter_from()}</label>
-          <input id="filter-from" class="input" type="date" use:datePicker value={view.from} max={view.to || undefined} onchange={(e) => go(changeFilter(view, { from: e.currentTarget.value }))} />
+          <DateInput id="filter-from" value={view.from} max={view.to || undefined} onchange={(e) => go(changeFilter(view, { from: e.currentTarget.value }))} />
         </div>
         <div class="field-small">
           <label class="label" for="filter-to">{m.operation_filter_to()}</label>
-          <input id="filter-to" class="input" type="date" use:datePicker value={view.to} min={view.from || undefined} onchange={(e) => go(changeFilter(view, { to: e.currentTarget.value }))} />
+          <DateInput id="filter-to" value={view.to} min={view.from || undefined} onchange={(e) => go(changeFilter(view, { to: e.currentTarget.value }))} />
         </div>
         <div class="field-small">
-          <label class="label" for="filter-sort">{m.operation_sort_label()}</label>
-          <select id="filter-sort" class="input" value={sortValue} onchange={(e) => chooseSort(e.currentTarget.value)}>
-            {#each sortOptions as o (o.value)}<option value={o.value}>{o.label()}</option>{/each}
-          </select>
+          <span class="label" id="filter-sort-label">{m.operation_sort_label()}</span>
+          <SelectMenu id="filter-sort" labelledBy="filter-sort-label" label={m.operation_sort_label()} value={sortValue} options={sortOptions.map((o) => ({ value: o.value, label: o.label() }))} onchange={chooseSort} />
         </div>
         {#if displayReset}
           {#if displayReset.visible}{@render resetButton(displayReset.onreset)}{/if}

@@ -8,6 +8,7 @@
   import BudgetMark from "./BudgetMark.svelte";
   import SummaryBalance from "./SummaryBalance.svelte";
   import { latestOnly } from "../lib/latest";
+  import SelectMenu from "./SelectMenu.svelte";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
   import { currencyDigits, formatAmount } from "../../shared/money";
@@ -127,18 +128,9 @@
   const spansYears = $derived(months.length > 0 && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4));
   const headLabel = (month: string, i: number) => (spansYears && (i === 0 || month.endsWith("-01")) ? `${monthName(month)} ${month.slice(2, 4)}` : monthName(month));
   /** The menus follow the address (back button, fallback to the default), also after the person changed them. */
-  let periodSelect = $state<HTMLSelectElement>();
-  let currencySelect = $state<HTMLSelectElement>();
-  $effect(() => {
-    void years;
-    if (periodSelect) periodSelect.value = periodValue;
-  });
-  $effect(() => {
-    void facets;
-    if (currencySelect) currencySelect.value = cur;
-  });
-  function choosePeriod(e: Event & { currentTarget: HTMLSelectElement }) {
-    const value = e.currentTarget.value;
+  const periodOptions = $derived([...years.map((y) => ({ value: String(y), label: String(y) })), { value: "12m", label: m.summary_period_rolling() }]);
+  const currencyOptions = $derived(facets.currencies.map((c) => ({ value: c.currency, label: c.currency })));
+  function choosePeriod(value: string) {
     const period = value === "12m" ? "rolling" : Number(value) === currentYear ? null : Number(value);
     onnav({ ...nav, period });
   }
@@ -220,18 +212,14 @@
   </div>
   <div class="sum-pickers">
     <div class="field-small">
-      <label class="label" for="summary-period">{m.summary_period_label()}</label>
-      <select id="summary-period" class="input" bind:this={periodSelect} onchange={choosePeriod}>
-        {#each years as y (y)}<option value={String(y)}>{y}</option>{/each}
-        <option value="12m">{m.summary_period_rolling()}</option>
-      </select>
+      <span class="label" id="summary-period-label">{m.summary_period_label()}</span>
+      <SelectMenu id="summary-period" labelledBy="summary-period-label" label={m.summary_period_label()} value={periodValue} options={periodOptions} onchange={choosePeriod} />
     </div>
     {#if facets.currencies.length > 1}
       <div class="field-small">
-        <label class="label" for="summary-currency">{m.summary_currency_label()}</label>
-        <select id="summary-currency" class="input" bind:this={currencySelect} onchange={(e) => onnav(chooseCurrency(nav, e.currentTarget.value, facets.currencies))}>
-          {#each facets.currencies as c (c.currency)}<option value={c.currency}>{c.currency}</option>{/each}
-        </select>
+        <span class="label" id="summary-currency-label">{m.summary_currency_label()}</span>
+        <SelectMenu id="summary-currency" labelledBy="summary-currency-label" label={m.summary_currency_label()} value={cur} options={currencyOptions}
+          onchange={(v) => onnav(chooseCurrency(nav, v, facets.currencies))} />
       </div>
     {/if}
   </div>

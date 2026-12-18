@@ -2,7 +2,8 @@
   import { m } from "../paraglide/messages";
   import { FREQUENCIES, INTERVAL_MAX, OCCURRENCES_MAX, horizonOf } from "../../shared/recurrence";
   import { ruleTexts } from "./rule-texts";
-  import { datePicker } from "../actions/date-picker";
+  import DateInput from "./DateInput.svelte";
+  import SelectMenu from "./SelectMenu.svelte";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
   import { ruleHint, ruleSentence, type EndKind, type RepeatError, type RepeatField, type RepeatFields } from "../lib/recurrence-form";
@@ -75,19 +76,17 @@
         <input id="recur-interval" class="input repeat-interval" inputmode="numeric" autocomplete="off" aria-label={m.recur_every()} bind:value={fields.interval}
           onblur={() => touch("interval")}
           aria-invalid={errorOf("interval") ? "true" : undefined} aria-describedby={errorOf("interval") ? "recur-interval-error" : undefined} data-invalid={errorOf("interval") ? "true" : undefined} />
-        <select id="recur-unit" class="input repeat-unit" aria-label={m.recur_unit_label()} bind:value={fields.frequency}>
-          {#each FREQUENCIES as f (f)}<option value={f}>{unitLabel(f)}</option>{/each}
-        </select>
+        <SelectMenu id="recur-unit" class="repeat-unit" label={m.recur_unit_label()} bind:value={fields.frequency}
+          options={FREQUENCIES.map((f) => ({ value: f, label: unitLabel(f) }))} />
       </div>
       {#if errorOf("interval")}<p id="recur-interval-error" class="m-0 text-sm text-danger" role="alert">{text(errorOf("interval")!.key)}</p>{/if}
 
       <div class="repeat-line">
         <span class="repeat-word">{m.recur_end_label()}</span>
-        <select id="recur-end-kind" class="input repeat-end" aria-label={m.recur_end_label()} bind:value={fields.endKind}>
-          {#each endKinds as k (k.value)}<option value={k.value}>{k.label()}</option>{/each}
-        </select>
+        <SelectMenu id="recur-end-kind" class="repeat-end" label={m.recur_end_label()} bind:value={fields.endKind}
+          options={endKinds.map((k) => ({ value: k.value, label: k.label() }))} />
         {#if fields.endKind === "date"}
-          <input id="recur-end-date" type="date" class="input repeat-end-date" aria-label={m.recur_end_date_label()} use:datePicker bind:value={fields.endDate}
+          <DateInput id="recur-end-date" class="repeat-end-date" aria-label={m.recur_end_date_label()} bind:value={fields.endDate}
             onblur={() => touch("endDate")}
             aria-invalid={errorOf("endDate") ? "true" : undefined} aria-describedby={errorOf("endDate") ? "recur-end-date-error" : undefined} data-invalid={errorOf("endDate") ? "true" : undefined} />
         {:else if fields.endKind === "count"}

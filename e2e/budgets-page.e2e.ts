@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The Budgets page: menu link, empty state, creation, closed and open rows, revision, turning off, deletion with its
 // confirmation, the warning of a category deletion, a foreign workspace and the 390 px layout. Runs after auth.e2e.ts (name order).
@@ -157,10 +158,14 @@ test("a past month is refused, a future month is a revision, and deleting a cate
     await row.getByRole("button", { expanded: false }).click();
     await row.getByRole("button", { name: "Edit the Budget Groceries" }).click();
     // Never a past month: the first choice is the current month, and the list goes on in the future.
-    const options = await sheet(page).getByLabel("Month of effect", { exact: true }).locator("option").allTextContents();
+    const month = sheet(page).getByRole("button", { name: /^Month of effect/ });
+    await month.click();
+    const options = await page.locator(`#${await month.getAttribute("id")}-list [role="option"]`).allTextContents();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(`#${await month.getAttribute("id")}-list`)).toHaveCount(0);
     expect(options[0]).toContain("current month");
     expect(options.length).toBe(24);
-    await sheet(page).getByLabel("Month of effect", { exact: true }).selectOption({ index: 2 });
+    await pick(sheet(page).getByRole("button", { name: /^Month of effect/ }), { index: 2 });
     await setAmount(sheet(page), "60000");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page)).toHaveCount(0);

@@ -299,6 +299,7 @@
   "accpick_no_results": "No account matches “{query}”.",
   "accpick_results_one": "{count} result",
   "accpick_results_many": "{count} results",
+  "select_sheet_close": "Close",
   "accpick_sheet_close": "Close",
   "operation_field_cleared": "Cleared",
   "recur_repeat_label": "Repeat",

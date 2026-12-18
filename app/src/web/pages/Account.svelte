@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
+  import SelectMenu from "../components/SelectMenu.svelte";
   import { fetchAccountList, type AccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import { DEFAULT_PROJECTION, PROJECTIONS, projectedIsApproximate, projectionDate, projectionStart, type Projection } from "../lib/account-balances";
@@ -93,12 +94,11 @@
           <dd><Amount value={account.clearedBalance} currency={account.currency} size="large" /></dd>
         </div>
         <div data-balance="projected">
-          <dt class="label"><label for="projection">{m.account_projected_balance()}</label></dt>
+          <dt class="label" id="projection-label">{m.account_projected_balance()}</dt>
           <dd>
             {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" approximate={projectedIsApproximate(account)} />{/if}
-            <select id="projection" class="input w-auto" bind:value={projection}>
-              {#each PROJECTIONS as p (p)}<option value={p}>{p === "month" ? m.projection_month() : m.projection_year()}</option>{/each}
-            </select>
+            <SelectMenu id="projection" compact labelledBy="projection-label" label={m.account_projected_balance()} value={projection} onchange={(v) => (projection = v as Projection)}
+              options={PROJECTIONS.map((p) => ({ value: p, label: p === "month" ? m.projection_month() : m.projection_year() }))} />
             <span class="font-mono text-xs text-ink-muted">{formatDayShort(until, locale)}</span>
           </dd>
         </div>

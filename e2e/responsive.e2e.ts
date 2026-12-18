@@ -409,7 +409,7 @@ for (const width of [375, 320]) {
           .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getClientRects().length > 0)
           .slice(0, 6)
           .map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").slice(0, 30)} right=${Math.round(e.getBoundingClientRect().right)}`);
-        const small = [...document.querySelectorAll("dialog input, dialog select, dialog textarea")]
+        const small = [...document.querySelectorAll("dialog input, dialog .sel-button, dialog textarea")]
           .filter((e) => (e as HTMLInputElement).type !== "checkbox" && (e as HTMLInputElement).type !== "radio" && (e as HTMLElement).getClientRects().length > 0)
           .map((e) => ({ id: e.id || e.getAttribute("class"), size: parseFloat(getComputedStyle(e).fontSize) }))
           .filter((f) => f.size < 16);

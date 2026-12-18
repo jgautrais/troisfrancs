@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The "Repeat" switch of the transaction dialog: the rule block, its sentence and errors, a new recurring transaction,
 // an existing one that becomes the first occurrence, and the icon of the occurrences in the list. Runs after auth.e2e.ts
@@ -52,10 +53,10 @@ test("the rule block shows the sentence, the hint and the errors", async ({ brow
     await expect(sentence).toHaveText("Every month, on day 31 (last day of shorter months), no end");
     await expect(dialog.getByTestId("repeat-hint")).toContainText("Occurrences are created up to");
 
-    await dialog.getByLabel("Frequency").selectOption("week");
+    await pick(dialog.locator("#recur-unit"), "week");
     await dialog.getByRole("textbox", { name: "Every" }).fill("2");
     await expect(sentence).toHaveText("Every 2 weeks, on Tuesday, no end");
-    await dialog.getByLabel("End", { exact: true }).selectOption("count");
+    await pick(dialog.locator("#recur-end-kind"), "count");
     await dialog.getByLabel("Number of occurrences").fill("3");
     await expect(sentence).toHaveText("Every 2 weeks, on Tuesday, 3 occurrences");
     await expect(dialog.getByTestId("repeat-hint")).toContainText("3 occurrences, the last on 28/04/2026.");
@@ -69,7 +70,7 @@ test("the rule block shows the sentence, the hint and the errors", async ({ brow
     await dialog.getByLabel("Description").fill("Check");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog.getByRole("textbox", { name: "Every" })).toBeFocused();
-    await dialog.getByLabel("End", { exact: true }).selectOption("date");
+    await pick(dialog.locator("#recur-end-kind"), "date");
     await dialog.getByLabel("Last date").fill("2026-03-01");
     await dialog.getByRole("textbox", { name: "Every" }).fill("1");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
@@ -93,7 +94,7 @@ test("a new recurring transaction creates its occurrences, marked in the list", 
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByLabel("Description").fill("Rent");
     await dialog.getByRole("switch", { name: "Repeat" }).check({ force: true });
-    await dialog.getByLabel("End", { exact: true }).selectOption("count");
+    await pick(dialog.locator("#recur-end-kind"), "count");
     await dialog.getByLabel("Number of occurrences").fill("4");
     await dialog.getByLabel("Estimated (default of the occurrences)").check();
     // On a 390 px screen the long label wraps and its box still lines up with the Cleared box.
@@ -140,7 +141,7 @@ test("an existing transaction becomes the first occurrence of a recurrence", asy
     await expect(dialog.getByRole("switch", { name: "Repeat" })).not.toBeChecked();
     await dialog.getByRole("switch", { name: "Repeat" }).check({ force: true });
     await expect(dialog.getByText("This transaction becomes the first occurrence of the recurrence.")).toBeVisible();
-    await dialog.getByLabel("End", { exact: true }).selectOption("count");
+    await pick(dialog.locator("#recur-end-kind"), "count");
     await dialog.getByLabel("Number of occurrences").fill("3");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).toBeHidden();

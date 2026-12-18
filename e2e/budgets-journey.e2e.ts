@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The whole chain of a projected Budget: created from the Budgets page, its consumption and remaining after an operation,
 // the "Budget remaining" line in the list of the carrying account, the projected balance and the Summary, a change from a
@@ -102,7 +103,7 @@ test("a projected Budget from creation to deletion: page, list line, projected b
     await page.goto(`/w/${workspaceId}/budgets`);
     await row.getByRole("button", { expanded: false }).click();
     await row.getByRole("button", { name: "Edit the Budget Groceries" }).click();
-    await sheet(page).getByLabel("Month of effect", { exact: true }).selectOption({ index: 2 });
+    await pick(sheet(page).getByRole("button", { name: /^Month of effect/ }), { index: 2 });
     await setAmount(sheet(page), "60000");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page)).toHaveCount(0);

@@ -1,4 +1,5 @@
 import { expect, test, type Browser } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The Balance chart at the top of the dashboard: one block per Currency, first panel of the page, untouched by the filters of the
 // Summary. Runs after auth.e2e.ts (files run in name order). Keep each test short (see profile.e2e.ts).
@@ -69,8 +70,8 @@ test("two Currencies make two blocks at the top of the dashboard, which the Summ
   await page.keyboard.press("ArrowRight");
   await expect(eur.getByRole("status")).toContainText("1,733.56");
   const summary = page.locator('[data-section="summary"]');
-  await summary.getByLabel("Currency").selectOption("USD");
-  await summary.getByLabel("Period").selectOption(String(year - 1));
+  await pick(summary.getByLabel("Currency"), "USD");
+  await pick(summary.getByLabel("Period"), String(year - 1));
   await page.waitForLoadState("networkidle");
   await expect(panel.locator("[data-currency]")).toHaveCount(2);
   expect(await eur.locator(".dash-head").innerText()).toBe(before);

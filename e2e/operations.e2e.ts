@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // Transactions of an account (the "operations" of the code): add, edit, clear, delete with undo, the table of an
 // account, the lists of the home page, the locked currency, the deletion of an account and the isolation between
@@ -221,9 +222,9 @@ test.describe.serial("transactions of an account", () => {
     await page.getByLabel("Search").fill("");
     await expect(page).not.toHaveURL(/q=/);
     // The filters are folded behind a button on a narrow screen only: the selects exist either way.
-    await page.locator("#filter-cleared").selectOption("no");
-    await page.locator("#filter-direction").selectOption("out");
-    await page.locator("#filter-sort").selectOption("amount:asc");
+    await pick(page.locator("#filter-cleared"), "no");
+    await pick(page.locator("#filter-direction"), "out");
+    await pick(page.locator("#filter-sort"), "amount:asc");
     await expect(page).toHaveURL(/cleared=no/);
     await expect(page).toHaveURL(/direction=out/);
     await expect(page).toHaveURL(/sort=amount/);
@@ -235,9 +236,9 @@ test.describe.serial("transactions of an account", () => {
 
     // Reloading gives the same view back.
     await page.reload();
-    await expect(page.locator("#filter-cleared")).toHaveValue("no");
-    await expect(page.locator("#filter-direction")).toHaveValue("out");
-    await expect(page.locator("#filter-sort")).toHaveValue("amount:asc");
+    await expect(page.locator("#filter-cleared")).toHaveAttribute("data-value", "no");
+    await expect(page.locator("#filter-direction")).toHaveAttribute("data-value", "out");
+    await expect(page.locator("#filter-sort")).toHaveAttribute("data-value", "amount:asc");
     await expect(page.locator("[data-op]")).toHaveCount(3);
     await expect(page.locator("[data-op]").first()).toContainText("Electricity");
     // On the account page "Reset" replaces "Clear filters".
@@ -255,10 +256,10 @@ test.describe.serial("transactions of an account", () => {
     // The previous story reset the display, end date included: it is the default one.
     await expect(reset).toHaveCount(0);
     // A projection, a filter, a sort and an end date: each one shows it.
-    await page.locator("#projection").selectOption({ index: 1 });
+    await pick(page.locator("#projection"), { index: 1 });
     await expect(reset).toBeVisible();
-    await page.locator("#filter-cleared").selectOption("yes");
-    await page.locator("#filter-sort").selectOption("amount:asc");
+    await pick(page.locator("#filter-cleared"), "yes");
+    await pick(page.locator("#filter-sort"), "amount:asc");
     await page.locator("#filter-to").fill(`${Number(day().slice(0, 4)) + 3}-01-01`);
     await page.locator("#filter-to").dispatchEvent("change");
     await expect(page).toHaveURL(/cleared=yes/);
@@ -266,9 +267,9 @@ test.describe.serial("transactions of an account", () => {
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
     await reset.click();
     await expect(reset).toHaveCount(0);
-    await expect(page.locator("#projection")).toHaveValue("month");
-    await expect(page.locator("#filter-cleared")).toHaveValue("all");
-    await expect(page.locator("#filter-sort")).toHaveValue("date:desc");
+    await expect(page.locator("#projection")).toHaveAttribute("data-value", "month");
+    await expect(page.locator("#filter-cleared")).toHaveAttribute("data-value", "all");
+    await expect(page.locator("#filter-sort")).toHaveAttribute("data-value", "date:desc");
     expect(new URL(page.url()).search).toBe("");
     await expect(page.locator('[data-note="no-balance"]')).toHaveCount(0);
     // The home page shows the net of the month on the card and in the totals per currency.

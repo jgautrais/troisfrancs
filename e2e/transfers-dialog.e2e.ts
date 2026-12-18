@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The transfer mode of the transaction dialog: the switch on creation only, the source of an account page, the targets
 // of the same currency, the balances of both accounts, the edit and the delete of a transfer. Runs after auth.e2e.ts
@@ -213,8 +214,8 @@ test("a transfer is repeated, its occurrences carry the icon, and 'this occurren
     await chooseAccount(dialog, "To account", /Savings/);
     await dialog.getByLabel("Date", { exact: true }).fill(dayFrom(2));
     await dialog.getByRole("switch", { name: "Repeat" }).check({ force: true });
-    await dialog.getByLabel("Frequency").selectOption("week");
-    await dialog.getByLabel("End", { exact: true }).selectOption("count");
+    await pick(dialog.locator("#recur-unit"), "week");
+    await pick(dialog.locator("#recur-end-kind"), "count");
     await dialog.getByLabel("Number of occurrences").fill("4");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();

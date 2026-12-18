@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The Balance chart of the page of an Account: 2 months by default, the period in the address, the value read with the keyboard,
 // an update after a transaction is added. Runs after auth.e2e.ts (files run in name order). Keep each test short (see profile.e2e.ts).
@@ -68,7 +69,7 @@ test("the chart of an Account opens on 2 months, keeps its period in the address
   await expect(pressed("12 months")).toHaveAttribute("aria-pressed", "true");
 
   // The projection selector does not touch the period.
-  await page.locator("#projection").selectOption({ index: 1 });
+  await pick(page.locator("#projection"), { index: 1 });
   await expect(pressed("12 months")).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/\?period=12m$/);
   await context.close();

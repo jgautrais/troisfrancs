@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pick } from "./select-menu";
 
 // The Operations page of a workspace (`/w/<id>/operations`): the transactions of every account, opened from the
 // workspace menu, with an Account column, an Account filter and a Currency filter kept in the address. Runs after
@@ -101,7 +102,7 @@ test("the Operations page opens from the workspace menu and lists every account,
   expect(await descriptions(page)).toEqual(["Intérêts"]);
 
   // The currency filter: only the accounts of the currency stay in the account filter, an account of another one goes.
-  await page.getByLabel("Currency").selectOption("USD");
+  await pick(page.getByLabel("Currency"), "USD");
   await expect(page).toHaveURL(/\?currency=USD$/);
   await expect(page.locator("[data-op]")).toHaveCount(2);
   expect((await descriptions(page)).sort()).toEqual(["Hotel", "Remboursement"]);
@@ -115,7 +116,7 @@ test("the Operations page opens from the workspace menu and lists every account,
   await page.goForward();
   await page.reload();
   await expect(page.locator("[data-op]")).toHaveCount(2);
-  await expect(page.getByLabel("Currency")).toHaveValue("USD");
+  await expect(page.getByLabel("Currency")).toHaveAttribute("data-value", "USD");
 
   // Clearing the filters leaves everything, every date included: the address says so, and keeps it on a reload.
   await page.getByRole("button", { name: "Clear filters" }).click();
@@ -257,7 +258,7 @@ test("on the Operations page and the Account page every cell sits under its colu
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-op]")).toHaveCount(4);
   await expectAligned([[".col-category", ".jr-cat"], [".col-account", ".jr-acc"], [".col-amount", ".jr-amt"]], "operations, by day");
-  await page.getByLabel("Sort by").selectOption("amount:desc"); // a flat list: dates and tags in the rows
+  await pick(page.getByLabel("Sort by"), "amount:desc"); // a flat list: dates and tags in the rows
   await expect(page.locator("[data-op] .jr-date")).toHaveCount(4);
   await expectAligned([[".col-category", ".jr-cat"], [".col-account", ".jr-acc"], [".col-amount", ".jr-amt"]], "operations, flat");
   await expectTags("operations, flat");
@@ -348,10 +349,10 @@ test("the Type filter is in the address, a category filter never lists a transfe
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByLabel("Type", { exact: true }).selectOption("transfer");
+  await pick(page.locator("#filter-type"), "transfer");
   await expect(page).toHaveURL(/\?type=transfer$/);
   await expect(page.locator("[data-op]")).toHaveCount(1);
-  await page.getByLabel("Type", { exact: true }).selectOption("operation");
+  await pick(page.locator("#filter-type"), "operation");
   await expect(page).toHaveURL(/\?type=operation$/);
   await expect(page.locator("[data-op]")).toHaveCount(6);
   await page.goBack();
@@ -424,9 +425,9 @@ test("the Operations page opens with To set to the end of next month, which can 
   await expect(page.locator(".jr-day")).toHaveCount(2);
   await expect(page.locator("[data-op] .jr-date")).toHaveCount(0);
   // Another filter flattens it, as before.
-  await page.locator("#filter-cleared").selectOption("no");
+  await pick(page.locator("#filter-cleared"), "no");
   await expect(page.locator(".jr-day")).toHaveCount(0);
-  await page.locator("#filter-cleared").selectOption("all");
+  await pick(page.locator("#filter-cleared"), "all");
   await expect(page.locator(".jr-day")).toHaveCount(2);
   // Changing it goes in the address.
   await page.locator("#filter-to").fill(iso(firstAfter));

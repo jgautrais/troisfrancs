@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
+  import SelectMenu from "./SelectMenu.svelte";
   import { revisionAt } from "../../shared/budget-remainder";
   import { formatAmount } from "../../shared/money";
   import type { AccountWithBalances } from "../lib/accounts";
@@ -201,14 +202,12 @@
       </div>
 
       <div class="field">
-        <label class="label" for={id("period")}>{m.budget_field_period()}</label>
+        <label class="label" id={id("period-label")} for={id("period")}>{m.budget_field_period()}</label>
         {#if initial}
           <p id={id("period")} class="ro" tabindex="-1">{initial.period === "year" ? m.budget_period_year() : m.budget_period_month()}</p>
         {:else}
-          <select id={id("period")} class="input" bind:value={f.period}>
-            <option value="month">{m.budget_period_month()}</option>
-            <option value="year">{m.budget_period_year()}</option>
-          </select>
+          <SelectMenu id={id("period")} labelledBy={id("period-label")} label={m.budget_field_period()} bind:value={f.period}
+            options={[{ value: "month", label: m.budget_period_month() }, { value: "year", label: m.budget_period_year() }]} />
         {/if}
       </div>
 
@@ -240,10 +239,9 @@
       </div>
 
       <div class="sheet-wide field">
-        <label class="label" for={id("month")}>{initial ? m.budget_field_month_effect() : m.budget_field_month_first()}</label>
-        <select id={id("month")} class="input" bind:value={f.month} aria-describedby={id("month-hint")}>
-          {#each months as value (value)}<option {value}>{formatMonth(value, locale)}{value === now ? ` · ${m.budget_month_current()}` : ""}</option>{/each}
-        </select>
+        <label class="label" id={id("month-label")} for={id("month")}>{initial ? m.budget_field_month_effect() : m.budget_field_month_first()}</label>
+        <SelectMenu id={id("month")} labelledBy={id("month-label")} label={initial ? m.budget_field_month_effect() : m.budget_field_month_first()} bind:value={f.month} describedBy={id("month-hint")}
+          options={months.map((value) => ({ value, label: `${formatMonth(value, locale)}${value === now ? ` · ${m.budget_month_current()}` : ""}` }))} />
         <p id={id("month-hint")} class="hint">{initial ? m.budget_month_effect_hint() : m.budget_month_first_hint()}</p>
         {#if errorOf("month")}<p class="error" role="alert"><span aria-hidden="true">▲ </span>{text(errorOf("month")!.key)}</p>{/if}
       </div>

@@ -104,6 +104,41 @@
   .input[type="date"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
   .input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 
+  /* Select menu (DESIGN.md, "Select menu") and date field: one box, the value and an icon drawn at the end. */
+  .sel, .date-box { position: relative; display: block; min-width: 0; }
+  .sel-button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); text-align: left; cursor: pointer; }
+  .sel-button:focus-visible, .sel[data-open] .sel-button { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+  .sel-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel-chevron, .date-icon { flex: none; color: var(--ink); }
+  .sel[data-open] .sel-chevron { transform: scaleY(-1); }
+  .date-icon { position: absolute; top: 50%; right: var(--space-3); translate: 0 -50%; pointer-events: none; }
+  /* The input fills the box whatever it holds: iOS gives an empty date field almost no width, and the icon sits over the input, so a touch on it reaches the field. */
+  .date-box { min-width: 10.5rem; min-height: var(--control-h, 2.75rem); }
+  .date-input { position: absolute; inset: 0; width: 100%; min-width: 100%; height: 100%; padding-right: calc(var(--space-3) * 2 + 16px); }
+  /* The browser's own calendar button (Chromium, and Safari which ignores display: none) is invisible and covers the field: a touch or a click anywhere reaches it, and only our icon shows. */
+  .date-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; background: transparent; }
+  /* Firefox draws its own calendar button right after the date and offers no way to hide or style it: it stays the only icon, ours is not drawn there. */
+  @supports (-moz-appearance: none) {
+    .date-icon { display: none; }
+    .date-input { padding-right: var(--space-3); }
+  }
+  .sel[data-compact] .sel-button { min-height: 1.75rem; padding-block: 0; font-size: var(--text-sm); }
+  .sel[data-compact] { min-width: 8rem; }
+  .field-small .sel { min-width: 8rem; }
+  .sel > .cpick-sheet { bottom: 0; }
+  .sel-panel { position: absolute; z-index: 30; inset: calc(100% + 2px) auto auto 0; display: flex; width: max-content; min-width: max(100%, 10rem); max-width: min(26rem, calc(100vw - 1rem)); max-height: 22rem; flex-direction: column; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--ink); border-radius: var(--radius-card); }
+  .sel[data-above] .sel-panel { inset: auto auto calc(100% + 2px) 0; }
+  .sel[data-end] .sel-panel { right: 0; left: auto; }
+  .sel-list { min-height: 0; flex: 1; margin: 0; padding: 0; overflow-y: auto; list-style: none; outline: 0; }
+  .sel-row { display: flex; min-height: 2.75rem; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); font-size: var(--text-sm); color: var(--ink); cursor: pointer; border-bottom: 1px solid var(--line); }
+  .sel-row:last-child { border-bottom: 0; }
+  .sel-row[data-active] { background: var(--bg-active); }
+  .sel-row[data-checked] { font-weight: var(--weight-semibold); background: var(--bg-band); }
+  .sel-row[data-checked][data-active] { background: var(--bg-active); }
+  .sel-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel-tick { flex: none; }
+  @media (max-width: 760px) { .sel-row { min-height: 3rem; font-size: var(--text-base); } }
+
   .btn {
     display: inline-flex;
     min-height: 2.75rem;
@@ -383,6 +418,8 @@
   .sheet-foot { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--line); padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
   .sheet-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); overflow-y: auto; padding: var(--space-5); }
   .sheet-wide { grid-column: 1 / -1; }
+  /* A field of a row shared with another (Date and Account): the label row and the box row are the grid's, so a label on two lines pushes both boxes down together. */
+  .sheet-cell { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; grid-row: span 2; grid-template-rows: subgrid; row-gap: var(--space-2); }
   .sheet-close { width: 2.75rem; height: 2.75rem; font-size: var(--text-xl); line-height: 1; color: var(--ink); cursor: pointer; background: transparent; border: 0; }
   .sheet-close:hover { background: var(--bg-active); }
   .counter { position: absolute; inset: 0 var(--space-3) 0 auto; display: flex; align-items: center; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
@@ -460,7 +497,7 @@
   /* Every balance has the same row height, so the three amounts share one line; the compact horizon select and its date sit centred on it. */
   .ticker dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 2rem; margin: 0; }
   .ticker .amount-large { font-size: var(--text-xl); line-height: 2rem; }
-  .ticker select { min-height: 1.75rem; padding-block: 0; font-size: var(--text-sm); }
+  .ticker .sel { width: auto; }
   @media (max-width: 760px) { .ticker { gap: var(--space-2) var(--space-5); } .ticker .amount-large { font-size: var(--text-lg); } }
 
   /* Command bar above the table. */
@@ -912,11 +949,11 @@
   /* Token filter (Category and Payee): a token and the search field in one box, the list under it (in the flow on a phone). */
   .tfilter { position: relative; display: flex; flex-direction: column; gap: 2px; }
   .tfilter-box { display: flex; min-width: 12rem; max-width: 20rem; min-height: var(--control-h, 2.5rem); align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }
-  .tfilter-box[data-multiple] { flex-wrap: wrap; padding-block: var(--space-1); }
+  .tfilter-box[data-multiple] { flex-wrap: wrap; }
   .tfilter[data-open] .tfilter-box, .tfilter-box:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 0; }
-  .tfilter-input { min-width: 2rem; flex: 1; min-height: 2.25rem; padding: 0; font: inherit; font-size: var(--text-sm); color: var(--ink); background: transparent; border: 0; outline: 0; text-overflow: ellipsis; }
+  .tfilter-input { min-width: 2rem; flex: 1; min-height: calc(var(--control-h, 2.5rem) - 2px); padding: 0; font: inherit; font-size: var(--text-sm); color: var(--ink); background: transparent; border: 0; outline: 0; text-overflow: ellipsis; }
   .tfilter-input::placeholder { color: var(--ink-muted); }
-  .tfilter-token { display: inline-flex; min-width: 0; max-width: 100%; flex: 0 1 auto; align-items: center; gap: var(--space-2); padding-left: var(--space-2); font-size: var(--text-sm); background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .tfilter-token { margin-block: 2px; display: inline-flex; min-width: 0; max-width: 100%; flex: 0 1 auto; align-items: center; gap: var(--space-2); padding-left: var(--space-2); font-size: var(--text-sm); background: var(--bg-card); border: 1px solid var(--line-strong); border-radius: var(--radius); }
   .tfilter-token-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tfilter-x { width: 2rem; height: 2rem; flex: none; font-size: var(--text-lg); line-height: 1; color: var(--ink-muted); cursor: pointer; background: transparent; border: 0; }
   .tfilter-x:hover { color: var(--ink); }

@@ -299,6 +299,7 @@
   "accpick_no_results": "Aucun compte pour « {query} ».",
   "accpick_results_one": "{count} résultat",
   "accpick_results_many": "{count} résultats",
+  "select_sheet_close": "Fermer",
   "accpick_sheet_close": "Fermer",
   "operation_field_cleared": "Pointée",
   "recur_repeat_label": "Répéter",
