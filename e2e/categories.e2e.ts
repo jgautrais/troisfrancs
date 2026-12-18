@@ -238,6 +238,42 @@ test.describe.serial("categories of a workspace", () => {
     await expect(page).not.toHaveURL(/category=/);
   });
 
+  test("the counters of the management page open the transactions they count, future ones included", async () => {
+    const [santé, pharmacie] = [await catId(page, workspaceId, "Santé"), await subId(page, workspaceId, "Santé", "Pharmacie")];
+    const future = await seed(page, workspaceId, { accountId: await accountOf(), amount: -900, date: day(400), description: "Far future", cleared: false, categoryId: santé, subcategoryId: pharmacie });
+    const nodes = await tree(page, workspaceId);
+    const node = nodes.find((c) => c.name === "Santé")!;
+    const uncategorized = (await (await page.request.get(`/api/workspaces/${workspaceId}/categories`)).json()).uncategorizedCount as number;
+    expect(node.operationCount).toBeGreaterThan(1);
+
+    await page.goto(`/w/${workspaceId}/categories?c=${santé}`);
+    // The list counts subcategories ("0" included; Santé has three); "No category" has no count and is a link.
+    await expect(page.getByRole("button", { name: /^Santé/ })).toContainText("3 subcategories");
+    const none = page.getByRole("link", { name: /^No category/ });
+    await expect(none).toHaveAttribute("href", /category=none/);
+    await expect(none.locator(".count")).toHaveCount(0);
+
+    // The count of the category: its list shows the same number of transactions, the far future one too.
+    await page.getByRole("link", { name: `${node.operationCount} transactions` }).click();
+    await expect(page).toHaveURL(new RegExp(`category=${santé}`));
+    await expect(rowOf(page, "Far future")).toBeVisible();
+    await expect(page.locator("[data-op]")).toHaveCount(node.operationCount);
+
+    // The count of a subcategory, and "No category".
+    await page.goBack();
+    const sub = node.subcategories.find((x) => x.name === "Pharmacie")!;
+    await page.getByRole("list", { name: "Subcategories of Santé" }).getByRole("link", { name: /Pharmacie/ }).click();
+    await expect(page).toHaveURL(new RegExp(`subcategory=${sub.id}`));
+    await expect(rowOf(page, "Far future")).toBeVisible();
+    await expect(rowOf(page, "Dentist")).toHaveCount(0);
+    await page.goBack();
+    await page.getByRole("link", { name: /^No category/ }).click();
+    await expect(page.locator("[data-op]")).toHaveCount(uncategorized);
+    // The counts of the next stories are the ones before this one.
+    const removed = await page.request.delete(`/api/workspaces/${workspaceId}/operations/${future}`, { headers: fromApp(page) });
+    expect(removed.status()).toBeLessThan(300);
+  });
+
   async function accountOf() {
     const res = await page.request.get(`/api/workspaces/${workspaceId}/accounts?today=${day()}`);
     return ((await res.json()).accounts as { id: string; name: string }[]).find((a) => a.name === "Main")!.id;

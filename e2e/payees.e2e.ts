@@ -120,6 +120,16 @@ test.describe.serial("the payees page and the payee on transactions", () => {
     await page.getByLabel("Search").fill("");
   });
 
+  test("the count of the sheet closes it and opens the transactions of the payee", async () => {
+    await payeesPage();
+    await payeeRow(page, "Bakery").click();
+    const sheet = page.getByRole("dialog", { name: "Bakery" });
+    await sheet.getByRole("link", { name: "2 transactions" }).click();
+    await expect(page).toHaveURL(/\/operations\?.*payee=/);
+    await expect(page).toHaveURL(/to=(&|$)/);
+    await expect(page.locator("[data-op]")).toHaveCount(2);
+  });
+
   test("a payee is renamed, and a name already taken is refused", async () => {
     await apiPayee(page, workspaceId, "Zinc");
     await payeesPage();

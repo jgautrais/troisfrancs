@@ -223,7 +223,7 @@
 
 {#if editing}
   {#key editing.payee.id}
-    <PayeeSheet payee={editing.payee} others={all.filter((p) => p.id !== editing!.payee.id)} onsave={rename}
+    <PayeeSheet workspaceId={id} payee={editing.payee} others={all.filter((p) => p.id !== editing!.payee.id)} onsave={rename}
       ondelete={() => (confirming = editing!.payee)} onclose={closeSheet} />
   {/key}
 {/if}

@@ -20,9 +20,11 @@
   import * as api from "../lib/categories-api";
   import { budgetLabel, budgetsLostWith, monthOf, targetOf } from "../lib/budgets-page";
   import { fetchBudgets } from "../lib/budgets-api";
+  import { NO_CATEGORY } from "../lib/account-view";
   import { formatAmount } from "../../shared/money";
   import { localToday } from "../lib/today";
   import { categoriesPath } from "../lib/routes";
+  import { operationsFilterHref } from "../lib/operations-link";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
   import { swatchColor } from "../lib/workspace-menu";
@@ -59,6 +61,8 @@
 
   /** "1 transaction", "12 transactions": zero is singular in French. */
   const opsLabel = (count: number) => text(count === 1 || (count === 0 && currentLocale.value === "fr") ? "category_ops_one" : "category_ops_many", { count });
+  /** "1 subcategory", "12 subcategories": zero is singular in French. */
+  const subsLabel = (count: number) => text(count === 1 || (count === 0 && currentLocale.value === "fr") ? "category_subs_one" : "category_subs_many", { count });
   const swatchName = (key: string) => text(`swatch_${key}`);
 
   /** Opens the confirmation; a category (or subcategory) that carries Budgets lists them, since they go with it. */
@@ -224,17 +228,18 @@
             <button type="button" class="row" aria-current={chosen?.id === category.id ? "true" : undefined} onclick={() => select(category.id)}>
               <span class="dot" style:background-color={swatchColor(category.swatch)} aria-hidden="true"></span>
               <span class="row-name" title={category.name}>{category.name}</span>
-              <span class="sr-only">{opsLabel(category.operationCount)}</span>
-              <span class="count" aria-hidden="true">{category.operationCount}</span>
+              <span class="sr-only">{subsLabel(category.subcategories.length)}</span>
+              <span class="count" aria-hidden="true">{category.subcategories.length}</span>
             </button>
           </li>
         {/each}
         {#if categories.length > 0}
-          <li class="row none" title={m.category_none_hint()}>
-            <span class="dot dashed" aria-hidden="true"></span>
-            <span class="row-name">{m.category_none_title()}</span>
-            <span class="sr-only">{opsLabel(tree.uncategorizedCount)}</span>
-            <span class="count" aria-hidden="true">{tree.uncategorizedCount}</span>
+          <li>
+            <a class="row none" href={operationsFilterHref(id, { category: NO_CATEGORY })} title={m.category_none_hint()}>
+              <span class="dot dashed" aria-hidden="true"></span>
+              <span class="row-name">{m.category_none_title()}</span>
+              <span class="sr-only">, {opsLabel(tree.uncategorizedCount)}</span>
+            </a>
           </li>
         {/if}
       </ul>
@@ -247,7 +252,7 @@
         {@const category = (chosen ?? shown)!}
         <button type="button" class="back" onclick={() => select(null)}>{m.category_back()}</button>
         {#key category.id}
-          <CategoryDetail {category} siblings={categories.filter((c) => c.id !== category.id)} {opsLabel}
+          <CategoryDetail {category} workspaceId={id} siblings={categories.filter((c) => c.id !== category.id)} {opsLabel}
             onrename={(name) => rename(category, name)} onrecolor={(swatch) => recolor(category, swatch)}
             onaddsub={(name) => addSub(category, name)} onrenamesub={(sub, name) => renameSub(category, sub, name)}
             onremove={(opener) => askRemove("category", category, undefined, opener)}
@@ -291,6 +296,9 @@
   .row[aria-current="true"] { font-weight: var(--weight-semibold); background: var(--bg-active); border-left-color: var(--ink); }
   .row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .count { font-family: var(--font-mono); font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+  a.row { text-decoration: none; }
+  a.row:hover { background: var(--bg-sunken); }
+  a.row:hover .row-name { text-decoration: underline; }
   .none { color: var(--ink-muted); background: var(--bg-band); }
   .dot.dashed { background: transparent; border: 1px dashed var(--ink-muted); }
   .empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; color: var(--ink-faint); }
