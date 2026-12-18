@@ -101,10 +101,22 @@ export function reconcileAccounts(nav: SummaryNav, accounts: readonly AccountRef
   return kept.length === nav.accounts.length && !all ? nav : { ...nav, accounts: kept };
 }
 
-/** An account added to the selection or taken out of it; every account chosen is no selection. `offered`: the accounts of the displayed currency. */
+/** The accounts the Summary counts: the selection, or every offered account when there is none. */
+export function shownAccountIds(nav: SummaryNav, offered: readonly AccountRef[]): string[] {
+  return nav.accounts.length === 0 ? offered.map((a) => a.id) : offered.filter((a) => nav.accounts.includes(a.id)).map((a) => a.id);
+}
+
+/**
+ * An account hidden or shown again from the legend of the chart. No selection means every account of the currency is shown, so hiding one
+ * selects all the others; showing back the last hidden one is no selection again. The last account shown cannot be hidden: `nav` itself comes back.
+ * `offered`: the accounts of the displayed currency.
+ */
 export function toggleSummaryAccount(nav: SummaryNav, id: string, offered: readonly AccountRef[]): SummaryNav {
-  const chosen = nav.accounts.includes(id) ? nav.accounts.filter((x) => x !== id) : [...nav.accounts, id];
-  return reconcileAccounts({ ...nav, accounts: chosen }, offered, offered[0]?.currency ?? null);
+  if (!offered.some((a) => a.id === id)) return nav;
+  const shown = shownAccountIds(nav, offered);
+  if (shown.includes(id) && shown.length <= 1) return nav;
+  const chosen = shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id];
+  return reconcileAccounts({ ...nav, accounts: offered.filter((a) => chosen.includes(a.id)).map((a) => a.id) }, offered, offered[0]!.currency);
 }
 
 /** A currency chosen in the selector: the default one is spelled by the absence of the parameter. The accounts chosen belong to the other currency: the selection starts over. */

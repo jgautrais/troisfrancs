@@ -63,7 +63,7 @@
           <Amount value={block.total} currency={block.currency} size="large" />
           <span class="text-xs text-ink-muted">{m.dashboard_balance_today()}</span>
         </div>
-        <BalanceChart title={m.dashboard_balance_chart({ currency: block.currency })} days={block.days} accounts={block.accounts} {today} currency={block.currency} view="short" height={phone ? 160 : 220} legend="static" singleLine="total" />
+        <BalanceChart title={m.dashboard_balance_chart({ currency: block.currency })} days={block.days} accounts={block.accounts} {today} currency={block.currency} view="short" height={phone ? 160 : 220} singleLine="total" />
         {#if block.accounts.length === 1}
           <p class="mt-2 text-xs text-ink-muted" data-note="balance-single">{m.summary_balance_single()}</p>
         {/if}

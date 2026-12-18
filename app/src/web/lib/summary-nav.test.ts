@@ -11,6 +11,7 @@ import {
   periodMonths,
   reconcileAccounts,
   reconcileNav,
+  shownAccountIds,
   toggleSummaryAccount,
   summaryNavSearch,
   type SummaryNav,
@@ -103,15 +104,25 @@ test("reconcile accounts: unknown accounts go; before the currency is known any 
   expect(reconcileAccounts(DEFAULT_NAV, accounts, "EUR")).toBe(DEFAULT_NAV);
 });
 
-test("toggling an account adds or removes it; choosing them all leaves no selection", () => {
+test("no selection shows every account: hiding one selects the others, showing it back leaves no selection", () => {
   const eur = accounts.slice(0, 3);
-  const one = toggleSummaryAccount(DEFAULT_NAV, "a2", eur);
-  expect(one.accounts).toEqual(["a2"]);
-  const two = toggleSummaryAccount(one, "a1", eur);
-  expect(two.accounts).toEqual(["a2", "a1"]);
-  expect(toggleSummaryAccount(two, "a2", eur).accounts).toEqual(["a1"]);
-  expect(toggleSummaryAccount(two, "a3", eur).accounts).toEqual([]);
-  expect(toggleSummaryAccount(one, "a2", eur).accounts).toEqual([]);
+  const hidden = toggleSummaryAccount(DEFAULT_NAV, "a2", eur);
+  expect(hidden.accounts).toEqual(["a1", "a3"]);
+  expect(shownAccountIds(DEFAULT_NAV, eur)).toEqual(["a1", "a2", "a3"]);
+  expect(shownAccountIds(hidden, eur)).toEqual(["a1", "a3"]);
+  const two = toggleSummaryAccount(hidden, "a1", eur);
+  expect(two.accounts).toEqual(["a3"]);
+  // Showing back keeps the order of the accounts list, not the order of the clicks.
+  expect(toggleSummaryAccount(two, "a1", eur).accounts).toEqual(["a1", "a3"]);
+  expect(toggleSummaryAccount(hidden, "a2", eur).accounts).toEqual([]);
+});
+
+test("the last account shown cannot be hidden; an unknown account changes nothing", () => {
+  const eur = accounts.slice(0, 3);
+  const one = { ...DEFAULT_NAV, accounts: ["a3"] };
+  expect(toggleSummaryAccount(one, "a3", eur)).toBe(one);
+  expect(toggleSummaryAccount(DEFAULT_NAV, "u1", eur)).toBe(DEFAULT_NAV);
+  expect(toggleSummaryAccount(DEFAULT_NAV, "a1", eur.slice(0, 1))).toBe(DEFAULT_NAV);
 });
 
 test("changing the currency starts the selection over", () => {

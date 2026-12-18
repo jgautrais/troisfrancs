@@ -821,7 +821,6 @@
   .sum-sub .sum-mark { width: 1rem; margin-left: 0; padding-left: 0; }
   .sum-sub .sum-label { color: var(--ink-body); }
   .sum-pickers { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
-  .sum-accounts { min-width: 0; }
   /* Phone: the container (not the page) scrolls sideways. The name column sticks on the left, the Total on the right; each month is
      a third of what is left, so three months show at once. Figures and names are in `--text-xs` so a negative five-digit amount fits
      its column and a name wraps (never cut); the box has no height of its own, so the Total and Balance rows are on the page. */

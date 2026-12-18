@@ -4,9 +4,7 @@
   import { fetchCategories } from "../lib/categories-api";
   import { drillHref, type Drill } from "../lib/summary-drill";
   import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
-  import { accountRows, accountTokens } from "../lib/account-filter";
   import { swatchColor } from "../lib/workspace-menu";
-  import TokenFilter from "./TokenFilter.svelte";
   import BudgetMark from "./BudgetMark.svelte";
   import SummaryBalance from "./SummaryBalance.svelte";
   import { latestOnly } from "../lib/latest";
@@ -106,7 +104,7 @@
     row.kind === "none" ? (sub ? m.summary_none_subcategory() : m.summary_none_category()) : row.name;
   const key = (direction: string, row: SummaryRowView) => `${direction}:${row.id}`;
   const href = (drill: Omit<Drill, "currency" | "accounts">) => drillHref(workspaceId, { currency: cur, accounts: nav.accounts, ...drill });
-  /** The accounts of the displayed currency: what the selector offers. */
+  /** The accounts of the displayed currency: what the chart legend offers. */
   const offered = $derived((accounts ?? []).filter((a) => a.currency === cur));
   /** The chart follows the table's currency; a workspace without operation has none yet: its first account's. */
   const chartCurrency = $derived(cur || (accounts ?? [])[0]?.currency || "");
@@ -228,16 +226,6 @@
         <option value="12m">{m.summary_period_rolling()}</option>
       </select>
     </div>
-    {#if offered.length > 1}
-      <div class="field-small sum-accounts">
-        <TokenFilter id="summary-accounts" label={m.summary_accounts_label()} placeholder={m.filter_account_all()} clearLabel={m.accfilter_clear()} listLabel={m.accfilter_list()}
-          multiple tokens={accountTokens(nav.accounts, offered)} removeLabel={(t) => m.accfilter_remove({ name: t.label })}
-          options={() => accountRows(nav.accounts, offered, m.filter_account_all())}
-          onchoose={(o) => onnav(o.kind === "all" ? { ...nav, accounts: [] } : toggleSummaryAccount(nav, o.value, offered))}
-          onremove={(t) => onnav(toggleSummaryAccount(nav, t.id, offered))}
-          onclear={() => onnav({ ...nav, accounts: [] })} />
-      </div>
-    {/if}
     {#if facets.currencies.length > 1}
       <div class="field-small">
         <label class="label" for="summary-currency">{m.summary_currency_label()}</label>
@@ -248,7 +236,7 @@
     {/if}
   </div>
   {#if table !== null && table !== "error" && months.length > 0 && chartAccounts.length > 0}
-    <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} />
+    <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
     {#if partial.size > 0 && horizon}
       <p class="mt-2 text-xs text-ink-muted" data-note="balance-horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
     {/if}

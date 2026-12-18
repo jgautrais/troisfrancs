@@ -40,11 +40,11 @@
 <main style="max-width: 56rem; margin: 0 auto; padding: var(--space-4); background: var(--bg-card); color: var(--ink-body); font-family: var(--font-sans);">
   <h1 style="font-size: var(--text-xl);">Balance chart (development example)</h1>
 
-  <h2>Short, 3 accounts, static legend</h2>
+  <h2>Short, 3 accounts, clickable legend (local)</h2>
   <BalanceChart title="Balance over time" days={short} accounts={shortAccounts.slice(0, 3)} today={TODAY} currency="EUR" height={220} />
 
-  <h2>Long, 5 accounts, clickable legend</h2>
-  <BalanceChart title="Balance over time" days={long} accounts={longAccounts} today={TODAY} currency="EUR" view="long" height={260} legend="toggle" />
+  <h2>Long, 5 accounts, clickable legend (local)</h2>
+  <BalanceChart title="Balance over time" days={long} accounts={longAccounts} today={TODAY} currency="EUR" view="long" height={260} />
 
   <h2>One account (account page)</h2>
   <BalanceChart title="Balance over time" days={short} accounts={shortAccounts.slice(1, 2)} today={TODAY} currency="EUR" height={200} legend="none" singleLine="account" />

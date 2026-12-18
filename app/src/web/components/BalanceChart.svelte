@@ -33,7 +33,7 @@
    * the pointer, the arrow keys or a long press, and a bubble above the plot. The same data is a text summary and a "Data" table.
    * The part of a curve under 0 is drawn in the alert colour, and the line at 0 is marked. The container gives the width. No colour literal: tokens and Swatch variables only. See DESIGN.md, "Balance chart".
    */
-  let { title, days, accounts, today, currency, view = "short", height = 220, legend = "static", singleLine = "total", table = true }: {
+  let { title, days, accounts, today, currency, view = "short", height = 220, legend = "toggle", singleLine = "total", table = true, hidden: controlledHidden, ontoggle }: {
     /** Accessible name of the chart ("Balance over time"). */
     title: string;
     /** One `YYYY-MM-DD` per day of the period, consecutive (366 at most). */
@@ -47,12 +47,16 @@
     view?: "short" | "long";
     /** Height of the plot in px. */
     height?: number;
-    /** `static`: marks and names; `toggle`: buttons that hide or show an Account; `none`. */
-    legend?: "static" | "toggle" | "none";
+    /** `toggle`: a button per Account (mark and name) that hides or shows its curve; `none`. */
+    legend?: "toggle" | "none";
     /** Colour of the line when a single Account is shown: `total` (ink: dashboard, Summary) or `account` (its Swatch: the Account page). */
     singleLine?: "total" | "account";
     /** Draw the "Data" fold under the chart (default). */
     table?: boolean;
+    /** Controlled mode (with `ontoggle`): the ids of the Accounts hidden, owned by the parent (the Summary keeps them in its address). Without it the chart keeps them itself. */
+    hidden?: ReadonlySet<string>;
+    /** Controlled mode: an Account was clicked. Never called for the last Account shown. */
+    ontoggle?: (id: string) => void;
   } = $props();
 
   const uid = $props.id();
@@ -69,10 +73,10 @@
   // Which Accounts are hidden is not remembered: it resets when the list of Accounts or the Currency changes.
   const hideKey = $derived(`${currency}|${accounts.map((a) => a.id).join(",")}`);
   let hiddenState = $state<{ key: string; ids: Set<string> }>({ key: "", ids: new Set() });
-  const hidden = $derived(hiddenState.key === hideKey ? hiddenState.ids : new Set<string>());
+  const hidden = $derived<ReadonlySet<string>>(controlledHidden ?? (hiddenState.key === hideKey ? hiddenState.ids : new Set<string>()));
   // Forgotten for good when the key changes: coming back to a previous selection does not bring the hidden Accounts back.
   $effect.pre(() => {
-    if (hiddenState.key !== hideKey) hiddenState = { key: hideKey, ids: new Set() };
+    if (!controlledHidden && hiddenState.key !== hideKey) hiddenState = { key: hideKey, ids: new Set() };
   });
   const series = $derived(shownSeries(accounts, hidden));
   /** The single line drawn when one Account is shown: its values, colour and rank. */
@@ -263,6 +267,14 @@
 
   // ---- legend
   function toggle(id: string) {
+    if (ontoggle) {
+      if (!hidden.has(id) && series.accounts.length <= 1) live = m.balance_chart_last_account();
+      else {
+        live = "";
+        ontoggle(id);
+      }
+      return;
+    }
     const r = toggleAccount(hidden, id, accounts.map((a) => a.id));
     if (r.refused) {
       live = m.balance_chart_last_account();
@@ -326,30 +338,18 @@
 
 <figure class="bc" class:bc-compact={compact}>
   {#if !empty && legend !== "none"}
-    {#if legend === "toggle"}
-      <p class="bc-hint">{m.balance_chart_legend_hint()}</p>
-      <ul class="bc-legend">
-        {#each accounts as a, rank (a.id)}
-          {@const off = hidden.has(a.id)}
-          {@const last = !off && series.accounts.length === 1}
-          <li>
-            <button type="button" class="bc-toggle" class:bc-off={off} aria-pressed={!off} aria-disabled={last ? "true" : undefined} onclick={() => toggle(a.id)}>
-              {@render mark(accountMark(rank), swatchColor(a.swatch), off)}
-              <span>{a.name}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <ul class="bc-legend">
-        {#each accounts as a, rank (a.id)}
-          <li class="bc-static">
-            {@render mark(accountMark(rank), swatchColor(a.swatch), false)}
+    <ul class="bc-legend">
+      {#each accounts as a, rank (a.id)}
+        {@const off = hidden.has(a.id)}
+        {@const last = !off && series.accounts.length === 1}
+        <li>
+          <button type="button" class="bc-toggle" class:bc-off={off} aria-pressed={!off} aria-disabled={last ? "true" : undefined} onclick={() => toggle(a.id)}>
+            {@render mark(accountMark(rank), swatchColor(a.swatch), off)}
             <span>{a.name}</span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if !empty}
@@ -525,15 +525,19 @@
   .bc-dot-total { stroke: var(--c, var(--ink)); stroke-width: 2.5; }
   .bc-dot.bc-future { fill: none; }
 
-  .bc-hint { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); }
-  .bc-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--ink-body); }
-  .bc-static { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
-  .bc-toggle { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; cursor: pointer; max-width: 100%; }
-  .bc-toggle > span { overflow-wrap: anywhere; text-align: left; }
-  .bc-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .bc-legend { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-2) calc(-1 * var(--space-2)); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--ink-body); }
+  .bc-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-body); font: inherit; cursor: pointer; max-width: 100%; }
+  .bc-toggle > span:not(.bc-mark) { overflow-wrap: anywhere; text-align: left; text-decoration: underline transparent; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .bc-toggle:hover { background: var(--bg-active); color: var(--ink); }
+  .bc-toggle:hover > span:not(.bc-mark) { text-decoration-color: currentColor; }
+  .bc-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   .bc-toggle[aria-disabled="true"] { cursor: not-allowed; }
-  .bc-off { border-style: dashed; color: var(--ink-muted); }
-  .bc-off > span { text-decoration: line-through; }
+  .bc-off { color: var(--ink-muted); }
+  .bc-off > span:not(.bc-mark) { text-decoration: line-through; }
+  @media (pointer: coarse) {
+    .bc-toggle::after { content: ""; position: absolute; inset: -8px 0; }
+    .bc-legend { gap: var(--space-2) var(--space-3); }
+  }
   .bc-mark { flex: none; }
   .bc-mark g { fill: var(--c); stroke: var(--c); stroke-width: 1.5; }
   .bc-mark g.bc-hollow { fill: none; }

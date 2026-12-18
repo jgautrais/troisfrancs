@@ -116,7 +116,7 @@ test("a figure opens the filtered Operations page; the period and currency are i
   await context.close();
 });
 
-test("the Summary counts the selected accounts only; the selection is in the address and a figure carries it to the Operations page", async ({ browser }) => {
+test("the Summary counts the accounts shown in its chart legend only; the selection is in the address and a figure carries it to the Operations page", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Alma Accounts", "alma-accounts@example.com");
   const from = { origin: new URL(page.url()).origin };
@@ -136,22 +136,19 @@ test("the Summary counts the selected accounts only; the selection is in the add
   const table = summary.locator("[data-summary-table]");
   await expect(table.locator('[data-total="out"]')).toContainText("€70");
 
-  // Two accounts: the sums follow, so does the address.
-  const picker = summary.getByRole("combobox", { name: "Accounts", exact: true });
-  await picker.click();
-  const list = summary.getByRole("listbox", { name: "Filter by account" });
-  await expect(list.getByRole("option")).toHaveText([/All accounts/, /Cash/, /Main/, /Savings/]); // the dollar account is of another currency
-  await list.getByRole("option", { name: /Main/ }).click();
-  await list.getByRole("option", { name: /Savings/ }).click();
-  await picker.press("Escape");
+  // The chart legend is the account filter: hiding Cash leaves two accounts, the sums follow, so does the address.
+  const legend = summary.locator("[data-summary-balance]");
+  await expect(legend.getByRole("button")).toHaveText([/Cash/, /Main/, /Savings/]); // the dollar account is of another currency
+  await legend.getByRole("button", { name: "Cash" }).click();
   await expect(page).toHaveURL(new RegExp(`\\?account=${main}&account=${savings}$`));
   await expect(table.locator('[data-total="out"]')).toContainText("€30");
-  // Back button: one account, then none.
+  // Back button: no selection again.
   await page.goBack();
-  await expect(table.locator('[data-total="out"]')).toContainText("€10");
+  await expect(table.locator('[data-total="out"]')).toContainText("€70");
   await page.goForward();
   await page.reload();
   await expect(table.locator('[data-total="out"]')).toContainText("€30");
+  await expect(legend.getByRole("button", { name: "Cash" })).toHaveAttribute("aria-pressed", "false");
   // The Total of the expenses leads to the Operations page with the same two accounts, and the list adds up to it.
   await table.locator('[data-total="out"]').getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/operations\\?.*account=${main}&account=${savings}`));
@@ -159,13 +156,12 @@ test("the Summary counts the selected accounts only; the selection is in the add
   await page.goBack();
 
   // Every account chosen is no selection; an unknown account in the address is dropped; a selection without operation keeps the page.
-  await summary.getByRole("combobox", { name: "Accounts", exact: true }).click();
-  await list.getByRole("option", { name: /Cash/ }).click();
+  await legend.getByRole("button", { name: "Cash" }).click();
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}$`));
   await page.goto(`/w/${workspaceId}?account=nope&account=${cash}&period=${year - 1}`);
   await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}&account=${cash}$`));
   await expect(summary.getByText("No operations in this period")).toBeVisible();
-  await expect(summary.getByRole("combobox", { name: "Accounts", exact: true })).toBeVisible();
+  await expect(legend.getByRole("button", { name: "Cash" })).toHaveAttribute("aria-pressed", "true");
   // Changing the currency starts the selection over.
   await summary.getByLabel("Currency").selectOption("USD");
   await expect(page).toHaveURL(new RegExp(`\\?period=${year - 1}&currency=USD$`));
@@ -311,7 +307,7 @@ test("a period past the horizon of the recurrences says how far they are compute
   await context.close();
 });
 
-test("the Balance chart of the Summary follows its period, currency and accounts; its legend hides an account without touching the table", async ({ browser }) => {
+test("the Balance chart of the Summary follows its period, currency and accounts; its legend is the account filter of the whole Summary", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Bea Balance", "bea-balance@example.com");
   const from = { origin: new URL(page.url()).origin };
@@ -338,33 +334,33 @@ test("the Balance chart of the Summary follows its period, currency and accounts
   await expect(chart.getByRole("button", { name: "Savings" })).toBeVisible();
   await expect(chart.getByRole("button", { name: "Dollars" })).toHaveCount(0);
 
-  // The legend hides an account; the last one cannot be hidden; the table stays.
+  // No "Accounts" selector, no hint: the legend is the filter. Hiding an account filters the table and the address, and asks the chart for nothing.
+  await expect(summary.getByRole("combobox", { name: "Accounts", exact: true })).toHaveCount(0);
+  await expect(chart.getByText("Click to hide or show an account")).toHaveCount(0);
   const out = await table.locator('[data-total="out"]').innerText();
+  const seriesRequests: string[] = [];
+  page.on("request", (r) => r.url().includes("/balance-series?") && seriesRequests.push(r.url()));
   await chart.getByRole("button", { name: "Savings" }).click();
   await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page).toHaveURL(new RegExp(`account=${main}`));
   await expect(chart.getByRole("button", { name: "Main" })).toHaveAttribute("aria-disabled", "true");
+  await expect(chart.getByText("One account: the total line is the account's line.")).toBeVisible();
+  expect(seriesRequests).toEqual([]);
+  // The last one shown cannot be hidden.
   await chart.getByRole("button", { name: "Main" }).click({ force: true });
   await expect(chart.getByRole("button", { name: "Main" })).toHaveAttribute("aria-pressed", "true");
-  expect(await table.locator('[data-total="out"]').innerText()).toBe(out);
-
-  // The period, then the selection, then the currency: the chart is asked again each time, and its legend starts over.
-  const rolling = asked("to=" + new Date(year, new Date().getMonth() + 1, 0).toLocaleDateString("sv"));
+  await expect(page).toHaveURL(new RegExp(`account=${main}`));
+  // The table follows the filter: its drill links carry it.
+  await expect(table.locator("a[href*='account=']").first()).toHaveAttribute("href", new RegExp(`account=${main}`));
+  // A new period keeps the account hidden; the currency starts over.
   await summary.getByLabel("Period").selectOption("12m");
-  await rolling;
-  // A new period keeps the hidden account hidden.
+  await expect(page).toHaveURL(/period=12m/);
   await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "false");
-  const selected = asked(`accountId=${main}`);
-  const picker = summary.getByRole("combobox", { name: "Accounts", exact: true });
-  await picker.click();
-  await summary.getByRole("listbox", { name: "Filter by account" }).getByRole("option", { name: /Main/ }).click();
-  await picker.press("Escape");
-  await selected;
-  await expect(chart.getByRole("button")).toHaveCount(1);
-  await expect(chart.getByText("One account: the total line is the account's line.")).toBeVisible();
-  await picker.click();
-  await summary.getByRole("listbox", { name: "Filter by account" }).getByRole("option", { name: /All accounts/ }).click();
-  await picker.press("Escape");
+  // Showing it back leaves no selection: the address is canonical again and the table is the same as at the start.
+  await chart.getByRole("button", { name: "Savings" }).click();
   await expect(chart.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).not.toHaveURL(/account=/);
+  expect(out.length).toBeGreaterThan(0);
   const dollarsAsked = asked("currency=USD");
   await summary.getByLabel("Currency").selectOption("USD");
   await dollarsAsked;

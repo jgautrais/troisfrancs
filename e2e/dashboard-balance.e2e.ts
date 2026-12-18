@@ -76,6 +76,16 @@ test("two Currencies make two blocks at the top of the dashboard, which the Summ
   expect(await eur.locator(".dash-head").innerText()).toBe(before);
   expect(await blocks.nth(1).innerText()).toContain("$69.00");
 
+  // The legend of the short chart is clickable: it hides a curve for this chart only, the last one stays, and nothing is remembered.
+  const savings = eur.getByRole("button", { name: "Savings" });
+  await expect(savings).toHaveAttribute("aria-pressed", "true");
+  await savings.click();
+  await expect(savings).toHaveAttribute("aria-pressed", "false");
+  await expect(eur.getByRole("button", { name: /Compte courant/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page).not.toHaveURL(/account=/);
+  await page.reload();
+  await expect(eur.getByRole("button", { name: "Savings" })).toHaveAttribute("aria-pressed", "true");
+
   // A phone: 160px chart, no horizontal overflow.
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import { workspaceCall } from "../lib/api";
   import { latestOnly } from "../lib/latest";
@@ -8,12 +9,12 @@
   import BalanceChart from "./BalanceChart.svelte";
 
   /**
-   * The Balance chart of the Summary: the Balance over the period of the table, for the Currency and Accounts of the table (every
-   * Account of the Currency without a selection). One request per change of period, Currency, selection or `refreshKey`; the chart
-   * on screen stays until the next answer arrives. `accounts`: the Accounts of the displayed Currency. The legend is the chart's own:
-   * it starts over when the Currency or the selection changes.
+   * The Balance chart of the Summary: the Balance over the period of the table, of every Account of the Currency. One request per
+   * change of period, Currency or `refreshKey` (hiding an Account asks for nothing); the chart on screen stays until the next answer
+   * arrives. `accounts`: the Accounts of the displayed Currency. Its legend is the Summary's Account filter: the Accounts hidden are
+   * those outside `selection`, and a click goes up through `ontoggle`.
    */
-  let { workspaceId, range, currency, selection, accounts, today, refreshKey = 0 }: {
+  let { workspaceId, range, currency, selection, accounts, today, refreshKey = 0, ontoggle }: {
     workspaceId: string;
     range: { from: string; to: string };
     currency: string;
@@ -22,18 +23,26 @@
     accounts: readonly Pick<Account, "id" | "name" | "color" | "currency">[];
     today: string;
     refreshKey?: number;
+    /** An Account of the legend was clicked. */
+    ontoggle: (id: string) => void;
   } = $props();
 
   let shown = $state<{ days: string[]; accounts: BalanceAccount[]; currency: string } | "error" | null>(null);
   const next = latestOnly();
+  const hidden = $derived<ReadonlySet<string>>(selection.length === 0 ? new Set() : new Set(accounts.filter((a) => !selection.includes(a.id)).map((a) => a.id)));
+  const shownCount = $derived(accounts.filter((a) => !hidden.has(a.id)).length);
+
+  const path = $derived(balanceSeriesPath(workspaceId, range, today, { currency }));
+  const listKey = $derived(accounts.map((a) => `${a.id}|${a.name}|${a.color}`).join("\n"));
 
   $effect(() => {
-    const path = balanceSeriesPath(workspaceId, range, today, { currency, accountIds: selection });
-    const list = accounts;
-    const cur = currency;
+    const asked = path;
+    void listKey;
+    const list = untrack(() => accounts);
+    const cur = untrack(() => currency);
     void refreshKey;
     const isLatest = next();
-    workspaceCall(path, "GET")
+    workspaceCall(asked, "GET")
       .then((out) => (out.ok ? (out.body as BalanceSeriesAnswer) : null))
       .catch(() => null)
       .then((answer) => {
@@ -49,8 +58,8 @@
   <p role="alert" class="alert alert-danger">{m.summary_balance_error()}</p>
 {:else if shown}
   <div class="sum-balance" data-summary-balance>
-    <BalanceChart title={m.summary_balance_title()} days={shown.days} accounts={shown.accounts} {today} currency={shown.currency} view="long" height={260} legend="toggle" singleLine="total" />
-    {#if shown.accounts.length === 1}
+    <BalanceChart title={m.summary_balance_title()} days={shown.days} accounts={shown.accounts} {today} currency={shown.currency} view="long" height={260} singleLine="total" {hidden} {ontoggle} />
+    {#if shownCount === 1}
       <p class="mt-2 text-xs text-ink-muted" data-note="balance-single">{m.summary_balance_single()}</p>
     {/if}
   </div>
