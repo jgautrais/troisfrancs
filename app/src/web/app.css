@@ -802,6 +802,10 @@
   .sum-mark { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-1); width: 2.75rem; height: 2.75rem; margin: 0 0 0 calc(-1 * var(--space-2)); padding: 0 0 0 var(--space-2); }
   /* A category with subcategories: its whole cell is one button that expands or collapses it. */
   .sum-toggle { width: 100%; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: left; cursor: pointer; }
+  /* The disclosure arrow is drawn with borders, not a text glyph (a text glyph sits on the baseline, so its ink is off the dot's centre).
+     Its box is the triangle itself: right-pointing when closed, down-pointing when open (data-open), centred by the mark like the dot. */
+  .sum-glyph { display: block; flex: none; width: 0; height: 0; border-style: solid; border-color: transparent; border-width: 0.25rem 0 0.25rem 0.4rem; border-left-color: currentColor; }
+  .sum-glyph[data-open] { border-width: 0.4rem 0.25rem 0 0.25rem; border-left-color: transparent; border-top-color: currentColor; }
   .sum-toggle .sum-glyph { color: var(--ink-muted); }
   .sum-toggle:hover .sum-glyph { color: var(--ink); }
   .sum-toggle:hover .sum-label { text-decoration: underline; }

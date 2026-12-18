@@ -307,6 +307,8 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
           text: label.textContent, title: label.getAttribute("title"), labelX: Math.round(label.getBoundingClientRect().left),
           glyphGap: gr ? Math.abs((gr.top + gr.bottom) / 2 - text.mid) : null,
           dotGap: dot ? Math.abs((dot.getBoundingClientRect().top + dot.getBoundingClientRect().bottom) / 2 - text.mid) : null,
+          // The arrow is centred on the dot itself (the same vertical centre, 1 px at most).
+          glyphDotGap: gr && dot ? Math.abs((gr.top + gr.bottom) / 2 - (dot.getBoundingClientRect().top + dot.getBoundingClientRect().bottom) / 2) : null,
           dotColor: dot ? getComputedStyle(dot).backgroundColor : null, hasDot: !!dot,
           cellRight: Math.round(tr.querySelector("th")!.getBoundingClientRect().right), textRight: Math.round(text.right), rowHeight: Math.round(tr.getBoundingClientRect().height),
           thWidth: Math.round(tr.querySelector("th")!.getBoundingClientRect().width),
@@ -346,6 +348,8 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
     expect(plain.dotColor).toBe(m.plum);
     expect(none.hasDot, detail).toBe(false);
     expect(chevronLong.dotGap!, detail).toBeLessThanOrEqual(2);
+    expect(chevronLong.glyphDotGap!, detail).toBeLessThanOrEqual(1);
+    expect(chevronCourses.glyphDotGap!, detail).toBeLessThanOrEqual(1);
     // Rows of a single line keep their height; the column keeps its width.
     if (phone) expect(plain.rowHeight, detail).toBe(45); // 44 px and the 1 px rule, as before
     if (phone) expect(plain.thWidth, detail).toBe(104);
