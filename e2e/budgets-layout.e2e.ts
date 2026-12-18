@@ -95,3 +95,65 @@ test("a Budget card keeps its name, its chips and its amounts apart at every wid
     await context.close();
   }
 });
+
+// The disclosure triangle of a Budget row is centred on its colour dot and on the first line of its name, closed and open,
+// on the Budgets page and on the card of the home page, on a wide screen and on a phone (as in the Summary, responsive.e2e.ts).
+test("the triangle of a Budget row is centred on the dot and on the first line of the name", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(180_000 * slow);
+  const context = await browser.newContext({ baseURL: base, locale: "en", viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.231" } });
+  const page = await context.newPage();
+  try {
+    await page.goto("/signup");
+    await page.getByLabel("Display name").fill("Tri Angle");
+    await page.getByLabel("Email").fill("tri-angle@example.com");
+    await page.getByLabel("Password").fill("a long enough password");
+    await page.getByRole("button", { name: "Sign up" }).click();
+    await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+    await page.waitForLoadState("networkidle");
+    const workspaceId = page.url().split("/").pop()!;
+    const w = `/api/workspaces/${workspaceId}`;
+    const acct = await post(page, `${w}/accounts`, { name: "Main", currency: "EUR", openingBalance: 100000 });
+    const short = await post(page, `${w}/categories`, { name: "Courses" });
+    const long = await post(page, `${w}/categories`, { name: "Abonnements et assurances de la maison familiale" });
+    for (const cat of [short, long]) {
+      await post(page, `${w}/operations`, { accountId: acct.id, amount: -3000, date: today(), categoryId: cat.id, description: "x" });
+      await post(page, `${w}/budgets`, { categoryId: cat.id, currency: "EUR", period: "month", amount: 40000, today: today() });
+    }
+
+    const measure = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("li.bitem")].map((item) => {
+      const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+      const name = item.querySelector<HTMLElement>(".br-name")!;
+      const range = document.createRange();
+      const first = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode()!;
+      range.selectNodeContents(first);
+      const line = range.getClientRects()[0]!;
+      const triangle = item.querySelector<HTMLElement>(".disclosure")!.getBoundingClientRect();
+      const dot = item.querySelector<HTMLElement>(".dot")!.getBoundingClientRect();
+      return { label: name.textContent!.trim().slice(0, 20), toDot: Math.abs(mid(triangle) - mid(dot)), toText: Math.abs(mid(triangle) - mid(line)), width: triangle.width };
+    }));
+
+    for (const path of [`/w/${workspaceId}`, `/w/${workspaceId}/budgets`]) {
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        const items = page.locator("li.bitem");
+        await expect(items).toHaveCount(2, { timeout: 15_000 * slow });
+        for (const open of [false, true]) {
+          if (open) for (const toggle of await page.locator("li.bitem button[aria-expanded]").all()) await toggle.click();
+          const rows = await measure();
+          const detail = `${path} at ${width}px, ${open ? "open" : "closed"}: ${JSON.stringify(rows)}`;
+          expect(rows, detail).toHaveLength(2);
+          for (const row of rows) {
+            expect(row.toDot, detail).toBeLessThanOrEqual(1);
+            expect(row.toText, detail).toBeLessThanOrEqual(2);
+          }
+          // Closed: the triangle points right (0.4rem wide); open: down (0.5rem wide).
+          for (const row of rows) expect(row.width, detail).toBeCloseTo(open ? 8 : 6.4, 0);
+        }
+      }
+    }
+  } finally {
+    await context.close();
+  }
+});

@@ -299,7 +299,7 @@ test("the Summary names column aligns the arrow, the dot and the name, and never
       const info = (tr: Element | null) => {
         if (!tr) return null;
         const label = tr.querySelector<HTMLElement>(".sum-label")!;
-        const glyph = tr.querySelector(".sum-glyph");
+        const glyph = tr.querySelector(".disclosure");
         const dot = tr.querySelector<HTMLElement>(".dot");
         const text = first(label);
         const gr = glyph?.getBoundingClientRect();

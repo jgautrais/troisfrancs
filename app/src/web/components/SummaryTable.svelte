@@ -286,7 +286,7 @@
                 <th scope="row" class="sum-name">
                   {#if row.subrows.length > 0}
                     <button type="button" class="sum-cell sum-toggle" aria-expanded={!!open[k]} aria-label={open[k] ? m.summary_collapse({ name: nameOf(row, false) }) : m.summary_expand({ name: nameOf(row, false) })} onclick={() => toggle(k)}>
-                      <span class="sum-mark" aria-hidden="true">{@render dot(row.swatch)}<span class="sum-glyph" data-open={open[k] ? "" : undefined}></span></span>
+                      <span class="sum-mark" aria-hidden="true">{@render dot(row.swatch)}<span class="disclosure" data-open={open[k] ? "" : undefined}></span></span>
                       <span class="sum-label" title={nameOf(row, false)}>{nameOf(row, false)}</span>
                     </button>
                   {:else}

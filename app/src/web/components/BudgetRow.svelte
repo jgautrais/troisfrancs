@@ -59,7 +59,7 @@
   <div class="brow">
     {#if href}
       <div class="br-toggle br-linked">
-        <button type="button" class="chev-btn" aria-expanded={open} aria-controls="{uid}-panel" aria-label={m.budget_toggle_label({ name })} disabled={!row.openable} onclick={ontoggle}><span class="chev" aria-hidden="true">▸</span></button>
+        <button type="button" class="chev-btn" aria-expanded={open} aria-controls="{uid}-panel" aria-label={m.budget_toggle_label({ name })} disabled={!row.openable} onclick={ontoggle}><span class="chev" aria-hidden="true"><span class="disclosure" data-open={open ? "" : undefined}></span></span></button>
         <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
         <span class="br-name">
           <a class="br-link" {href}>{@render label()}</a>
@@ -67,7 +67,7 @@
       </div>
     {:else}
     <button type="button" class="br-toggle" aria-expanded={open} aria-controls="{uid}-panel" disabled={!row.openable} onclick={ontoggle}>
-      <span class="chev" aria-hidden="true">▸</span>
+      <span class="chev" aria-hidden="true"><span class="disclosure" data-open={open ? "" : undefined}></span></span>
       <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
       <span class="br-name">
         {@render label()}
@@ -146,16 +146,15 @@
   .brow:hover { background: var(--bg-active); }
   .br-toggle { display: flex; align-items: flex-start; gap: var(--space-1); width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--ink); text-align: left; cursor: pointer; background: transparent; border: 0; }
   .br-linked { cursor: default; }
-  .chev-btn { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.625rem; padding: 0; color: inherit; cursor: pointer; background: transparent; border: 0; }
+  .chev-btn { display: grid; flex: none; place-items: start center; width: 2.75rem; height: 2.75rem; margin-left: -0.625rem; padding: 0; color: inherit; cursor: pointer; background: transparent; border: 0; }
   .chev-btn:disabled { cursor: default; }
   .chev-btn:focus-visible, .br-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .chev-btn[aria-expanded="true"] .chev { transform: rotate(90deg); }
   .br-link { color: var(--ink); text-decoration: none; }
   .br-link:hover { text-decoration: underline; text-underline-offset: 2px; }
   .br-toggle:disabled { cursor: default; }
   .br-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .chev { display: grid; flex: none; place-items: center; width: 1.5rem; height: 2.75rem; font-size: var(--text-xs); }
-  .br-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  /* 2.5rem high: the triangle is centred on the first line of the name and on the dot (both 1.25rem from the top), not on the 2.75rem row. */
+  .chev { display: grid; flex: none; place-items: center; width: 1.5rem; height: 2.5rem; }
   .br-toggle .dot { margin: 0.875rem 2px 0; }
   /* A nested subcategory is indented under the row of its category, with a drawn elbow before the dot (decorative). */
   .bitem[data-nested] .br-toggle { padding-left: var(--space-4); }
@@ -229,8 +228,5 @@
     .mt th, .mt td { padding-inline: var(--space-1); }
     .br-tags { display: none; }
     .br-amt, .br-spent { font-size: var(--text-xs); color: var(--ink-muted); }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .chev { transition: transform 0.12s; }
   }
 </style>
