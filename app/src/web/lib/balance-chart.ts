@@ -126,6 +126,42 @@ export function describeSeries(values: readonly number[], days: readonly string[
   return { first: at(st.first), last: at(st.last), min: at(st.min), max: at(st.max) };
 }
 
+/** One stretch of a curve on one side of 0: `points` are `[fractional day index, value]`; a run ends exactly where the curve crosses 0. */
+export type SignRun = { negative: boolean; points: [number, number][] };
+
+/**
+ * Cuts the days `range` (inclusive indexes) of a series where it crosses 0: runs alternate between at or above 0 and below 0, and
+ * two neighbours share the crossing point (value 0, interpolated index). A value of exactly 0 belongs to the side of its neighbour.
+ */
+export function signRuns(values: readonly number[], range: readonly [number, number]): SignRun[] {
+  const [a, b] = range;
+  const runs: SignRun[] = [];
+  const push = (negative: boolean, ...pts: [number, number][]) => {
+    const last = runs.at(-1);
+    if (last && last.negative === negative) last.points.push(...pts.filter((p, k) => k > 0 || p[0] !== last.points.at(-1)![0] || p[1] !== last.points.at(-1)![1]));
+    else runs.push({ negative, points: pts });
+  };
+  if (a === b) return [{ negative: values[a]! < 0, points: [[a, values[a]!]] }];
+  for (let i = a; i < b; i++) {
+    const v0 = values[i]!;
+    const v1 = values[i + 1]!;
+    if (v0 < 0 && v1 < 0 || v0 < 0 && v1 === 0 || v0 === 0 && v1 < 0) push(true, [i, v0], [i + 1, v1]);
+    else if (v0 >= 0 && v1 >= 0) push(false, [i, v0], [i + 1, v1]);
+    else {
+      const cross: [number, number] = [i + v0 / (v0 - v1), 0];
+      push(v0 < 0, [i, v0], cross);
+      push(v1 < 0, cross, [i + 1, v1]);
+    }
+  }
+  return runs;
+}
+
+/** The first day a series is below 0, with its value; `null` when it never is. */
+export function firstBelowZero(values: readonly number[], days: readonly string[]): Point | null {
+  const i = values.findIndex((v) => v < 0);
+  return i < 0 ? null : { value: values[i]!, day: days[i]! };
+}
+
 export type DayRow = { kind: "day"; day: string; future: boolean; total: number | null; accounts: number[] };
 export type MonthRow = { kind: "month"; month: string; future: boolean; end: number | null; endAccounts: number[]; min: number | null; minDay: number };
 export type TableView = "short" | "long";

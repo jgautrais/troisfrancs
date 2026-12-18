@@ -3,12 +3,14 @@ import {
   accountMark,
   dayIndexAt,
   describeSeries,
+  firstBelowZero,
   initialCursor,
   isFuture,
   LONG_PRESS_MS,
   moveCursor,
   pressCancelled,
   shownSeries,
+  signRuns,
   splitPastFuture,
   tableRows,
   todayMarker,
@@ -184,5 +186,38 @@ describe("long press", () => {
     expect(pressCancelled(9, 0)).toBe(false);
     expect(pressCancelled(0, -10)).toBe(true);
     expect(pressCancelled(7, 7)).toBe(true);
+  });
+});
+
+describe("signRuns", () => {
+  test("a series that stays at or above 0 is one positive run", () => {
+    expect(signRuns([5, 0, 3], [0, 2])).toEqual([{ negative: false, points: [[0, 5], [1, 0], [2, 3]] }]);
+  });
+  test("a series under 0 is one negative run", () => {
+    expect(signRuns([-5, 0, -3], [0, 2])).toEqual([{ negative: true, points: [[0, -5], [1, 0], [2, -3]] }]);
+  });
+  test("a crossing is cut exactly at 0, shared by both runs", () => {
+    expect(signRuns([100, -100, -100, 300], [0, 3])).toEqual([
+      { negative: false, points: [[0, 100], [0.5, 0]] },
+      { negative: true, points: [[0.5, 0], [1, -100], [2, -100], [2.25, 0]] },
+      { negative: false, points: [[2.25, 0], [3, 300]] },
+    ]);
+  });
+  test("only the range asked for is cut, and a one-day range is one point", () => {
+    expect(signRuns([-1, -1, 4, 4], [1, 3])).toEqual([
+      { negative: true, points: [[1, -1], [1.2, 0]] },
+      { negative: false, points: [[1.2, 0], [2, 4], [3, 4]] },
+    ]);
+    expect(signRuns([1, -7], [1, 1])).toEqual([{ negative: true, points: [[1, -7]] }]);
+  });
+});
+
+describe("firstBelowZero", () => {
+  const days = run("2026-12-01", 4);
+  test("the first day under 0 with its value", () => {
+    expect(firstBelowZero([5, 0, -2, -9], days)).toEqual({ day: "2026-12-03", value: -2 });
+  });
+  test("null when the series never goes under 0", () => {
+    expect(firstBelowZero([5, 0, 2, 9], days)).toBeNull();
   });
 });

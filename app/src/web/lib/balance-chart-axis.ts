@@ -62,6 +62,13 @@ export function yAxis(input: { min: number; max: number; forceZero: boolean; plo
   return { domain: [lo - 0.08 * step, hi + 0.08 * step], ticks, step };
 }
 
+/** Vertical position of 0 on a plot from `top` to `bottom` for a visible `domain` (major units); `null` when 0 is out of view. */
+export function zeroY(domain: readonly [number, number], top: number, bottom: number): number | null {
+  const [lo, hi] = domain;
+  if (lo > 0 || hi < 0 || lo === hi) return null;
+  return bottom - ((0 - lo) / (hi - lo)) * (bottom - top);
+}
+
 /**
  * Compact figure with the currency symbol and a real minus: `1,2 k €`, `−300 €`. `major` is in major units. `step` is the distance
  * between two gridlines: the figure keeps as many digits as it takes to tell two lines apart (`5,2 k €`, then `5 250 €` for a step of 50).

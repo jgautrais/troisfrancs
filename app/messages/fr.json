@@ -866,6 +866,7 @@
   "balance_chart_keys_help": "Les flèches gauche et droite avancent d'un jour, Page précédente et Page suivante d'un mois, Début et Fin vont au premier et au dernier jour, Échap masque la barre.",
   "balance_chart_summary_period": "Du {from} au {to}.",
   "balance_chart_summary_series": "{name} : commence à {first} le {firstAt}, finit à {last} le {lastAt}, minimum {min} le {minAt}, maximum {max} le {maxAt}.",
+  "balance_chart_summary_negative": "{name} : passe sous 0 le {at}.",
   "balance_chart_summary_future": "Les jours après aujourd'hui sont prévisionnels.",
   "balance_chart_live_total": "total {amount}",
   "balance_chart_legend_hint": "Total = comptes affichés. Cliquer pour masquer ou afficher un compte.",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bubbleLeft, bubbleSide, compactAmount, dropOverlaps, longAxis, shortAxis, yAxis } from "./balance-chart-axis";
+import { bubbleLeft, bubbleSide, compactAmount, dropOverlaps, longAxis, shortAxis, yAxis, zeroY } from "./balance-chart-axis";
 
 const run = (from: string, count: number): string[] => {
   const out: string[] = [];
@@ -158,5 +158,16 @@ describe("bubble placement", () => {
     expect(bubbleLeft("left", 400, 200, 600)).toBe(186);
     expect(bubbleLeft("right", 580, 200, 600)).toBe(398);
     expect(bubbleLeft("left", 10, 200, 600)).toBe(2);
+  });
+});
+
+describe("zeroY", () => {
+  test("position of 0 on the plot, top to bottom", () => {
+    expect(zeroY([-100, 300], 10, 410)).toBe(310);
+  });
+  test("the edge counts, outside the scale gives null", () => {
+    expect(zeroY([0, 50], 0, 100)).toBe(100);
+    expect(zeroY([20, 50], 0, 100)).toBeNull();
+    expect(zeroY([-50, -20], 0, 100)).toBeNull();
   });
 });

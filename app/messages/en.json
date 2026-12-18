@@ -866,6 +866,7 @@
   "balance_chart_keys_help": "Left and right arrows move one day, Page Up and Page Down one month, Home and End go to the first and last day, Escape hides the bar.",
   "balance_chart_summary_period": "From {from} to {to}.",
   "balance_chart_summary_series": "{name}: starts at {first} on {firstAt}, ends at {last} on {lastAt}, lowest {min} on {minAt}, highest {max} on {maxAt}.",
+  "balance_chart_summary_negative": "{name}: goes below 0 on {at}.",
   "balance_chart_summary_future": "Days after today are projected.",
   "balance_chart_live_total": "total {amount}",
   "balance_chart_legend_hint": "Total = accounts shown. Click to hide or show an account.",

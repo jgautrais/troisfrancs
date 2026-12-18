@@ -10,25 +10,28 @@
     accountMark,
     dayIndexAt,
     describeSeries,
+    firstBelowZero,
     initialCursor,
     isFuture,
     moveCursor,
     pressCancelled,
     shownSeries,
+    signRuns,
     splitPastFuture,
     tableRows,
     todayMarker,
     toggleAccount,
     type BalanceAccount,
+    type SignRun,
     type ChartMark,
   } from "../lib/balance-chart";
-  import { bubbleLeft, bubbleSide, compactAmount, longAxis, shortAxis, yAxis } from "../lib/balance-chart-axis";
+  import { bubbleLeft, bubbleSide, compactAmount, longAxis, shortAxis, yAxis, zeroY } from "../lib/balance-chart-axis";
 
   /**
    * The Balance chart: the Balance of one or more Accounts day by day, in minor units of one Currency. One thick line for the
    * total (the sum of the Accounts shown), a thin one per Account, solid up to `today` and dashed after it. Reading: a bar that follows
    * the pointer, the arrow keys or a long press, and a bubble above the plot. The same data is a text summary and a "Data" table.
-   * The container gives the width. No colour literal: tokens and Swatch variables only. See DESIGN.md, "Balance chart".
+   * The part of a curve under 0 is drawn in the alert colour, and the line at 0 is marked. The container gives the width. No colour literal: tokens and Swatch variables only. See DESIGN.md, "Balance chart".
    */
   let { title, days, accounts, today, currency, view = "short", height = 220, legend = "static", singleLine = "total", table = true }: {
     /** Accessible name of the chart ("Balance over time"). */
@@ -95,19 +98,23 @@
   const split = $derived(splitPastFuture(days, today));
   const marker = $derived(todayMarker(days, today));
 
-  type Path = { id: string; solid: string | null; dashed: string | null; width: number; color: string; dash: string };
-  function pathOf(values: readonly number[], range: [number, number] | null): string | null {
-    if (!range || !yOf) return null;
+  type Piece = { d: string; negative: boolean };
+  type Path = { id: string; solid: Piece[]; dashed: Piece[]; width: number; color: string; dash: string };
+  /** The part `range` of a series as paths, cut where it crosses 0: one piece per side of the line at 0. */
+  function piecesOf(values: readonly number[], range: [number, number] | null): Piece[] {
+    if (!range || !yOf) return [];
     const [a, b] = range;
-    if (a === b) return `M${xOf(a) - 4},${yOf(values[a]! / factor)}H${xOf(a) + 4}`;
-    const slice = values.slice(a, b + 1);
-    return line<number>().x((_, i) => xOf(a + i)).y((v) => yOf(v / factor))(slice);
+    const y = yOf;
+    return signRuns(values, [a, b]).map((r: SignRun) => ({
+      negative: r.negative,
+      d: a === b ? `M${xOf(a) - 4},${y(values[a]! / factor)}H${xOf(a) + 4}` : (line<[number, number]>().x((p) => xOf(p[0])).y((p) => y(p[1] / factor))(r.points) ?? ""),
+    }));
   }
   const paths = $derived.by((): Path[] => {
     const make = (id: string, values: readonly number[], w: number, color: string, dash: string): Path => ({
       id,
-      solid: pathOf(values, split.solid),
-      dashed: pathOf(values, split.dashed),
+      solid: piecesOf(values, split.solid),
+      dashed: piecesOf(values, split.dashed),
       width: w,
       color,
       dash,
@@ -117,8 +124,10 @@
     if (series.hasTotal) out.push(make("__total", series.total, 2.5, "var(--chart-1)", "6 4"));
     return out;
   });
+  /** The line at 0, when 0 is in the scale; its gridline is not drawn twice. */
+  const zero = $derived(axis ? zeroY(axis.domain, plot.top, plot.bottom) : null);
 
-  const yLabels = $derived(axis && yOf ? axis.ticks.map((t) => ({ y: yOf(t), text: compactAmount(t, locale, currency, axis.step) })) : []);
+  const yLabels = $derived(axis && yOf ? axis.ticks.map((t) => ({ value: t, y: yOf(t), text: compactAmount(t, locale, currency, axis.step) })) : []);
 
   // ---- cursor
   let cursor = $state<number | null>(null);
@@ -270,6 +279,7 @@
     const one = (name: string, values: readonly number[]) => {
       const d = describeSeries(values, days);
       if (!d) return;
+      const below = firstBelowZero(values, days);
       parts.push(
         m.balance_chart_summary_series({
           name,
@@ -283,6 +293,7 @@
           maxAt: longDay(d.max.day),
         }),
       );
+      if (below) parts.push(m.balance_chart_summary_negative({ name, at: longDay(below.day) }));
     };
     if (series.hasTotal) one(m.balance_chart_total(), series.total);
     for (const x of series.accounts) one(x.account.name, x.account.values);
@@ -349,12 +360,12 @@
           <span class="bc-date">{dayText(cursorDay)}</span>
           <span class="bc-kind" class:bc-proj={cursorFuture}>{cursorFuture ? m.balance_chart_projected() : m.balance_chart_balance()}</span>
         </div>
-        {#if rows.total !== null}<div class="bc-total">{money(rows.total)}</div>{/if}
+        {#if rows.total !== null}<div class="bc-total" class:bc-under={rows.total < 0}>{money(rows.total)}</div>{/if}
         <ul class="bc-rows" class:bc-two={compact}>
           {#each rows.list as r (r.account.id)}
             <li>
               <span class="bc-name">{@render mark(accountMark(r.rank), swatchColor(r.account.swatch), false)}<span>{r.account.name}</span></span>
-              <span class="bc-val">{money(r.value)}</span>
+              <span class="bc-val" class:bc-under={r.value < 0}>{money(r.value)}</span>
             </li>
           {/each}
         </ul>
@@ -377,7 +388,7 @@
       {onpointerleave}
     >
       <svg viewBox="0 0 {width} {height}" {width} {height} aria-hidden="true" focusable="false">
-        {#each yLabels as t (t.y)}
+        {#each yLabels.filter((t) => t.value !== 0) as t (t.y)}
           <line class="bc-grid" x1={plot.left} x2={plot.right} y1={t.y} y2={t.y} />
         {/each}
         {#each xAxis?.ticks ?? [] as t (t.index)}
@@ -395,19 +406,22 @@
         {#each xAxisLong?.years ?? [] as y (y.text)}
           <text class="bc-axis bc-year" x={y.x} y={plot.bottom + 29} text-anchor={y.anchor}>{y.text}</text>
         {/each}
+        {#if zero !== null}
+          <line class="bc-zero" x1={plot.left} x2={plot.right} y1={zero} y2={zero} />
+        {/if}
         {#if marker !== null}
           {@const mx0 = xOf(marker)}
           <line class="bc-today" x1={mx0} x2={mx0} y1={plot.top} y2={plot.bottom} />
         {/if}
         {#each paths as p (p.id)}
           <g class="bc-line" style:--c={p.color} style:--w={p.width}>
-            {#if p.solid}<path class="bc-solid" d={p.solid} />{/if}
-            {#if p.dashed}<path class="bc-dashed" d={p.dashed} stroke-dasharray={p.dash} />{/if}
+            {#each p.solid as piece, k (k)}<path class="bc-solid" class:bc-neg={piece.negative} d={piece.d} />{/each}
+            {#each p.dashed as piece, k (k)}<path class="bc-dashed" class:bc-neg={piece.negative} d={piece.d} stroke-dasharray={p.dash} />{/each}
           </g>
         {/each}
         <!-- Texts last, so that a line never cuts them (halo of the surface colour). -->
         {#each yLabels as t (t.y)}
-          <text class="bc-ylabel" x={plot.left + 2} y={t.y - 4}>{t.text}</text>
+          <text class="bc-ylabel" class:bc-ylabel-zero={t.value === 0} x={plot.left + 2} y={t.y - 4}>{t.text}</text>
         {/each}
         {#if marker !== null}
           {@const mx = xOf(marker)}
@@ -445,7 +459,7 @@
 
   {#if table && !empty}
     <details class="bc-data">
-      <summary>{m.balance_chart_data()}</summary>
+      <summary><span>{m.balance_chart_data()}</span><span class="bc-chev" aria-hidden="true">▸</span></summary>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="bc-scroll" role="region" tabindex="0" aria-label={m.balance_chart_data_region({ title })}>
         <table>
@@ -465,15 +479,15 @@
               {#if r.kind === "day"}
                 <tr class:bc-fut={r.future}>
                   <th scope="row">{longDay(r.day)}{#if r.future}<span class="bc-tag"> {m.balance_chart_proj_tag()}</span>{/if}</th>
-                  {#if series.hasTotal}<td>{r.total === null ? "" : money(r.total)}</td>{/if}
-                  {#each r.accounts as v, j (j)}<td>{money(v)}</td>{/each}
+                  {#if series.hasTotal}<td class:bc-under={r.total !== null && r.total < 0}>{r.total === null ? "" : money(r.total)}</td>{/if}
+                  {#each r.accounts as v, j (j)}<td class:bc-under={v < 0}>{money(v)}</td>{/each}
                 </tr>
               {:else}
                 <tr class:bc-fut={r.future}>
                   <th scope="row">{monthFmt.format(new Date(`${r.month}-01T00:00:00Z`))}{#if r.future}<span class="bc-tag"> {m.balance_chart_proj_tag()}</span>{/if}</th>
-                  <td>{r.end === null ? "" : money(r.end)}</td>
-                  <td>{r.min === null ? "" : money(r.min)} <span class="bc-tag">{m.balance_chart_on_day({ day: r.minDay })}</span></td>
-                  {#each cols.length ? r.endAccounts : [] as v, j (j)}<td>{money(v)}</td>{/each}
+                  <td class:bc-under={r.end !== null && r.end < 0}>{r.end === null ? "" : money(r.end)}</td>
+                  <td class:bc-under={r.min !== null && r.min < 0}>{r.min === null ? "" : money(r.min)} <span class="bc-tag">{m.balance_chart_on_day({ day: r.minDay })}</span></td>
+                  {#each cols.length ? r.endAccounts : [] as v, j (j)}<td class:bc-under={v < 0}>{money(v)}</td>{/each}
                 </tr>
               {/if}
             {/each}
@@ -497,11 +511,14 @@
   .bc-year { fill: var(--ink-muted); }
   .bc-todaylabel { fill: var(--ink-muted); }
   .bc-ylabel { fill: var(--chart-axis); font: var(--text-xs) var(--font-mono); stroke: var(--bg-card); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; }
+  .bc-zero { stroke: var(--ink-muted); stroke-width: 2; }
+  .bc-ylabel.bc-ylabel-zero { fill: var(--ink); font-weight: var(--weight-semibold); }
   .bc-today { stroke: var(--line-strong); stroke-width: 1; }
 
   .bc-line { fill: none; stroke: var(--c); stroke-width: calc(var(--w) * 1px); }
   .bc-solid { fill: none; stroke-linejoin: round; stroke-linecap: round; }
   .bc-dashed { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+  .bc-line .bc-neg { stroke: var(--amount-over); }
   .bc-bar { stroke: var(--ink); stroke-width: 1; }
   .bc-dot { fill: var(--bg-card); }
   .bc-dot-acc { stroke: var(--c); stroke-width: 2; }
@@ -546,7 +563,13 @@
   .bc-empty { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--ink-muted); }
 
   .bc-data { margin-top: var(--space-2); }
-  .bc-data summary { display: flex; align-items: center; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; font: var(--text-xs) var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink); }
+  .bc-data summary { display: flex; align-items: center; padding: 0 var(--space-2); min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; font: var(--text-xs) var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink); }
+  .bc-data summary:hover { background: var(--bg-active); }
+  .bc-data summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .bc-chev { display: grid; place-items: center; width: 1.5rem; height: 2.75rem; font-size: var(--text-xs); }
+  .bc-data[open] .bc-chev { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: no-preference) { .bc-chev { transition: transform 0.12s; } }
+  .bc-under { color: var(--amount-over); }
   .bc-scroll { max-width: 100%; max-height: 18rem; overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: var(--text-xs); }
   .bc-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .bc-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
