@@ -53,7 +53,7 @@
   const name = $derived(targetText(row.target));
 </script>
 
-{#snippet label()}{#if sub && !nested}<span class="br-parent" aria-hidden="true">{row.target.parent}</span><span class="br-sep" aria-hidden="true">›</span>{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}{/snippet}
+{#snippet label()}{#if sub && !nested}<span class="br-parent" aria-hidden="true">{row.target.parent}</span>{" "}<span class="br-sep" aria-hidden="true">›</span>{" "}{/if}{row.target.name}{#if sub}<span class="sr-only"> ({m.budget_sub_of({ parent: row.target.parent ?? "" })})</span>{/if}{/snippet}
 
 <li class="bitem" data-open={open ? "" : undefined} data-over={row.over ? "" : undefined} data-sub={sub ? "" : undefined} data-nested={nested ? "" : undefined} data-budget={row.budget.id}>
   <div class="brow">
@@ -162,7 +162,6 @@
   .bitem[data-nested] .brow::before { content: ""; position: absolute; left: calc(var(--space-2) + 0.25rem); top: 0.625rem; width: 0.5rem; height: 0.75rem; border-bottom: 1px solid var(--line-strong); border-left: 1px solid var(--line-strong); }
   .br-name { min-width: 0; padding-block: 0.6875rem 0.25rem; line-height: 1.3; overflow-wrap: break-word; }
   .br-parent, .br-sep { color: var(--ink-muted); }
-  .br-sep { margin-inline: 0.25em; }
   .br-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
   .tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius); }
   .tag-proj { color: var(--budget-mark); font-style: italic; }
@@ -201,9 +200,9 @@
 
   /* Below the width of the full grid (a half-width panel, a tablet): two lines. The name, the tags and the remainder, then the bar, the limit and the spent. */
   @container (max-width: 62rem) {
-    .brow { grid-template-columns: minmax(8rem, 1fr) 10.5rem 9.5rem; grid-template-areas: "name tags rest" "bar amt spent"; row-gap: 0; padding-block: var(--space-1); }
+    .brow { grid-template-columns: minmax(min-content, 1fr) 14rem 9.5rem; grid-template-areas: "name tags rest" "bar amt spent"; row-gap: 0; padding-block: var(--space-1); }
     .br-toggle { grid-area: name; }
-    .br-tags { grid-area: tags; flex-wrap: nowrap; justify-content: flex-end; align-self: center; }
+    .br-tags { grid-area: tags; justify-content: flex-end; align-self: center; }
     .br-bar { grid-area: bar; align-self: start; margin-left: 1.5rem; }
     .br-amt { grid-area: amt; }
     .br-spent { grid-area: spent; }
@@ -214,8 +213,8 @@
     .br-values { margin-top: var(--space-3); }
     .br-panel { padding-left: var(--space-3); }
   }
-  /* A phone, or a narrow panel: the cells stack on four lines. */
-  @container (max-width: 33rem) {
+  /* A phone, or a narrow panel (a dashboard card): the cells stack on four lines. The tags get their own line when the name and the tags no longer fit side by side. */
+  @container (max-width: 42rem) {
     .brow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name rest" "tags tags" "bar bar" "amt spent"; row-gap: var(--space-1); padding-block: var(--space-2); }
     .br-tags { justify-content: flex-start; flex-wrap: wrap; padding-left: 1.5rem; }
     .br-bar { align-self: auto; }

@@ -1,0 +1,97 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+// A Budget card never overlaps itself: in a narrow card (a dashboard half panel, a tablet, a phone) the name wraps between words only
+// and the chips (period, currency, projected) never run under it. Runs after auth.e2e.ts (name order).
+const base = "http://web-open:3000";
+const slow = process.env.E2E_SLOW ? 4 : 1;
+const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+async function post(page: Page, path: string, data: unknown) {
+  const res = await page.request.post(path, { data, headers: fromApp(page) });
+  expect(res.status()).toBeLessThan(300);
+  return res.json();
+}
+
+test("a Budget card keeps its name, its chips and its amounts apart at every width", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(180_000 * slow);
+  const context = await browser.newContext({ baseURL: base, locale: "en", viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.230" } });
+  const page = await context.newPage();
+  try {
+    await page.goto("/signup");
+    await page.getByLabel("Display name").fill("Lay Out");
+    await page.getByLabel("Email").fill("lay-out@example.com");
+    await page.getByLabel("Password").fill("a long enough password");
+    await page.getByRole("button", { name: "Sign up" }).click();
+    await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+    await page.waitForLoadState("networkidle");
+    const workspaceId = page.url().split("/").pop()!;
+    const w = `/api/workspaces/${workspaceId}`;
+    const acct = await post(page, `${w}/accounts`, { name: "Main", currency: "EUR", openingBalance: 100000 });
+    const travel = await post(page, `${w}/categories`, { name: "Déplacement" });
+    const gas = await post(page, `${w}/categories/${travel.id}/subcategories`, { name: "Gasoil" });
+    const food = await post(page, `${w}/categories`, { name: "Courant" });
+    const eat = await post(page, `${w}/categories/${food.id}/subcategories`, { name: "Nourriture" });
+    const long = await post(page, `${w}/categories`, { name: "Abonnements et assurances de la maison" });
+    await post(page, `${w}/operations`, { accountId: acct.id, amount: -3000, date: today(), categoryId: travel.id, subcategoryId: gas.id, description: "Plein" });
+    await post(page, `${w}/budgets`, { subcategoryId: gas.id, currency: "EUR", period: "year", amount: 120000, projected: true, accountId: acct.id, today: today() });
+    await post(page, `${w}/budgets`, { subcategoryId: eat.id, currency: "EUR", period: "month", amount: 40000, today: today() });
+    await post(page, `${w}/budgets`, { categoryId: long.id, currency: "EUR", period: "year", amount: 90000, projected: true, accountId: acct.id, today: today() });
+
+    // Every card of the dashboard (and of the Budgets page), at each width: no word cut across two lines, no chip on the name or on an amount.
+    const measure = () => page.evaluate(() => {
+      const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const problems: string[] = [];
+      for (const item of document.querySelectorAll<HTMLElement>("li.bitem")) {
+        const label = item.querySelector(".br-name")?.textContent?.replace(/\s+/g, " ").trim() ?? "?";
+        const name = item.querySelector<HTMLElement>(".br-name")!;
+        // The words of the visible name: each one stays on one line.
+        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+        const words: DOMRect[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if ((node.parentElement as HTMLElement).closest(".sr-only")) continue;
+          for (const match of (node.textContent ?? "").matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, match.index!);
+            range.setEnd(node, match.index! + match[0].length);
+            if (range.getClientRects().length > 1) problems.push(`${label}: "${match[0]}" is cut across two lines`);
+            words.push(range.getBoundingClientRect());
+          }
+        }
+        const others = [...item.querySelectorAll<HTMLElement>(".br-tags .tag, .br-amt, .br-spent, .br-rest, .br-bar")].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none");
+        for (const word of words) for (const el of others) if (hit(word, el.getBoundingClientRect())) problems.push(`${label}: a word of the name overlaps ${el.className}`);
+        const tags = [...item.querySelectorAll<HTMLElement>(".br-tags .tag")].filter((el) => el.getClientRects().length > 0);
+        for (const a of tags) for (const b of tags) if (a !== b && hit(a.getBoundingClientRect(), b.getBoundingClientRect())) problems.push(`${label}: chips overlap`);
+        const rest = item.querySelector<HTMLElement>(".br-rest")?.getBoundingClientRect();
+        const spent = item.querySelector<HTMLElement>(".br-spent")?.getBoundingClientRect();
+        const amt = item.querySelector<HTMLElement>(".br-amt")?.getBoundingClientRect();
+        if (rest && spent && hit(rest, spent)) problems.push(`${label}: remainder overlaps consumed`);
+        if (amt && spent && hit(amt, spent)) problems.push(`${label}: limit overlaps consumed`);
+        // The card stays inside its section.
+        const card = item.closest("section")?.getBoundingClientRect();
+        for (const el of item.querySelectorAll<HTMLElement>(".br-name, .br-tags, .br-rest")) if (card && el.getBoundingClientRect().right > card.right + 0.5) problems.push(`${label}: ${el.className} sticks out of the card`);
+      }
+      return { count: document.querySelectorAll("li.bitem").length, problems, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+
+    for (const [path, widths] of [[`/w/${workspaceId}`, [1440, 1280, 1100, 1024, 900, 768, 600, 390, 375]], [`/w/${workspaceId}/budgets`, [1280, 768, 375]]] as const) {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator("li.bitem").first()).toBeVisible({ timeout: 15_000 * slow });
+        const out = await measure();
+        const detail = `${path} at ${width}px: ${JSON.stringify(out)}`;
+        expect(out.count, detail).toBe(3);
+        expect(out.problems, detail).toEqual([]);
+        expect(out.overflow, detail).toBeLessThanOrEqual(0);
+      }
+    }
+  } finally {
+    await context.close();
+  }
+});
