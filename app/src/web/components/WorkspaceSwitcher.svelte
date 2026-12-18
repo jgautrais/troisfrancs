@@ -2,6 +2,7 @@
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
   import { budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
+  import MenuIcon from "./MenuIcon.svelte";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
@@ -37,8 +38,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
-<details bind:this={details} class="group relative flex min-w-0 max-[760px]:static" use:dismissable onkeydown={onKeydown}>
-  <summary class="cell max-w-full cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
+<details bind:this={details} class="group relative flex min-w-0 flex-1" use:dismissable onkeydown={onKeydown}>
+  <summary class="cell w-full min-w-0 cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
       <!-- On a phone the label sits above the name, which is cut with an ellipsis, so the header stays on one line. -->
@@ -47,8 +48,8 @@
       <span>{m.workspace_choose()}</span>
     {/if}
   </summary>
-  <!-- No box while closed (a hidden box can still widen the page on iOS); on a phone it spans the header row, so it never leaves the screen. -->
-  <div class="absolute left-0 top-full z-10 hidden min-w-64 max-w-[calc(100vw-2rem)] border border-line-strong bg-card group-open:block max-[760px]:inset-x-0 max-[760px]:min-w-0 max-[760px]:max-w-none">
+  <!-- No box while closed (a hidden box can still widen the page on iOS); open, it is as wide as the button, which takes the room left in the nav. -->
+  <div class="absolute left-0 top-full z-10 hidden w-full border border-line-strong bg-card group-open:block">
     <ul class="m-0 list-none p-0" aria-label={m.workspace_list_label()}>
       {#each sorted as workspace (workspace.id)}
         {@const isCurrent = workspace.id === current?.id}
@@ -69,33 +70,33 @@
     <div class="menu-group" role="presentation">{m.nav_manage()}</div>
     {#if current}
       <a href={operationsPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <MenuIcon name="operations" />
         <span class="flex-1">{m.nav_operations()}</span>
-        <span aria-hidden="true">→</span>
       </a>
       <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <MenuIcon name="categories" />
         <span class="flex-1">{m.nav_categories()}</span>
         {#if categoryCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.category_menu_count_label({ count: categoryCount })}>{categoryCount}</span>{/if}
-        <span aria-hidden="true">→</span>
       </a>
       <a href={payeesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+        <MenuIcon name="payees" />
         <span class="flex-1">{m.nav_payees()}</span>
         {#if payeeCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.payee_menu_count_label({ count: payeeCount })}>{payeeCount}</span>{/if}
-        <span aria-hidden="true">→</span>
       </a>
       <a href={recurrencesPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "recurrences" ? "page" : undefined}>
+        <MenuIcon name="recurrences" />
         <span class="flex-1">{m.nav_recurrences()}</span>
         {#if recurrenceCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.recur_menu_count_label({ count: recurrenceCount })}>{recurrenceCount}</span>{/if}
-        <span aria-hidden="true">→</span>
       </a>
       <a href={budgetsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "budgets" ? "page" : undefined}>
+        <MenuIcon name="budgets" />
         <span class="flex-1">{m.nav_budgets()}</span>
         {#if budgetCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.budget_menu_count_label({ count: budgetCount })}>{budgetCount}</span>{/if}
-        <span aria-hidden="true">→</span>
       </a>
     {/if}
     <a href="/workspaces" data-item class="menu-item menu-link border-t border-line">
+      <MenuIcon name="workspaces" />
       <span class="flex-1">{m.nav_workspaces()}</span>
-      <span aria-hidden="true">→</span>
     </a>
   </div>
 </details>

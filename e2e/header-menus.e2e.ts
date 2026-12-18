@@ -52,6 +52,18 @@ for (const [label, viewport, touch, address] of [
     // The workspace switcher keeps its behaviour: outside press, Escape.
     await switcher.locator("summary").click();
     await expect(switcher).toHaveJSProperty("open", true);
+    // The button takes the room left in the navigation, and its panel is exactly as wide as the button; each entry has its drawn mark.
+    const boxes = await page.evaluate(() => {
+      const details = document.querySelectorAll("header nav details");
+      const button = details[0].querySelector("summary")!.getBoundingClientRect();
+      const panel = details[0].querySelector("summary + div")!.getBoundingClientRect();
+      return { buttonLeft: button.left, buttonRight: button.right, panelLeft: panel.left, panelRight: panel.right, userLeft: details[1].getBoundingClientRect().left };
+    });
+    expect(Math.abs(boxes.panelLeft - boxes.buttonLeft), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxes.panelRight - boxes.buttonRight), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxes.userLeft - boxes.buttonRight), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
+    await expect(switcher.locator("a.menu-link svg.menu-icon[aria-hidden='true']")).toHaveCount(6);
+    await expect(switcher.locator("a.menu-link", { hasText: "→" })).toHaveCount(0);
     await outside();
     await expect(switcher).toHaveJSProperty("open", false);
     await switcher.locator("summary").click();
