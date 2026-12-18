@@ -736,7 +736,7 @@
   .op-tag-late { align-self: center; margin-left: 0; padding: 0 var(--space-1); font-size: var(--text-xs); line-height: 1.25; color: var(--alert-danger); border-color: var(--alert-danger); text-transform: none; letter-spacing: normal; }
   .op-row {
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 26rem) minmax(0, 12rem) minmax(5rem, 1fr);
+    grid-template-columns: 2.75rem minmax(0, 26rem) minmax(0, 12rem) minmax(max-content, 1fr);
     column-gap: var(--space-3);
     align-items: center;
     min-height: 2.5rem;
@@ -757,10 +757,11 @@
   .op-acct-link { display: inline-flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
   .op-acct-link:hover { color: var(--ink); text-decoration: underline; }
   .op-note { width: 100%; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-body); }
-  .op-amt { text-align: right; font-size: var(--text-sm); }
+  /* The amount column is as wide as the widest amount (never narrower: text that overflows a right-aligned cell spills to the right, off the edge of the others). */
+  .op-amt { text-align: right; white-space: nowrap; font-size: var(--text-sm); }
   /* In half-width panels the label and the category are closer, the amount still on the right. */
   @media (min-width: 1100px) {
-    .op-row { grid-template-columns: 2.75rem minmax(0, 17rem) minmax(0, 9rem) minmax(4.5rem, 1fr); }
+    .op-row { grid-template-columns: 2.75rem minmax(0, 17rem) minmax(0, 9rem) minmax(max-content, 1fr); }
   }
   .op-none { padding: var(--space-4) 0; color: var(--ink-muted); }
 
