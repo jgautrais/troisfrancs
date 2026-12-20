@@ -1,6 +1,7 @@
 import { compareCategories, compareSubcategories } from "../../shared/category-order";
 import { SWATCH_KEYS, type SwatchKey } from "./workspace-form";
 import { foldName } from "./unaccent";
+import { SELECTION_KEYS, parseSelectionParam, selectionAfterDelete as sharedSelectionAfterDelete, selectionSearchParam } from "./master-detail";
 
 export const CATEGORIES_MAX = 200;
 export const SUBCATEGORIES_MAX = 100;
@@ -89,17 +90,12 @@ export const subcategoryDeleted = (tree: CategoryTree, categoryId: string, id: s
   withSubcategories(tree, categoryId, (list) => list.filter((s) => s.id !== id));
 
 /** The category to select once `deletedId` is gone: the next one, else the previous one, else none. */
-export function selectionAfterDelete(categories: { id: string }[], deletedId: string): string | null {
-  const index = categories.findIndex((c) => c.id === deletedId);
-  return (categories[index + 1] ?? categories[index - 1])?.id ?? null;
-}
+export const selectionAfterDelete = sharedSelectionAfterDelete;
 
 /** The selected category kept in the address (`?c=<id>`). */
-export function parseSelection(search: string): string | null {
-  return new URLSearchParams(search).get("c") || null;
-}
+export const parseSelection = (search: string): string | null => parseSelectionParam(search, SELECTION_KEYS.categories);
 
-export const selectionSearch = (id: string | null) => (id ? `?c=${encodeURIComponent(id)}` : "");
+export const selectionSearch = (id: string | null) => selectionSearchParam(SELECTION_KEYS.categories, id);
 
 export type Level = "category" | "subcategory";
 

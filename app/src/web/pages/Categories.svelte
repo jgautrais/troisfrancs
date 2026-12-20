@@ -18,6 +18,7 @@
     type SubcategoryNode,
   } from "../lib/category-manage";
   import * as api from "../lib/categories-api";
+  import { resolveSelection } from "../lib/master-detail";
   import { budgetLabel, budgetsLostWith, monthOf, targetOf } from "../lib/budgets-page";
   import { fetchBudgets } from "../lib/budgets-api";
   import { NO_CATEGORY } from "../lib/account-view";
@@ -30,6 +31,7 @@
   import { swatchColor } from "../lib/workspace-menu";
   import CategoryDeleteDialog from "../components/CategoryDeleteDialog.svelte";
   import CategoryDetail from "../components/CategoryDetail.svelte";
+  import MasterDetail from "../components/MasterDetail.svelte";
   import NameForm from "../components/NameForm.svelte";
   import Toast from "../components/Toast.svelte";
 
@@ -86,8 +88,7 @@
     }
     tree = result;
     // An address naming a category that is gone drops it; a wide screen starts on the first one.
-    if (!result.categories.some((c) => c.id === param)) param = null;
-    if (param === null && !isNarrow() && result.categories[0]) param = result.categories[0].id;
+    param = resolveSelection(result.categories, param, isNarrow());
     history.replaceState(null, "", categoriesPath(id) + selectionSearch(param));
   }
 
@@ -190,13 +191,9 @@
 
 <svelte:window {onpopstate} />
 
-<section class="page" data-pane={pane} aria-busy={!tree && !failed}>
-  <div class="list-pane panel">
-    <header class="list-head">
-      <h1 class="title">{m.category_page_title()}</h1>
-      {#if tree}<span class="total" class:full title={m.category_counter_label({ count: categories.length, max: CATEGORIES_MAX })}>{categories.length}/{CATEGORIES_MAX}</span>{/if}
-    </header>
-
+<MasterDetail title={m.category_page_title()} counter={tree ? { text: `${categories.length}/${CATEGORIES_MAX}`, label: m.category_counter_label({ count: categories.length, max: CATEGORIES_MAX }), full } : null}
+  {pane} hasDetail={!!tree && categories.length > 0 && !!shown} backLabel={m.category_back()} onback={() => select(null)} busy={!tree && !failed}>
+  {#snippet list()}
     {#if failed}
       <div class="state">
         <p class="alert alert-danger" role="alert">{m.category_load_error()}</p>
@@ -244,24 +241,19 @@
         {/if}
       </ul>
     {/if}
-  </div>
+  {/snippet}
 
-  <div class="detail-pane" class:panel={tree && categories.length > 0}>
-    {#if tree && categories.length > 0}
-      {#if chosen ?? shown}
-        {@const category = (chosen ?? shown)!}
-        <button type="button" class="back" onclick={() => select(null)}>{m.category_back()}</button>
-        {#key category.id}
-          <CategoryDetail {category} workspaceId={id} siblings={categories.filter((c) => c.id !== category.id)} {opsLabel}
-            onrename={(name) => rename(category, name)} onrecolor={(swatch) => recolor(category, swatch)}
-            onaddsub={(name) => addSub(category, name)} onrenamesub={(sub, name) => renameSub(category, sub, name)}
-            onremove={(opener) => askRemove("category", category, undefined, opener)}
-            onremovesub={(sub, opener) => askRemove("subcategory", category, sub, opener)} />
-        {/key}
-      {/if}
-    {/if}
-  </div>
-</section>
+  {#snippet detail()}
+    {@const category = shown!}
+    {#key category.id}
+      <CategoryDetail {category} workspaceId={id} siblings={categories.filter((c) => c.id !== category.id)} {opsLabel}
+        onrename={(name) => rename(category, name)} onrecolor={(swatch) => recolor(category, swatch)}
+        onaddsub={(name) => addSub(category, name)} onrenamesub={(sub, name) => renameSub(category, sub, name)}
+        onremove={(opener) => askRemove("category", category, undefined, opener)}
+        onremovesub={(sub, opener) => askRemove("subcategory", category, sub, opener)} />
+    {/key}
+  {/snippet}
+</MasterDetail>
 
 {#if confirm}
   {#key confirm}
@@ -278,12 +270,6 @@
 {/if}
 
 <style>
-  .page { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: var(--space-5); align-items: start; max-width: 60rem; margin-inline: auto; }
-  .list-pane { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; padding: 0; overflow-y: auto; }
-  .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); }
-  .title { margin: 0; font-size: var(--text-xl); }
-  .total { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
-  .total.full { color: var(--alert-danger); font-weight: var(--weight-semibold); }
   .create { padding: var(--space-4); border-top: 1px solid var(--line-strong); }
   .hint { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--ink-muted); }
   .note { margin: 0; font-size: var(--text-sm); color: var(--alert-danger); }
@@ -304,13 +290,4 @@
   .empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; color: var(--ink-faint); }
   .empty-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--ink); }
   .empty .muted { margin: 0; font-size: var(--text-sm); }
-  .detail-pane { min-width: 0; }
-  .back { display: none; }
-
-  @media (max-width: 47.5rem) {
-    .page { display: block; }
-    .list-pane { position: static; max-height: none; overflow: visible; }
-    .page[data-pane="list"] .detail-pane, .page[data-pane="detail"] .list-pane { display: none; }
-    .back { display: inline-flex; min-height: 2.75rem; align-items: center; margin-bottom: var(--space-3); padding: 0 var(--space-3) 0 0; font: inherit; font-size: var(--text-sm); color: var(--ink); cursor: pointer; background: transparent; border: 0; }
-  }
 </style>

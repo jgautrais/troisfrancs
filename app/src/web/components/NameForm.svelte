@@ -4,10 +4,10 @@
   import { validateCategoryName } from "../lib/category-manage";
 
   /**
-   * One name field and its button: validation (1 to 50 characters, unique among `siblings`) before the call,
+   * One name field and its button: validation (by default 1 to 50 characters, unique among `siblings`) before the call,
    * the error under the field with the focus back on it. `onsubmit` answers null, or the message key of a server error.
    */
-  let { id, label, placeholder = "", submit, value = "", siblings, ownId, disabled = false, clear = false, autofocus = false, oncancel, cancelLabel, onsubmit }: {
+  let { id, label, placeholder = "", submit, value = "", siblings, ownId, disabled = false, clear = false, autofocus = false, oncancel, cancelLabel, onsubmit, validate = validateCategoryName, maxlength = 80, fallbackError = "category_error_generic" }: {
     id: string;
     /** The accessible name of the field (visually hidden). */
     label: string;
@@ -23,6 +23,11 @@
     oncancel?: () => void;
     cancelLabel?: string;
     onsubmit: (name: string) => Promise<string | null>;
+    /** The rules of the name, as a message key or null: categories by default; accounts and payees bring their own. */
+    validate?: (name: string, siblings: { id: string; name: string }[], ownId?: string) => string | null;
+    maxlength?: number;
+    /** The message key shown when the call itself fails. */
+    fallbackError?: string;
   } = $props();
 
   const text = (key: string) => (m as unknown as Record<string, () => string>)[key]();
@@ -45,13 +50,13 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
-    error = validateCategoryName(name, siblings, ownId);
+    error = validate(name, siblings, ownId);
     if (!error) {
       busy = true;
       try {
         error = await onsubmit(name.trim());
       } catch {
-        error = "category_error_generic";
+        error = fallbackError;
       } finally {
         busy = false;
       }
@@ -64,7 +69,7 @@
 <form class="name-form" onsubmit={save} novalidate>
   <div class="name-row">
     <label class="sr-only" for={id}>{label}</label>
-    <input {id} bind:this={input} bind:value={name} class="input" type="text" maxlength="80" autocomplete="off" {placeholder}
+    <input {id} bind:this={input} bind:value={name} class="input" type="text" {maxlength} autocomplete="off" {placeholder}
       data-invalid={error ? "true" : undefined} aria-invalid={error ? "true" : undefined} aria-describedby={error ? `${id}-error` : undefined}
       oninput={() => (error = null)} />
     <button type="submit" class="btn btn-primary" disabled={disabled || busy}>{submit}</button>
