@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { addAccount, chooseCurrency } from "./accounts";
 
 // Financial accounts of a workspace. Runs after auth.e2e.ts (files run in name order), which creates the
 // administrator of `web-open`; sign-up is open there: each story has its own users
@@ -25,38 +26,26 @@ async function signUp(browser: Browser, name: string, email: string) {
   return { context, page, workspaceId: page.url().split("/").pop()! };
 }
 
-/** Opens the creation dialog, from the empty state or from the list. */
+/** Opens the creation dialog of the empty home page (the way to the first account). */
 async function openCreate(page: Page) {
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
+  await page.getByRole("button", { name: "Create an account" }).click();
   const dialog = page.getByRole("dialog", { name: "New account" });
   await expect(dialog.getByLabel("Name")).toBeVisible();
   return dialog;
 }
 
-async function chooseCurrency(dialog: ReturnType<Page["getByRole"]>, code: string) {
-  await dialog.getByRole("combobox", { name: "Currency" }).fill(code);
-  await dialog.getByRole("combobox", { name: "Currency" }).press("Enter");
-  await expect(dialog.getByRole("option", { name: new RegExp(code) }).first()).toHaveAttribute("aria-selected", "true");
-}
-
-async function addAccount(page: Page, name: string, opts: { currency?: string; digits?: string; negative?: boolean } = {}) {
-  const dialog = await openCreate(page);
-  await dialog.getByLabel("Name").fill(name);
-  if (opts.currency) await chooseCurrency(dialog, opts.currency);
-  const balance = dialog.getByLabel("Opening balance");
-  if (opts.digits) await balance.pressSequentially(opts.digits);
-  if (opts.negative) await balance.press("-");
-  await dialog.getByRole("button", { name: "Create the account" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(`[data-account="${name}"]`)).toBeVisible();
-}
+const accountsPage = (page: Page, workspaceId: string) => page.goto(`/w/${workspaceId}/accounts`).then(() => page.waitForLoadState("networkidle"));
+/** The right pane of the accounts page: the selected account. */
+const detail = (page: Page) => page.locator(".detail-pane");
+const listRow = (page: Page, name: string) => page.locator(`ul[aria-label="Accounts"] [data-account="${name}"]`);
 
 test.describe.serial("accounts of a workspace", () => {
   let context: BrowserContext;
   let page: Page;
+  let workspaceId: string;
 
   test.beforeAll(async ({ browser }) => {
-    ({ context, page } = await signUp(browser, "Carol Counter", "carol@example.com"));
+    ({ context, page, workspaceId } = await signUp(browser, "Carol Counter", "carol@example.com"));
   });
   test.afterAll(async () => {
     await context.close();
@@ -91,24 +80,29 @@ test.describe.serial("accounts of a workspace", () => {
     await addAccount(page, "Card", { digits: "5000", negative: true });
     await expect(page.locator('[data-account="Card"]')).toContainText(/[−-]€50\.00/);
 
-    const dialog = await openCreate(page);
-    await dialog.getByLabel("Name").fill("Cash");
-    await chooseCurrency(dialog, "JPY");
-    const balance = dialog.getByLabel("Opening balance");
+    await accountsPage(page, workspaceId);
+    await page.getByLabel("New account", { exact: true }).fill("Cash");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await listRow(page, "Cash").click();
+    const pane = detail(page);
+    await chooseCurrency(pane, "JPY");
+    await expect(page.locator(".toast")).toContainText("Currency changed.");
+    const balance = pane.getByLabel("Opening balance");
     // Whole yen: no decimal mark in the field.
     await balance.pressSequentially("1500");
     await expect(balance).toHaveValue("1,500");
     // A pasted decimal is refused, and the amount stays as it was.
     // (The clipboard is not available on plain HTTP: send the event a paste produces.)
     await balance.evaluate((el) => el.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromPaste", data: "12.5", bubbles: true, cancelable: true })));
-    await expect(dialog).toContainText("no decimals");
+    await expect(pane).toContainText("no decimals");
     await expect(balance).toHaveValue("1,500");
     // The sign button works as well as the key.
-    await dialog.getByRole("button", { name: "Negative amount" }).click();
-    await expect(dialog.getByRole("button", { name: "Negative amount" })).toHaveAttribute("aria-pressed", "true");
-    await dialog.getByRole("button", { name: "Negative amount" }).click();
-    await dialog.getByRole("button", { name: "Create the account" }).click();
-    await expect(dialog).toBeHidden();
+    await pane.getByRole("button", { name: "Negative amount" }).click();
+    await expect(pane.getByRole("button", { name: "Negative amount" })).toHaveAttribute("aria-pressed", "true");
+    await pane.getByRole("button", { name: "Negative amount" }).click();
+    await pane.getByRole("button", { name: "Save" }).last().click();
+    await expect(page.locator(".toast")).toContainText("Opening balance saved.");
+    await page.goto(`/w/${workspaceId}`);
     await expect(page.locator('[data-account="Cash"]')).toContainText("¥1,500");
   });
 
@@ -120,35 +114,48 @@ test.describe.serial("accounts of a workspace", () => {
     await expect(totals).toContainText("$2,000.00");
     await expect(totals).toContainText("¥1,500");
     // A name already used, whatever the case, is refused.
-    const dialog = await openCreate(page);
-    await dialog.getByLabel("Name").fill("checking");
-    await dialog.getByRole("button", { name: "Create the account" }).click();
-    await expect(dialog.getByRole("alert").filter({ hasText: "already have an account with this name" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await accountsPage(page, workspaceId);
+    await page.getByLabel("New account", { exact: true }).fill("checking");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "already have an account with this name" })).toBeVisible();
     await expect(page.locator("[data-account]")).toHaveCount(4);
   });
 
-  test("editing renames an account and rereads its number in another currency", async () => {
-    await page.getByRole("button", { name: "Edit Checking" }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit account" });
-    await expect(dialog.getByLabel("Name")).toHaveValue("Checking");
-    await expect(dialog.getByLabel("Opening balance")).toHaveValue("1,234.56");
-    await dialog.getByLabel("Name").fill("Main");
-    await chooseCurrency(dialog, "GBP");
-    await expect(dialog.getByRole("note")).toContainText("does not convert");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.locator('[data-account="Checking"]')).toHaveCount(0);
+  test("the home page no longer edits accounts: it only links to the accounts page", async () => {
+    await page.goto(`/w/${workspaceId}`);
+    await expect(page.locator('[data-account="Checking"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Add an account|Edit )/ })).toHaveCount(0);
+    await page.getByRole("link", { name: "Manage the accounts" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/accounts$`));
+    await expect(page.getByRole("heading", { name: "Accounts", level: 1 })).toBeVisible();
+  });
+
+  test("renaming an account and rereading its number in another currency", async () => {
+    await accountsPage(page, workspaceId);
+    await listRow(page, "Checking").click();
+    const pane = detail(page);
+    await expect(pane.getByLabel("Account name")).toHaveValue("Checking");
+    await expect(pane.getByLabel("Opening balance")).toHaveValue("1,234.56");
+    await pane.getByLabel("Account name").fill("Main");
+    await pane.getByRole("button", { name: "Save" }).first().click();
+    await expect(page.locator(".toast")).toContainText("Account renamed.");
+    await expect(listRow(page, "Main")).toBeVisible();
+    await expect(listRow(page, "Checking")).toHaveCount(0);
     // Same number, new currency.
+    await chooseCurrency(pane, "GBP");
+    await expect(page.locator(".toast")).toContainText("Currency changed.");
+    await page.goto(`/w/${workspaceId}`);
+    await expect(page.locator('[data-account="Checking"]')).toHaveCount(0);
     await expect(page.locator('[data-account="Main"]')).toContainText("£1,234.56");
     await expect(page.locator("[data-totals]")).toContainText("£1,234.56");
     await expect(page.locator("[data-totals]")).toContainText("−€50.00");
   });
 
   test("deleting asks to retype the name", async () => {
-    await page.getByRole("button", { name: "Edit Travel" }).click();
+    await accountsPage(page, workspaceId);
+    await listRow(page, "Travel").click();
+    await detail(page).getByRole("button", { name: "Delete “Travel”" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog).toContainText("permanent");
     const confirm = dialog.getByRole("button", { name: "Delete permanently" });
     await expect(confirm).toBeDisabled();
@@ -160,6 +167,9 @@ test.describe.serial("accounts of a workspace", () => {
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect(dialog).toBeHidden();
+    await expect(page.locator(".toast")).toContainText("“Travel” deleted.");
+    await expect(listRow(page, "Travel")).toHaveCount(0);
+    await page.goto(`/w/${workspaceId}`);
     await expect(page.locator('[data-account="Travel"]')).toHaveCount(0);
     await expect(page.locator("[data-totals]")).not.toContainText("$");
   });

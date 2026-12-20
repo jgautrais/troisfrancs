@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { addAccount } from "./accounts";
 
 // Categories and subcategories: the management page, the selector of the transaction dialog (search on both levels,
 // creation on the fly), the mark and the filters of the lists, deletions and their counters, the undo of a deletion
@@ -32,16 +33,6 @@ function day(offset = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offset);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-async function addAccount(page: Page, name: string) {
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: "New account" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByLabel("Opening balance").pressSequentially("100000");
-  await dialog.getByRole("button", { name: "Create the account" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(`[data-account="${name}"]`)).toBeVisible();
 }
 
 type Sub = { id: string; name: string };

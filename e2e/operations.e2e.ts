@@ -1,5 +1,6 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { addAccount, chooseCurrency } from "./accounts";
 
 // Transactions of an account (the "operations" of the code): add, edit, clear, delete with undo, the table of an
 // account, the lists of the home page, the locked currency, the deletion of an account and the isolation between
@@ -35,14 +36,11 @@ function day(offset = 0): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-async function addAccount(page: Page, name: string, digits = "100000") {
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: "New account" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByLabel("Opening balance").pressSequentially(digits);
-  await dialog.getByRole("button", { name: "Create the account" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(`[data-account="${name}"]`)).toBeVisible();
+/** The accounts of a workspace through the API. */
+async function accountList(page: Page, workspaceId: string): Promise<{ id: string; name: string }[]> {
+  const res = await page.request.get(`/api/workspaces/${workspaceId}/accounts?today=${day()}`);
+  expect(res.status()).toBe(200);
+  return (await res.json()).accounts;
 }
 
 /** The accounts of a workspace through the API, by name. */
@@ -74,12 +72,6 @@ const list = async (page: Page, workspaceId: string, query = "") => {
 
 const rowOf = (page: Page, description: string) => page.locator("[data-op]").filter({ hasText: description });
 const headline = (page: Page, which: "balance" | "cleared" | "projected" | "net") => page.locator(`dl [data-balance="${which}"]`);
-
-async function chooseCurrency(dialog: ReturnType<Page["getByRole"]>, code: string) {
-  await dialog.getByRole("combobox", { name: "Currency" }).fill(code);
-  await dialog.getByRole("combobox", { name: "Currency" }).press("Enter");
-  await expect(dialog.getByRole("option", { name: new RegExp(code) }).first()).toHaveAttribute("aria-selected", "true");
-}
 
 test.describe.serial("transactions of an account", () => {
   test.setTimeout(60_000 * slow);
@@ -284,12 +276,7 @@ test.describe.serial("transactions of an account", () => {
   test("a transaction moves to an account of the same currency only", async () => {
     await page.goto(`/w/${workspaceId}`);
     await addAccount(page, "Savings");
-    await page.getByRole("button", { name: "Add an account" }).click();
-    const create = page.getByRole("dialog", { name: "New account" });
-    await create.getByLabel("Name").fill("Travel");
-    await chooseCurrency(create, "USD");
-    await create.getByRole("button", { name: "Create the account" }).click();
-    await expect(create).toBeHidden();
+    await addAccount(page, "Travel", { currency: "USD" });
     const ids = await accountIds(page, workspaceId);
 
     await page.locator('[data-account="Main"] a').click();
@@ -318,13 +305,18 @@ test.describe.serial("transactions of an account", () => {
   });
 
   test("the currency of an account with transactions is locked, with a message", async () => {
+    await page.goto(`/w/${workspaceId}/accounts`);
+    await page.locator('ul[aria-label="Accounts"]').getByRole("button", { name: /^Main/ }).click();
+    const detail = page.locator(".detail-pane");
+    // Main has transactions: its currency is shown, with the reason, and cannot be picked.
+    await expect(detail.getByText("The currency can no longer be changed")).toBeVisible();
+    await expect(detail.getByRole("combobox", { name: "Currency" })).toHaveCount(0);
+    await expect(detail.getByTestId("account-currency-locked")).toHaveText("EUR");
+    // The server refuses it as well.
+    const [main] = (await accountList(page, workspaceId)).filter((a) => a.name === "Main");
+    const res = await page.request.patch(`/api/workspaces/${workspaceId}/accounts/${main.id}`, { data: { currency: "GBP" }, headers: fromApp(page) });
+    expect(res.status()).toBe(409);
     await home();
-    await page.getByRole("button", { name: "Edit Main" }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit account" });
-    await chooseCurrency(dialog, "GBP");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByRole("alert").filter({ hasText: "currency can no longer be changed" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(page.locator('[data-account="Main"]')).toContainText("€");
   });
 
@@ -332,13 +324,14 @@ test.describe.serial("transactions of an account", () => {
     const ids = await accountIds(page, workspaceId);
     const before = await list(page, workspaceId);
     expect(before.operations.some((o) => o.accountId === ids.Main)).toBe(true);
-    await page.getByRole("button", { name: "Edit Main" }).click();
+    await page.goto(`/w/${workspaceId}/accounts?a=${ids.Main}`);
+    await page.getByRole("button", { name: "Delete “Main”" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog).toContainText("its transactions");
     await dialog.getByLabel(/retype/).fill("main");
     await dialog.getByRole("button", { name: "Delete permanently" }).click();
     await expect(dialog).toBeHidden();
+    await home();
     await expect(page.locator('[data-account="Main"]')).toHaveCount(0);
 
     const after = await list(page, workspaceId);
@@ -435,8 +428,8 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await page.keyboard.press("n");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await addAccount(page, "Zeta", "100000");
-    await addAccount(page, "Alpha", "50000");
+    await addAccount(page, "Zeta");
+    await addAccount(page, "Alpha", { digits: "50000" });
     const dialog = page.getByRole("dialog", { name: "New transaction" });
     const balance = (name: string) => page.locator(`[data-account="${name}"]`);
     await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();

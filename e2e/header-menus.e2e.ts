@@ -62,7 +62,9 @@ for (const [label, viewport, touch, address] of [
     expect(Math.abs(boxes.panelLeft - boxes.buttonLeft), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
     expect(Math.abs(boxes.panelRight - boxes.buttonRight), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
     expect(Math.abs(boxes.userLeft - boxes.buttonRight), JSON.stringify(boxes)).toBeLessThanOrEqual(1);
-    await expect(switcher.locator("a.menu-link svg.menu-icon[aria-hidden='true']")).toHaveCount(6);
+    await expect(switcher.locator("a.menu-link svg.menu-icon[aria-hidden='true']")).toHaveCount(7);
+    // "Accounts" comes first in the Manage group, before Transactions.
+    await expect(switcher.locator("a.menu-link").first()).toContainText("Accounts");
     await expect(switcher.locator("a.menu-link", { hasText: "→" })).toHaveCount(0);
     await outside();
     await expect(switcher).toHaveJSProperty("open", false);

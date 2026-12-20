@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { addAccount } from "./accounts";
 
 // Payees: the management page (create, rename, delete with the announced counts), the payee in the lists and its
 // search, the restore of a deleted transaction whose payee is gone, and the isolation between users. The selector of
@@ -34,16 +35,6 @@ function day(offset = 0): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-async function addAccount(page: Page, name: string) {
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: "New account" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByLabel("Opening balance").pressSequentially("100000");
-  await dialog.getByRole("button", { name: "Create the account" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(`[data-account="${name}"]`)).toBeVisible();
-}
-
 async function firstAccountId(page: Page, workspaceId: string): Promise<string> {
   const res = await page.request.get(`/api/workspaces/${workspaceId}/accounts?today=${day()}`);
   expect(res.status()).toBe(200);
@@ -71,6 +62,8 @@ async function apiOperation(
 
 const rowOf = (page: Page, text: string) => page.locator("[data-op]").filter({ hasText: text });
 const payeeRow = (page: Page, name: string) => page.locator("[data-payee]").filter({ hasText: name });
+/** The right pane of the page: the selected payee. */
+const detail = (page: Page) => page.locator(".detail-pane");
 
 test.describe.serial("the payees page and the payee on transactions", () => {
   test.setTimeout(60_000 * slow);
@@ -103,6 +96,25 @@ test.describe.serial("the payees page and the payee on transactions", () => {
     await expect(page.locator("[data-payee]")).toHaveCount(1);
   });
 
+  test("the first payee is selected by default, the address names the selected one, a stale id is ignored", async () => {
+    const candle = await apiPayee(page, workspaceId, "Candle");
+    await payeesPage();
+    // On a wide screen the first payee in the list stands in, and the address says so.
+    await expect(page).toHaveURL(/\/payees\?p=/);
+    await expect(detail(page).getByRole("heading", { name: "Bakery" })).toBeVisible();
+    await payeeRow(page, "Candle").click();
+    await expect(page).toHaveURL(new RegExp(`/payees\\?p=${candle}$`));
+    await expect(detail(page).getByRole("heading", { name: "Candle" })).toBeVisible();
+    await expect(payeeRow(page, "Candle")).toHaveAttribute("aria-current", "true");
+    // The address alone selects it, and an id that names nothing is dropped.
+    await page.goto(`/w/${workspaceId}/payees?p=${candle}`);
+    await expect(detail(page).getByRole("heading", { name: "Candle" })).toBeVisible();
+    await page.goto(`/w/${workspaceId}/payees?p=gone`);
+    await expect(detail(page).getByRole("heading", { name: "Bakery" })).toBeVisible();
+    await expect(page).not.toHaveURL(/gone/);
+    await expect(page.locator("#payee-new")).toBeVisible();
+  });
+
   test("a payee shows in the account list and in the sections of the home page, and the search finds it", async () => {
     const bakery = (await (await page.request.get(`/api/workspaces/${workspaceId}/payees`)).json()).payees[0].id as string;
     await apiOperation(page, workspaceId, { accountId, amount: -450, payeeId: bakery, description: "Bread" });
@@ -120,11 +132,11 @@ test.describe.serial("the payees page and the payee on transactions", () => {
     await page.getByLabel("Search").fill("");
   });
 
-  test("the count of the sheet closes it and opens the transactions of the payee", async () => {
+  test("the count of the detail opens the transactions of the payee", async () => {
     await payeesPage();
     await payeeRow(page, "Bakery").click();
-    const sheet = page.getByRole("dialog", { name: "Bakery" });
-    await sheet.getByRole("link", { name: "2 transactions" }).click();
+    await expect(page).toHaveURL(/\/payees\?p=/);
+    await detail(page).getByRole("link", { name: "2 transactions" }).click();
     await expect(page).toHaveURL(/\/operations\?.*payee=/);
     await expect(page).toHaveURL(/to=(&|$)/);
     await expect(page.locator("[data-op]")).toHaveCount(2);
@@ -134,14 +146,15 @@ test.describe.serial("the payees page and the payee on transactions", () => {
     await apiPayee(page, workspaceId, "Zinc");
     await payeesPage();
     await payeeRow(page, "Bakery").click();
-    const sheet = page.getByRole("dialog", { name: "Bakery" });
-    await expect(sheet).toContainText("2 transactions");
-    await sheet.getByLabel("Rename").fill("zinc");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet.getByRole("alert").filter({ hasText: "This payee already exists." })).toBeVisible();
-    await sheet.getByLabel("Rename").fill("Boulangerie");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toBeHidden();
+    const pane = detail(page);
+    await expect(pane).toContainText("2 transactions");
+    await pane.getByLabel("Rename").fill("zinc");
+    await pane.getByRole("button", { name: "Save" }).click();
+    await expect(pane.getByRole("alert").filter({ hasText: "This payee already exists." })).toBeVisible();
+    await pane.getByLabel("Rename").fill("Boulangerie");
+    await pane.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".toast")).toContainText("Payee renamed.");
+    await expect(pane.getByRole("heading", { name: "Boulangerie" })).toBeVisible();
     await expect(payeeRow(page, "Boulangerie")).toContainText("2");
     await expect(page.locator("[data-payee]").filter({ hasText: "Bakery" })).toHaveCount(0);
     await page.getByPlaceholder("Search payees").fill("boulang");
@@ -151,7 +164,7 @@ test.describe.serial("the payees page and the payee on transactions", () => {
   test("deleting a payee announces the counts, then its transactions have no payee and the nameless ones keep the name", async () => {
     await payeesPage();
     await payeeRow(page, "Boulangerie").click();
-    await page.getByRole("dialog", { name: "Boulangerie" }).getByRole("button", { name: "Delete" }).click();
+    await detail(page).getByRole("button", { name: "Delete", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Delete “Boulangerie”?" });
     await expect(confirm).toContainText("2 transactions will no longer have a payee.");
     await expect(confirm).toContainText("The one without a description will keep “Boulangerie” as its description.");

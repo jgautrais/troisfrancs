@@ -23,8 +23,13 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await page.waitForLoadState("networkidle");
   const home = page.url();
 
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
+  await page.getByRole("button", { name: "Create an account" }).click();
   const dialog = page.getByRole("dialog", { name: "New account" });
+  // The creation dialog fits the screen: no sideways scroll, no button outside it.
+  await expect(dialog.getByLabel("Name")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "account dialog: sideways scroll").toBeLessThanOrEqual(0);
+  const outside = await dialog.getByRole("button").evaluateAll((buttons) => buttons.filter((b) => b.getBoundingClientRect().x < 0 || b.getBoundingClientRect().right > 390).length);
+  expect(outside, "account dialog: buttons outside the screen").toBe(0);
   await dialog.getByLabel("Name").fill("Main");
   await dialog.getByRole("button", { name: "Create the account" }).click();
   await expect(page.locator('[data-account="Main"]')).toBeVisible();
@@ -91,13 +96,45 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await page.reload();
   await expect(page.getByText("Hello")).toBeVisible();
   await stacked("home, long workspace name");
-  await page.getByRole("button", { name: /^(Create an account|Add an account)$/ }).click();
-  await expectDialogFits("account dialog", page.getByRole("dialog", { name: "New account" }));
-  await page.keyboard.press("Escape");
   await page.locator('[data-account="Main"] a').click();
   await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
   await expectFits("account");
-  await page.goto(`${new URL(home).pathname}/categories`);
+
+  // The accounts and payees pages: the list, then the detail with a back button (a phone shows one of the two).
+  const workspacePath = new URL(home).pathname;
+  const origin = { origin: new URL(page.url()).origin };
+  await page.goto(`${workspacePath}/accounts`);
+  await expect(page.getByRole("heading", { name: "Accounts", level: 1 })).toBeVisible();
+  await expectFits("accounts list");
+  await expect(page).not.toHaveURL(/\?a=/);
+  await expect(page.locator(".detail-pane")).toBeHidden();
+  await page.locator('ul[aria-label="Accounts"]').getByRole("button", { name: /^Main/ }).click();
+  await expect(page).toHaveURL(/\/accounts\?a=/);
+  await expect(page.getByRole("heading", { name: "Main", level: 2 })).toBeVisible();
+  await expect(page.locator(".list-pane")).toBeHidden();
+  await expectFits("account detail");
+  await page.getByRole("button", { name: "Delete “Main”" }).click();
+  await expectDialogFits("account delete dialog", page.getByRole("dialog"));
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "‹ Back to accounts" }).click();
+  await expect(page).not.toHaveURL(/\?a=/);
+  await expect(page.locator(".list-pane")).toBeVisible();
+  const payee = await page.request.post(`/api/workspaces/${workspacePath.split("/").pop()}/payees`, { data: { name: "Boulangerie de la place du marché aux fleurs" }, headers: origin });
+  expect(payee.status()).toBe(201);
+  await page.goto(`${workspacePath}/payees`);
+  await expect(page.getByRole("heading", { name: "Payees", level: 1 })).toBeVisible();
+  await expectFits("payees list");
+  await expect(page).not.toHaveURL(/\?p=/);
+  await expect(page.locator(".detail-pane")).toBeHidden();
+  await page.locator("[data-payee]").first().click();
+  await expect(page).toHaveURL(/\/payees\?p=/);
+  await expect(page.getByRole("heading", { name: /^Boulangerie/, level: 2 })).toBeVisible();
+  await expect(page.locator(".list-pane")).toBeHidden();
+  await expectFits("payee detail");
+  await page.getByRole("button", { name: "‹ Back to payees" }).click();
+  await expect(page).not.toHaveURL(/\?p=/);
+  await expect(page.locator("[data-payee]").first()).toBeVisible();
+  await page.goto(`${workspacePath}/categories`);
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
   await expectFits("categories");
   const voyages = await page.request.post(`/api/workspaces/${home.split("/").pop()}/categories`, {
