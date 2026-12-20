@@ -9,7 +9,7 @@ A payee is the person, shop or company a [transaction](/transactions/) goes to o
 
 ## Open the page
 
-In a workspace, open the workspace menu in the header and select **Payees** in its **Manage** group, next to **Categories** and **Workspaces**. The menu shows how many payees there are. The page lists them A to Z, grouped by initial (every other initial goes to **Other**, at the end), with the number of transactions of each. From 40 payees, a column of letters at the right of the list jumps to a group.
+In a workspace, open the workspace menu in the header and select **Payees** in its **Manage** group, next to **Accounts**, **Categories** and **Workspaces**. The menu shows how many payees there are. The page lists the payees on the left, A to Z, grouped by initial (every other initial goes to **Other**, at the end), with the number of transactions of each, and shows the selected one on the right. From 40 payees, a column of letters at the right of the list jumps to a group. The selection is kept in the address of the page (`?p=`): a reload or a bookmark brings it back. The first payee is selected when you open the page, and a payee that no longer exists in the address is ignored. On a phone, the list and the detail take turns, with a back button.
 
 ## Choose a payee on a transaction
 
@@ -21,10 +21,11 @@ A transaction needs a payee or a description: with neither, the sheet refuses to
 
 ## Create, rename and delete
 
-- **New payee.** Type a name in the first field and select **Add**. The payee joins the list and the field stays ready for the next one.
+- **New payee.** Type a name in the first field and select **Add**. The payee joins the list, is selected, and the field stays ready for the next one.
 - **Search.** The second field filters the list as you type. Capital letters and accents do not count: `cafe` finds "Café du coin".
-- **Rename.** Select a payee to open its sheet, change the name in **Rename** and select **Save**.
-- **Delete.** In the sheet, select **Delete**. The confirmation says how many transactions lose their payee. Transactions without a description keep the name of the payee as their description, and the confirmation says so when it applies. Transactions are never deleted, and a deletion cannot be undone.
+- **See the transactions.** The detail of a payee gives its number of transactions: select it to open the list of the transactions of that payee.
+- **Rename.** Select a payee, change the name in the **Name** section and select **Save**.
+- **Delete.** In the detail, select **Delete**. The confirmation says how many transactions lose their payee. Transactions without a description keep the name of the payee as their description, and the confirmation says so when it applies. Transactions are never deleted, and a deletion cannot be undone.
 
 A name has 1 to 100 characters; extra spaces are removed, also inside the name. Two payees cannot share a name, and case and accents do not count (`Cafe` and `Café` are the same name, and so are `Bjorn` and `Bjørn`, or `Strasse` and `Straße`). A workspace holds up to 1,000 payees: at the limit, delete one to create another.
 

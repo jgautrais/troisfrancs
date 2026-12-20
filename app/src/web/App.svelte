@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { m } from "./paraglide/messages";
-  import { fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
+  import { fetchAccounts, fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
   import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { fetchCategories } from "./lib/categories-api";
   import { fetchPayees } from "./lib/payees-api";
@@ -13,6 +13,7 @@
   import Settings from "./pages/Settings.svelte";
   import Home from "./pages/Home.svelte";
   import AccountPage from "./pages/Account.svelte";
+  import Accounts from "./pages/Accounts.svelte";
   import Categories from "./pages/Categories.svelte";
   import Payees from "./pages/Payees.svelte";
   import Recurrences from "./pages/Recurrences.svelte";
@@ -27,7 +28,6 @@
   import { dismissable } from "./actions/dismissable";
   import Logo from "./components/Logo.svelte";
   import AccountDialog from "./components/AccountDialog.svelte";
-  import type { Account } from "./lib/accounts";
 
   const path = location.pathname;
   const route = parseRoute(path);
@@ -38,9 +38,11 @@
   let workspace = $state<WorkspaceSummary | null>(null);
   let workspaces = $state<WorkspaceSummary[]>([]);
   let lastWorkspaceId = $state<string | null>(null);
-  /** The account dialog: `{}` creates, `{ account }` edits. `accountsVersion` makes the home fetch the list again. */
-  let accountDialog = $state<{ account?: Account } | null>(null);
+  /** The account creation dialog (the empty home page). `accountsVersion` makes the home fetch the list again. */
+  let accountDialog = $state(false);
   let accountsVersion = $state(0);
+  /** Number of accounts of the current workspace, shown in the workspace menu; null until known. */
+  let accountCount = $state<number | null>(null);
   /** Number of categories of the current workspace, shown in the workspace menu; null until known. */
   let categoryCount = $state<number | null>(null);
   /** Number of payees of the current workspace, shown in the workspace menu; null until known. */
@@ -50,7 +52,7 @@
   /** Number of Budgets of the current workspace, shown in the workspace menu; null until known. */
   let budgetCount = $state<number | null>(null);
   let ready = $state(publicPage !== null);
-  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations";
+  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations";
 
   onMount(async () => {
     try {
@@ -79,10 +81,12 @@
     lastWorkspaceId = list.lastWorkspaceId;
     // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
     if (route.page === "profile" || route.page === "settings" || route.page === "workspaces") return;
-    if (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations") {
+    if (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
+      // The accounts page loads the accounts anyway and reports the count (and its changes); the others ask once.
+      if (workspace && route.page !== "accounts") refreshAccountCount(workspace.id);
       // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
       // The Operations page does report it, but only once its accounts are loaded: a failure there must not leave the menu without it.
       if (workspace && (route.page === "workspace" || route.page === "operations")) fetchCategories(workspace.id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
@@ -98,6 +102,8 @@
     const home = homeWorkspace(list);
     if (home) location.replace(workspacePath(home.id));
   }
+
+  const refreshAccountCount = (workspaceId: string) => fetchAccounts(workspaceId).then((list) => (accountCount = list?.length ?? null)).catch(() => undefined);
 
   async function chooseLocale(locale: "fr" | "en") {
     if (!user) return;
@@ -123,7 +129,7 @@
     {#if user}
       <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page} />
+        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {accountCount} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page} />
         <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
             aria-current={route.page === "profile" || route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
@@ -161,14 +167,14 @@
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = {})} onedit={(account) => (accountDialog = { account })} />
+      <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = true)} />
       {#if accountDialog}
-        {#key accountDialog}
-          <AccountDialog workspaceId={workspace.id} account={accountDialog.account} onsaved={() => accountsVersion++} onclose={() => (accountDialog = null)} />
-        {/key}
+        <AccountDialog workspaceId={workspace.id} onsaved={() => { accountsVersion++; refreshAccountCount(workspace!.id); }} onclose={() => (accountDialog = false)} />
       {/if}
     {:else if user && route.page === "account" && workspace}
       <AccountPage {workspace} accountId={route.accountId} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
+    {:else if user && route.page === "accounts" && workspace}
+      <Accounts {workspace} oncount={(count) => (accountCount = count)} />
     {:else if user && route.page === "categories" && workspace}
       <Categories {workspace} oncount={(count) => (categoryCount = count)} />
     {:else if user && route.page === "payees" && workspace}
@@ -179,7 +185,7 @@
       <Budgets {workspace} oncount={(count) => (budgetCount = count)} />
     {:else if user && route.page === "operations" && workspace}
       <Operations {workspace} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
-    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations")}
+    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations")}
       <WorkspaceNotFound />
     {/if}
   </main>

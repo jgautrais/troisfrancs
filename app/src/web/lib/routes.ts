@@ -9,6 +9,8 @@ export type Route =
   | { page: "root" }
   | { page: "workspace"; workspaceId: string }
   | { page: "account"; workspaceId: string; accountId: string }
+  /** The accounts management page (`?a=<id>` selects one); `/accounts/<id>` is the page of one account. */
+  | { page: "accounts"; workspaceId: string }
   | { page: "categories"; workspaceId: string }
   | { page: "payees"; workspaceId: string }
   | { page: "recurrences"; workspaceId: string }
@@ -35,6 +37,8 @@ export function parseRoute(pathname: string): Route {
   if (workspace) return { page: "workspace", workspaceId: decodeId(workspace[1]) };
   const account = /^\/w\/([^/]+)\/accounts\/([^/]+)$/.exec(path);
   if (account) return { page: "account", workspaceId: decodeId(account[1]), accountId: decodeId(account[2]) };
+  const accounts = /^\/w\/([^/]+)\/accounts$/.exec(path);
+  if (accounts) return { page: "accounts", workspaceId: decodeId(accounts[1]) };
   const categories = /^\/w\/([^/]+)\/categories$/.exec(path);
   if (categories) return { page: "categories", workspaceId: decodeId(categories[1]) };
   const payees = /^\/w\/([^/]+)\/payees$/.exec(path);
@@ -53,6 +57,9 @@ export const workspacePath = (id: string) => `/w/${encodeURIComponent(id)}`;
 /** The page of one account of a workspace. */
 export const accountPath = (workspaceId: string, accountId: string) =>
   `${workspacePath(workspaceId)}/accounts/${encodeURIComponent(accountId)}`;
+
+/** The accounts management page of a workspace. */
+export const accountsPath = (workspaceId: string) => `${workspacePath(workspaceId)}/accounts`;
 
 /** The categories management page of a workspace. */
 export const categoriesPath = (workspaceId: string) => `${workspacePath(workspaceId)}/categories`;

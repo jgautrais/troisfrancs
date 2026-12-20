@@ -732,14 +732,16 @@
   .acct-ticker { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--line-strong); }
   .acct-ticker > div { min-width: 0; }
   .acct-ticker dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; }
-  /* The name has the priority: it wraps between words, and the currency and Edit go to a second line before it gets narrower than 6rem. */
+  /* The name has the priority: it wraps between words, and the currency goes to a second line before it gets narrower than 6rem. */
   .acct-link { flex: 1 1 6rem; min-width: 0; color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
-  /* The whole cell opens the account; the edit button sits above that area. */
+  /* The whole cell opens the account. */
   .acct-link::after { content: ""; position: absolute; inset: 0; }
   .acct-link:hover { text-decoration: underline; }
   .acct-cur { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); letter-spacing: var(--tracking-label); }
-  .acct-edit { position: relative; z-index: 1; margin-left: auto; min-height: 2.75rem; padding: 0 var(--space-2); color: var(--ink-muted); font-size: var(--text-sm); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
-  .acct-edit:hover { color: var(--ink); }
+  .accounts-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .accounts-head .label { margin: 0; }
+  .accounts-manage { display: inline-flex; min-height: 2.75rem; align-items: center; margin-block: -0.75rem; padding: 0 var(--space-2); font-size: var(--text-sm); color: var(--ink-muted); text-decoration: underline; text-underline-offset: 2px; }
+  .accounts-manage:hover { color: var(--ink); background: var(--bg-active); }
   @media (max-width: 47.5rem) {
     .acct-card .amount-large, .acct-ticker .amount-large { font-size: var(--text-lg); }
   }

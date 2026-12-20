@@ -13,7 +13,7 @@ interface Named {
 export type AccountNameError = "account_error_empty" | "account_error_too_long" | "account_error_taken";
 
 /** Why a name cannot be used, or null. `ownId` is the account being edited: it may keep its name, case changes included. */
-export function validateAccountName(name: string, accounts: Named[], ownId?: string): AccountNameError | null {
+export function validateAccountName(name: string, accounts: { id: string; name: string }[], ownId?: string): AccountNameError | null {
   const clean = name.trim();
   if (clean.length === 0) return "account_error_empty";
   if (clean.length > ACCOUNT_NAME_MAX) return "account_error_too_long";
@@ -83,4 +83,9 @@ export function validateAccountForm(fields: AccountFields, accounts: Named[], ow
 /** The body sent to the API: trimmed name, integer minor units. */
 export function accountPayload(fields: AccountFields) {
   return { name: fields.name.trim(), color: fields.color, currency: fields.currency, openingBalance: fields.openingBalance as number };
+}
+
+/** The fields of an account created from its name alone (accounts page): first free colour, the currency of the last account created (else EUR), opening balance 0. */
+export function newAccountFields(name: string, accounts: { color: string }[], lastCurrency: string | null | undefined): AccountFields {
+  return { name, color: firstUnusedAccountSwatch(accounts), currency: defaultCurrency(lastCurrency), openingBalance: 0 };
 }

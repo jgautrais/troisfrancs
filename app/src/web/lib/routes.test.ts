@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { accountPath, categoriesPath, operationsPath, homeWorkspace, openWorkspace, parseRoute, payeesPath, recurrencesPath, budgetsPath, workspacePath } from "./routes";
+import { accountPath, accountsPath, categoriesPath, operationsPath, homeWorkspace, openWorkspace, parseRoute, payeesPath, recurrencesPath, budgetsPath, workspacePath } from "./routes";
 
 const list = (lastWorkspaceId: string | null) => ({
   workspaces: [
@@ -50,7 +50,6 @@ test("the page of an account sits under its workspace", () => {
 test("an account address names the workspace and the account", () => {
   expect(parseRoute("/w/ws1/accounts/acc9")).toEqual({ page: "account", workspaceId: "ws1", accountId: "acc9" });
   expect(parseRoute("/w/ws1/accounts/acc9/")).toEqual({ page: "account", workspaceId: "ws1", accountId: "acc9" });
-  expect(parseRoute("/w/ws1/accounts")).toEqual({ page: "root" });
   expect(parseRoute("/w/ws1/accounts/%E0")).toEqual({ page: "account", workspaceId: "ws1", accountId: "%E0" });
   expect(accountPath("ws 1", "a/b")).toBe("/w/ws%201/accounts/a%2Fb");
 });
@@ -91,4 +90,19 @@ test("the recurrences page sits under its workspace", () => {
   expect(parseRoute("/w/ws1/recurrences/")).toEqual({ page: "recurrences", workspaceId: "ws1" });
   expect(parseRoute("/w/ws%201/recurrences")).toEqual({ page: "recurrences", workspaceId: "ws 1" });
   expect(parseRoute("/w/ws1/recurrences/x")).toEqual({ page: "root" });
+});
+
+test("the accounts management page coexists with the page of one account", () => {
+  expect(parseRoute("/w/abc/accounts")).toEqual({ page: "accounts", workspaceId: "abc" });
+  expect(parseRoute("/w/abc/accounts/")).toEqual({ page: "accounts", workspaceId: "abc" });
+  expect(parseRoute("/w/abc/accounts/acc1")).toEqual({ page: "account", workspaceId: "abc", accountId: "acc1" });
+  expect(parseRoute("/w/a%20b/accounts")).toEqual({ page: "accounts", workspaceId: "a b" });
+  expect(accountsPath("abc")).toBe("/w/abc/accounts");
+  expect(accountsPath("a b")).toBe("/w/a%20b/accounts");
+});
+
+test("the selection parameter does not change the route", () => {
+  // `parseRoute` reads the pathname only: `?a=<id>` and `?p=<id>` are read by the pages.
+  expect(parseRoute(new URL("http://x/w/abc/accounts?a=acc1").pathname)).toEqual({ page: "accounts", workspaceId: "abc" });
+  expect(parseRoute(new URL("http://x/w/abc/payees?p=pay1").pathname)).toEqual({ page: "payees", workspaceId: "abc" });
 });

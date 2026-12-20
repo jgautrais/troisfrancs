@@ -2,7 +2,7 @@
   import { onDestroy, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchAccountList, fetchOperations, setCleared, type CurrentUser, type WorkspaceSummary } from "../lib/api";
-  import { sortAccounts, type Account, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
+  import { sortAccounts, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
   import {
     SECTION_LIMIT,
     applyCleared,
@@ -21,7 +21,7 @@
     type HomeSections,
     type Section,
   } from "../lib/dashboard";
-  import { accountPath } from "../lib/routes";
+  import { accountPath, accountsPath } from "../lib/routes";
   import { localToday } from "../lib/today";
   import { swatchColor } from "../lib/workspace-menu";
   import { latestOnly } from "../lib/latest";
@@ -55,11 +55,8 @@
   import type { CategoryNode } from "../lib/category-manage";
   import type { ToastData } from "../lib/toast";
 
-  /**
-   * `oncreate` opens the account creation dialog and `onedit` the edition of an account: both are
-   * given by the page that hosts the dialog, and do nothing until it exists.
-   */
-  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onedit = () => {}, onpayees = () => {} }: {
+  /** `oncreate` opens the account creation dialog (the empty state): it is given by the page that hosts the dialog, and does nothing until it exists. */
+  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onpayees = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
     /** The `addButton` preference: a floating add button on a phone. */
@@ -67,7 +64,6 @@
     /** Changes whenever the accounts were modified elsewhere: the lists are fetched again, without the loading state. */
     reload?: number;
     oncreate?: () => void;
-    onedit?: (account: Account) => void;
     /** How many payees there are (also after one is created from the selector): the header menu shows it. */
     onpayees?: (count: number) => void;
   } = $props();
@@ -476,7 +472,10 @@
   <div class="home-grid">
   <div class="home-col">
   <section aria-labelledby="accounts-title" class="panel">
-    <h2 id="accounts-title" class="label mb-3">{m.accounts_title()}</h2>
+    <div class="accounts-head">
+      <h2 id="accounts-title" class="label">{m.accounts_title()}</h2>
+      <a class="accounts-manage" href={accountsPath(workspace.id)} aria-label={m.accounts_manage_aria()}>{m.accounts_manage()}</a>
+    </div>
     {#if loaded === null}
       <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
     {:else if loaded === "error"}
@@ -495,7 +494,6 @@
               <span class="dot" style:background-color={swatchColor(a.color)} aria-hidden="true"></span>
               <a class="acct-link" href={accountPath(workspace.id, a.id)}>{a.name}</a>
               <span class="acct-cur">{a.currency}</span>
-              <button type="button" class="acct-edit" aria-label={m.account_edit_aria({ name: a.name })} onclick={() => onedit(a)}>{m.home_edit()}</button>
             </div>
             <Amount value={a.balance} currency={a.currency} size="large" />
             {#if a.projectedBalance !== null}
@@ -508,7 +506,6 @@
         {/each}
       </ul>
       </div>
-      <button type="button" class="btn btn-secondary mt-4" onclick={oncreate}>{m.account_add()}</button>
       <div class="mt-6 flex flex-col gap-2" data-totals>
         <h3 class="label">{m.accounts_totals()}</h3>
         <dl class="acct-ticker">

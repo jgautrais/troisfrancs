@@ -29,11 +29,20 @@ The page of an account shows, between its balances and its list of [transactions
 
 An account without transactions shows a flat line at its opening balance.
 
-## Create, edit and delete
+## The accounts page
 
-A workspace without accounts shows an empty page with a **Create an account** button. Once it has accounts, use **Add an account**. Select **Edit** on an account's row to edit it; its name leads to the page of the account.
+Accounts are managed on their own page. Open the workspace menu in the header and select **Accounts**, the first entry of its **Manage** group (the menu shows how many accounts there are), or select **Manage** next to the title of the accounts on the home page. The page lists the accounts on the left, with their colour, currency and current balance, in alphabetical order, and shows the selected one on the right. The selection is kept in the address of the page (`?a=`), so a reload or a bookmark brings it back; the first account is selected when you open the page, and an account that no longer exists in the address is ignored. On a phone, the list and the detail take turns, with a back button. The counter at the top of the list, for example "3/50", shows how many accounts the workspace holds out of the 50 it allows.
 
-The currency of a new account is the one of the last account you created in the workspace, or EUR for the first one. The currency picker lists EUR, USD, GBP, CHF, CAD and JPY first, then every other currency, with a search field.
+- **New account.** Type a name above the list and select **Add**. The new account takes the first colour you do not use yet, the currency of the last account you created in the workspace (EUR for the first one) and an opening balance of 0, and it is selected: change the rest in its detail.
+- **Name.** Edit it in the **Name** section and select **Save**.
+- **Colour.** Choose one: it is saved at once.
+- **Currency.** Choose one in the list: it is saved at once. The list shows EUR, USD, GBP, CHF, CAD and JPY first, then every other currency, with a search field. Once the account has [transactions](/transactions/#the-currency-of-an-account) the currency is shown with a note and can no longer be changed.
+- **Opening balance.** Enter the amount, then select **Save**.
+- **Delete.** See [Deletion is permanent](#deletion-is-permanent).
+
+The title of the detail has a link, **See the transactions**, to the page of the account, which lists its transactions.
+
+A workspace without accounts shows, on its home page, an empty state with a **Create an account** button. It opens a dialog with the four fields (name, colour, currency, opening balance), so that the first account is complete from the start. Every other account is created and edited on the accounts page; the home page only lists them.
 
 ## Enter an amount
 
@@ -70,7 +79,7 @@ Under the list, troisfrancs shows one total per currency. It never converts: an 
 
 ## Change the currency of an account
 
-You can change the currency of an account in the edit dialog, as long as it has no [transactions](/transactions/#the-currency-of-an-account): the currency is locked from the first one. **Nothing is converted**: the same number is read in the new currency, so 1,250.00 EUR becomes 1,250.00 USD, and 1250 JPY becomes 12.50 EUR. The dialog reminds you of this. When the new currency has fewer decimals, the number is read as written in the smallest unit: check the opening balance after the change.
+You can change the currency of an account in its detail on the accounts page, as long as it has no [transactions](/transactions/#the-currency-of-an-account): the currency is locked from the first one. **Nothing is converted**: the same number is read in the new currency, so 1,250.00 EUR becomes 1,250.00 USD, and 1250 JPY becomes 12.50 EUR. When the new currency has fewer decimals, the number is read as written in the smallest unit: check the opening balance after the change.
 
 ## Limits
 
@@ -80,7 +89,7 @@ You can change the currency of an account in the edit dialog, as long as it has 
 
 ## Deletion is permanent
 
-To delete an account, open it, select **Delete**, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it, its balance and all its [transactions](/transactions/) immediately: there is no trash and no undo. The exception is a [transfer](/transfers/) with another account: see [below](#accounts-with-transfers). You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
+To delete an account, select it on the accounts page, select **Delete** at the bottom of its detail, and retype its name (capital letters do not matter). The button stays disabled while the name differs. Deleting an account removes it, its balance and all its [transactions](/transactions/) immediately: there is no trash and no undo. The exception is a [transfer](/transfers/) with another account: see [below](#accounts-with-transfers). You can delete the last account of a workspace. Restore from a [backup](/operations/) if you deleted one by mistake.
 
 ### Accounts with transfers
 

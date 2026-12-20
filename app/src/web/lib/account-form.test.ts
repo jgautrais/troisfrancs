@@ -5,6 +5,7 @@ import {
   accountPayload,
   defaultCurrency,
   firstUnusedAccountSwatch,
+  newAccountFields,
   validateAccountForm,
   validateAccountName,
 } from "./account-form";
@@ -82,5 +83,13 @@ describe("deletion", () => {
     expect(accountErrorKey("invalid_color")).toBe("account_error_color_invalid");
     expect(accountErrorKey("currency_locked")).toBe("account_error_currency_locked");
     expect(accountErrorKey("boom")).toBe("error_generic");
+  });
+});
+
+describe("newAccountFields", () => {
+  test("first free colour, the last currency used, opening balance 0", () => {
+    expect(newAccountFields("Main", [], null)).toEqual({ name: "Main", color: "blue", currency: "EUR", openingBalance: 0 });
+    expect(newAccountFields("Main", [{ color: "blue" }], "CHF")).toEqual({ name: "Main", color: "teal", currency: "CHF", openingBalance: 0 });
+    expect(newAccountFields("Main", [{ color: "blue" }, { color: "teal" }], undefined).currency).toBe("EUR");
   });
 });

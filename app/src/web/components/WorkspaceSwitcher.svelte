@@ -1,13 +1,13 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
+  import { accountsPath, budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
   import MenuIcon from "./MenuIcon.svelte";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (profile, management page): nothing is marked. */
-  let { workspaces, current, categoryCount = null, payeeCount = null, recurrenceCount = null, budgetCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; budgetCount?: number | null; page?: string } = $props();
+  let { workspaces, current, accountCount = null, categoryCount = null, payeeCount = null, recurrenceCount = null, budgetCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; accountCount?: number | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; budgetCount?: number | null; page?: string } = $props();
 
   let details = $state<HTMLDetailsElement>();
   const sorted = $derived(sortWorkspaces(workspaces));
@@ -66,9 +66,14 @@
         </li>
       {/each}
     </ul>
-    <!-- The "Manage" group: header row, then Categories and Payees (inside a workspace only) and Workspaces. -->
+    <!-- The "Manage" group: header row, then Accounts, Operations, Categories, Payees... (inside a workspace only) and Workspaces. -->
     <div class="menu-group" role="presentation">{m.nav_manage()}</div>
     {#if current}
+      <a href={accountsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "accounts" ? "page" : undefined}>
+        <MenuIcon name="accounts" />
+        <span class="flex-1">{m.nav_accounts()}</span>
+        {#if accountCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.account_menu_count_label({ count: accountCount })}>{accountCount}</span>{/if}
+      </a>
       <a href={operationsPath(current.id)} data-item class="menu-item menu-link border-t border-line">
         <MenuIcon name="operations" />
         <span class="flex-1">{m.nav_operations()}</span>
