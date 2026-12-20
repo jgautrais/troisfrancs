@@ -62,8 +62,10 @@
   <header class="head">
     <span class="swatch" style:background-color={swatchColor(account.color)} aria-hidden="true"></span>
     <h2 class="name">{account.name}</h2>
-    <span class="cur">{account.currency}</span>
-    <a class="link" href={accountPath(workspaceId, account.id)}>{m.account_see_operations()}</a>
+    <div class="meta">
+      <span class="cur">{account.currency}</span>
+      <a class="link" href={accountPath(workspaceId, account.id)}>{m.account_see_operations()}</a>
+    </div>
   </header>
 
   <section class="section" aria-labelledby="account-name-title">
@@ -73,13 +75,13 @@
   </section>
 
   <section class="section">
-    <SwatchPicker name="account-color" legend={m.account_color_label()} value={account.color} onchoose={onrecolor} />
+    <SwatchPicker name="account-color" legend={m.category_section_color()} value={account.color} onchoose={onrecolor} />
   </section>
 
   <section class="section">
     {#if locked}
       <h3 class="label">{m.account_currency_label()}</h3>
-      <p class="fixed" data-testid="account-currency-locked">{account.currency}</p>
+      <p class="locked-value" data-testid="account-currency-locked">{account.currency}</p>
       {#if (operations ?? 0) > 0}<p class="note" role="note">{m.account_currency_locked_note()}</p>{/if}
     {:else}
       <CurrencyPicker id="account-currency" label={m.account_currency_label()} value={account.currency} onchoose={(code) => code !== account.currency && oncurrency(code)} />
@@ -104,15 +106,20 @@
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-4); }
   .swatch { flex: none; width: 1.25rem; height: 1.25rem; border-radius: var(--radius); }
   .name { flex: 1 1 8rem; min-width: 0; margin: 0; font-size: var(--text-2xl); overflow-wrap: anywhere; }
+  .meta { display: contents; }
   .cur { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }
   .link { font-size: var(--text-sm); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
   .link:hover { background: var(--bg-active); }
   .link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .section { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) 0; border-top: 1px solid var(--line-strong); }
   .danger { align-items: flex-start; }
-  .fixed { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
+  .locked-value { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
   .note { margin: 0; font-size: var(--text-sm); color: var(--ink-muted); }
   .balance { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; max-width: 28rem; }
   .balance .btn { align-self: flex-start; }
   .error { margin: 0; font-size: var(--text-sm); color: var(--alert-danger); }
+  @media (max-width: 47.5rem) {
+    .name { flex-basis: calc(100% - 1.25rem - var(--space-3)); }
+    .meta { display: flex; flex: 1 0 100%; align-items: center; gap: var(--space-3); }
+  }
 </style>

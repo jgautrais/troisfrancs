@@ -312,6 +312,10 @@ test.describe.serial("transactions of an account", () => {
     await expect(detail.getByText("The currency can no longer be changed")).toBeVisible();
     await expect(detail.getByRole("combobox", { name: "Currency" })).toHaveCount(0);
     await expect(detail.getByTestId("account-currency-locked")).toHaveText("EUR");
+    // It sits in normal flow, below its label, inside the Currency section (not drawn over it).
+    const labelBox = await detail.getByRole("heading", { name: "Currency" }).boundingBox();
+    const valueBox = await detail.getByTestId("account-currency-locked").boundingBox();
+    expect(valueBox!.y).toBeGreaterThanOrEqual(labelBox!.y + labelBox!.height);
     // The server refuses it as well.
     const [main] = (await accountList(page, workspaceId)).filter((a) => a.name === "Main");
     const res = await page.request.patch(`/api/workspaces/${workspaceId}/accounts/${main.id}`, { data: { currency: "GBP" }, headers: fromApp(page) });

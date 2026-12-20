@@ -89,7 +89,7 @@
       <label class="label flex flex-col gap-2">{m.account_name_label()}
         <input name="name" class="input" bind:value={name} aria-invalid={nameInvalid ? "true" : undefined} autocomplete="off" />
       </label>
-      <SwatchPicker name="account-color" legend={m.account_color_label()} value={color} onchoose={(key) => (color = key)} />
+      <SwatchPicker name="account-color" legend={m.category_section_color()} value={color} onchoose={(key) => (color = key)} />
       <CurrencyPicker id="account-currency" label={m.account_currency_label()} value={currency} onchoose={(code) => (currency = code)} />
       <AmountInput id="account-balance" label={m.account_opening_balance_label()} bind:value={openingBalance} {currency} showEmpty={error === "account_error_balance_empty"} />
     {/if}
