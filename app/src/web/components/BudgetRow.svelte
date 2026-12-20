@@ -11,7 +11,7 @@
    * One Budget of the register (DESIGN.md, "Budgets page"): a grid row (category, tags, limit, consumed, bar, remainder) that opens
    * a panel with the chart of the year and the table of its values. The figures are the API's: nothing is recalculated here.
    */
-  let { row, year, today, open, ontoggle, onedit, href, nested = false }: {
+  let { row, year, today, open, ontoggle, onedit, nested = false }: {
     row: BudgetRow;
     year: number;
     today: string;
@@ -19,8 +19,6 @@
     ontoggle: () => void;
     /** Absent on the home page: a Budget is edited on its page only. */
     onedit?: (opener: HTMLElement) => void;
-    /** The home page: the name is a link to the Budgets page and only the chevron opens the row. */
-    href?: string;
     /** A subcategory Budget whose category Budget is a row of the same list, above it: only then is it indented under it. Else it reads "Category › Subcategory". */
     nested?: boolean;
   } = $props();
@@ -57,15 +55,6 @@
 
 <li class="bitem" data-open={open ? "" : undefined} data-over={row.over ? "" : undefined} data-sub={sub ? "" : undefined} data-nested={nested ? "" : undefined} data-budget={row.budget.id}>
   <div class="brow">
-    {#if href}
-      <div class="br-toggle br-linked">
-        <button type="button" class="chev-btn" aria-expanded={open} aria-controls="{uid}-panel" aria-label={m.budget_toggle_label({ name })} disabled={!row.openable} onclick={ontoggle}><span class="chev" aria-hidden="true"><span class="disclosure" data-open={open ? "" : undefined}></span></span></button>
-        <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
-        <span class="br-name">
-          <a class="br-link" {href}>{@render label()}</a>
-        </span>
-      </div>
-    {:else}
     <button type="button" class="br-toggle" aria-expanded={open} aria-controls="{uid}-panel" disabled={!row.openable} onclick={ontoggle}>
       <span class="chev" aria-hidden="true"><span class="disclosure" data-open={open ? "" : undefined}></span></span>
       <span class="dot" style:background-color={swatchColor(row.target.swatch)} aria-hidden="true"></span>
@@ -73,7 +62,6 @@
         {@render label()}
       </span>
     </button>
-    {/if}
     <span class="br-tags">
       <span class="tag">{yearly ? m.budget_period_year() : m.budget_period_month()}</span>
       <span class="tag">{currency}</span>
@@ -145,12 +133,6 @@
   .brow { position: relative; display: grid; grid-template-columns: var(--budget-cols); align-items: center; column-gap: var(--space-3); min-height: 2.75rem; padding: var(--space-1) var(--space-2); }
   .brow:hover { background: var(--bg-active); }
   .br-toggle { display: flex; align-items: flex-start; gap: var(--space-1); width: 100%; min-width: 0; min-height: 2.75rem; padding: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--ink); text-align: left; cursor: pointer; background: transparent; border: 0; }
-  .br-linked { cursor: default; }
-  .chev-btn { display: grid; flex: none; place-items: start center; width: 2.75rem; height: 2.75rem; margin-left: -0.625rem; padding: 0; color: inherit; cursor: pointer; background: transparent; border: 0; }
-  .chev-btn:disabled { cursor: default; }
-  .chev-btn:focus-visible, .br-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .br-link { color: var(--ink); text-decoration: none; }
-  .br-link:hover { text-decoration: underline; text-underline-offset: 2px; }
   .br-toggle:disabled { cursor: default; }
   .br-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   /* 2.5rem high: the triangle is centred on the first line of the name and on the dot (both 1.25rem from the top), not on the 2.75rem row. */

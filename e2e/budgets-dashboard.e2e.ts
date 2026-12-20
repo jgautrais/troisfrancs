@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // The Budgets section of the home page: absent without an active Budget, after "Accounts", grouped by currency, closed and
-// open card, link to the Budgets page, no overflow at 390 px. Runs after auth.e2e.ts (name order).
+// open card (the name cell toggles it), the link to the Budgets page, no overflow at 390 px. Runs after auth.e2e.ts (name order).
 const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
 const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -69,13 +69,27 @@ test("the section is absent without an active Budget, then groups the cards by c
     await expect(long.locator(".meter[data-over]")).toBeVisible();
     await expect(section.getByRole("combobox")).toHaveCount(0);
 
-    // Open the card: the chart of the year, without leaving the page.
-    await long.getByRole("button", { name: /Show the year/ }).click();
+    // The whole name cell is one toggle: it opens and closes the card without leaving the page.
+    const toggle = long.getByRole("button", { name: /A very long category name/ });
+    const url = page.url();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(long.getByRole("link")).toHaveCount(0);
+    await long.locator(".br-name").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(long.getByRole("region", { name: /A very long category name/ })).toBeVisible();
     await expect(long.getByRole("img").first()).toBeVisible();
+    expect(page.url()).toBe(url);
+    await long.locator(".br-name").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(long.getByRole("region")).toHaveCount(0);
+    expect(page.url()).toBe(url);
+    // The triangle does the same.
+    await long.locator(".disclosure").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(page.url()).toBe(url);
 
-    // The title leads to the Budgets page.
-    await long.getByRole("link", { name: /A very long category name/ }).click();
+    // "All Budgets" is the only link to the Budgets page.
+    await section.getByRole("link", { name: /All Budgets/ }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/budgets$`));
   } finally {
     await context.close();
@@ -95,7 +109,7 @@ test("390 px: no horizontal overflow with a long label, card open", async ({ bro
     await page.waitForLoadState("networkidle");
     const card = page.locator('[data-section="budgets"] li.bitem');
     await expect(card).toBeVisible();
-    await card.getByRole("button", { name: /Show the year/ }).click();
+    await card.getByRole("button").click();
     await expect(card.getByRole("region")).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);

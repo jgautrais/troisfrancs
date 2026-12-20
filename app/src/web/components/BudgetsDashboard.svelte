@@ -64,7 +64,7 @@
           <h3 class="bcur">{group.currency}</h3>
           <BudgetTable label={m.home_budgets_list_label({ currency: group.currency, count: group.rows.length })}>
             {#each group.rows as row (row.budget.id)}
-              <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} href={budgetsPath(workspaceId)} nested={nested.has(row.budget.id)} />
+              <BudgetRow {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} nested={nested.has(row.budget.id)} />
             {/each}
           </BudgetTable>
         </div>

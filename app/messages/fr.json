@@ -854,7 +854,6 @@
   "home_budgets_retry": "Réessayer",
   "home_budgets_all": "Tous les Budgets →",
   "home_budgets_list_label": "Budgets actifs en {currency} : {count}",
-  "budget_toggle_label": "Afficher l'année du Budget {name}",
   "budget_line_text": "Budget {name} · reste {remaining} sur {limit}",
   "budget_line_text_year": "Budget {name} · reste {remaining} sur l'enveloppe {limit}",
   "budget_line_tag": "Budget",
