@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "better-auth": "^1.7.28",
+    "d3-sankey": "^0.12.3",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",
     "drizzle-orm": "^0.45.4",
@@ -26,6 +27,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.0.0",
     "@types/bun": "latest",
+    "@types/d3-sankey": "^0.12.5",
     "@types/d3-scale": "^4.0.9",
     "@types/d3-shape": "^3.2.0",
     "@typescript/native": "npm:typescript@7",
