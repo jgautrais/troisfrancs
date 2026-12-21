@@ -1,12 +1,16 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchSummary } from "../lib/summary-api";
   import { fetchCategories } from "../lib/categories-api";
   import { drillHref, type Drill } from "../lib/summary-drill";
-  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
+  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileFlow, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
   import { swatchColor } from "../lib/workspace-menu";
   import BudgetMark from "./BudgetMark.svelte";
   import SummaryBalance from "./SummaryBalance.svelte";
+  import SummaryChartTabs from "./SummaryChartTabs.svelte";
+  import SummaryFlow from "./SummaryFlow.svelte";
+  import type { SummaryData } from "../lib/summary-flow";
   import { latestOnly } from "../lib/latest";
   import SelectMenu from "./SelectMenu.svelte";
   import { currentLocale } from "../lib/current-locale.svelte";
@@ -36,11 +40,15 @@
   let { workspaceId, nav, accounts, today, refreshKey = 0, onnav }: { workspaceId: string; nav: SummaryNav; accounts: readonly { id: string; name: string; color: string; currency: string }[] | null; today: string; refreshKey?: number; onnav: (nav: SummaryNav, replace?: boolean) => void } = $props();
 
   const currentYear = $derived(Number(today.slice(0, 4)));
-  const wanted = $derived(periodMonths(nav.period, today));
+  /** A primitive of its own: the months below keep their identity when only the chart tab or the flow month of `nav` changes. */
+  const period = $derived(nav.period);
+  const wanted = $derived(periodMonths(period, today));
   const bounds = $derived(periodBounds(wanted));
   const locale = $derived(currentLocale.value);
 
   let table = $state<SummaryTable | "error" | null>(null);
+  /** What the table was built from: the Money flow chart draws from the same rows, transfers and categories. */
+  let flowData = $state<Omit<SummaryData, "accounts"> | null>(null);
   /** The months of the table on screen: those of its answer, not yet those of a period being loaded. */
   let months = $state<string[]>([]);
   /** The currency of the table, and what the workspace offers: from the last answer. */
@@ -57,9 +65,12 @@
   let open = $state<Record<string, boolean>>({});
   const next = latestOnly();
 
+  /** What the table depends on: the chart tab and the month of the flow do not ask for the answer again. */
+  const dataKey = $derived(JSON.stringify([nav.period, nav.currency, nav.accounts]));
   $effect(() => {
     const id = workspaceId;
-    const asked = nav;
+    void dataKey;
+    const asked = untrack(() => nav);
     const list = wanted;
     const { from, to } = bounds;
     void refreshKey;
@@ -87,11 +98,18 @@
         months = list;
         try {
           table = buildSummary(answer.rows, tree.categories, list, answer.transfers, known ?? []);
+          flowData = { rows: answer.rows, transfers: answer.transfers, tree: tree.categories };
         } catch {
           // A total out of the safe integer range: no figure rather than a wrong one.
           table = "error";
         }
       });
+  });
+
+  // The month of the Money flow chart belongs to the period: otherwise the whole period, and the address loses it.
+  $effect(() => {
+    const kept = reconcileFlow(nav, wanted);
+    if (kept !== nav) onnav(kept, true);
   });
 
   const monthName = (month: string) =>
@@ -130,6 +148,16 @@
   /** The menus follow the address (back button, fallback to the default), also after the person changed them. */
   const periodOptions = $derived([...years.map((y) => ({ value: String(y), label: String(y) })), { value: "12m", label: m.summary_period_rolling() }]);
   const currencyOptions = $derived(facets.currencies.map((c) => ({ value: c.currency, label: c.currency })));
+  const chart = $derived(nav.chart === "flow" ? "flow" : "balance");
+  const flowMonth = $derived(nav.flow && months.includes(nav.flow) ? nav.flow : null);
+  function chooseChart(value: "balance" | "flow") {
+    const { chart: _chart, flow: _flow, ...rest } = nav;
+    onnav(value === "flow" ? { ...rest, chart: "flow" } : rest);
+  }
+  function chooseFlowMonth(month: string | null) {
+    const { flow: _flow, ...rest } = nav;
+    onnav(month ? { ...rest, flow: month } : rest);
+  }
   function choosePeriod(value: string) {
     const period = value === "12m" ? "rolling" : Number(value) === currentYear ? null : Number(value);
     onnav({ ...nav, period });
@@ -224,10 +252,19 @@
     {/if}
   </div>
   {#if table !== null && table !== "error" && months.length > 0 && chartAccounts.length > 0}
-    <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
-    {#if partial.size > 0 && horizon}
-      <p class="mt-2 text-xs text-ink-muted" data-note="balance-horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
-    {/if}
+    <SummaryChartTabs {chart} onchoose={chooseChart}>
+      {#snippet balance()}
+        <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
+        {#if partial.size > 0 && horizon}
+          <p class="mt-2 text-xs text-ink-muted" data-note="balance-horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
+        {/if}
+      {/snippet}
+      {#snippet flow()}
+        {#if flowData}
+          <SummaryFlow {workspaceId} data={{ ...flowData, accounts: accounts ?? [] }} {months} month={flowMonth} currency={chartCurrency} accounts={chartAccounts} selection={nav.accounts} onmonth={chooseFlowMonth} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
+        {/if}
+      {/snippet}
+    </SummaryChartTabs>
   {/if}
   <p class="home-help">{m.summary_help()}</p>
   {#if hasEstimated}

@@ -5,6 +5,8 @@ import {
   accountPeriodSearch,
   parseAccountPeriod,
   chooseCurrency,
+  flowMonthSteps,
+  reconcileFlow,
   offeredYears,
   parseSummaryNav,
   periodBounds,
@@ -157,4 +159,37 @@ test("the months of an Account period: this month and the next, the Summary's 12
   expect(accountPeriodMonths(2025, "2026-12-17")).toEqual(periodMonths(2025, "2026-12-17"));
   expect(periodBounds(accountPeriodMonths("short", "2026-12-17"))).toEqual({ from: "2026-12-01", to: "2027-01-31" });
   expect(periodBounds(accountPeriodMonths("short", "2028-01-10"))).toEqual({ from: "2028-01-01", to: "2028-02-29" });
+});
+
+test("the Flow tab and its month are in the address; Balance and the whole period have no parameter", () => {
+  expect(parseSummaryNav("?chart=flow")).toEqual({ period: null, currency: "", accounts: [], chart: "flow" });
+  expect(parseSummaryNav("?chart=flow&flow=2026-03")).toEqual({ period: null, currency: "", accounts: [], chart: "flow", flow: "2026-03" });
+  expect(summaryNavSearch({ ...DEFAULT_NAV, chart: "flow" })).toBe("?chart=flow");
+  expect(summaryNavSearch({ ...DEFAULT_NAV, chart: "flow", flow: "2026-03" })).toBe("?chart=flow&flow=2026-03");
+  const nav: SummaryNav = { period: 2025, currency: "USD", accounts: ["a1"], chart: "flow", flow: "2025-11" };
+  expect(parseSummaryNav(summaryNavSearch(nav))).toEqual(nav);
+});
+
+test("an unknown chart or month is ignored; a month without the Flow tab is dropped", () => {
+  for (const search of ["?chart=other", "?chart=", "?chart=Flow", "?flow=2026-03"]) expect(parseSummaryNav(search)).toEqual(DEFAULT_NAV);
+  for (const flow of ["2026-13", "2026-00", "2026-3", "26-03", "abc", ""]) expect(parseSummaryNav(`?chart=flow&flow=${flow}`)).toEqual({ ...DEFAULT_NAV, chart: "flow" });
+  expect(summaryNavSearch({ ...DEFAULT_NAV, flow: "2026-03" })).toBe("");
+});
+
+test("a month the period no longer holds goes back to the whole period", () => {
+  const months = periodMonths(2026, "2026-06-01");
+  const nav: SummaryNav = { period: 2026, currency: "", accounts: [], chart: "flow", flow: "2026-03" };
+  expect(reconcileFlow(nav, months)).toBe(nav);
+  expect(reconcileFlow({ ...nav, period: 2025 }, periodMonths(2025, "2026-06-01"))).toEqual({ period: 2025, currency: "", accounts: [], chart: "flow" });
+  expect(reconcileFlow({ ...nav, period: "rolling" }, periodMonths("rolling", "2027-06-15"))).not.toHaveProperty("flow");
+  const none: SummaryNav = { ...nav, flow: undefined };
+  expect(reconcileFlow(none, months)).toBe(none);
+});
+
+test("the arrows of the month selector step through the period and stop at its ends", () => {
+  const months = periodMonths(2026, "2026-06-01");
+  expect(flowMonthSteps(null, months)).toEqual({ canPrevious: false, previous: null, canNext: true, next: "2026-01" });
+  expect(flowMonthSteps("2026-01", months)).toEqual({ canPrevious: true, previous: null, canNext: true, next: "2026-02" });
+  expect(flowMonthSteps("2026-05", months)).toEqual({ canPrevious: true, previous: "2026-04", canNext: true, next: "2026-06" });
+  expect(flowMonthSteps("2026-12", months)).toEqual({ canPrevious: true, previous: "2026-11", canNext: false, next: null });
 });

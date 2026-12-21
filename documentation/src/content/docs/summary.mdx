@@ -19,7 +19,7 @@ The Summary is a table on the home page of a [workspace](/workspaces/), under th
 
 ## Balance over time
 
-Above the table, the Summary draws the **balance over time** of your accounts, day by day, over the same months as the table: for the last 12 months, from the first day of the first month to the end of the current one, so the right of the chart is in the future; for a year, from 1 January to 31 December. It always follows the **Period** and **Currency** menus and the accounts shown in its list: change one and the chart and the table change together. The address stays the only place those choices live. The line at 0 is drawn darker than the other horizontal lines, and any part of a line (an account or the total) that is below 0 is red, so a negative balance is visible at a glance; the text summary of the chart also names the first day each line goes below 0.
+Above the table, the **Balance** tab (the one open by default) draws the **balance over time** of your accounts, day by day, over the same months as the table: for the last 12 months, from the first day of the first month to the end of the current one, so the right of the chart is in the future; for a year, from 1 January to 31 December. It always follows the **Period** and **Currency** menus and the accounts shown in its list: change one and the chart and the table change together. The address stays the only place those choices live. The line at 0 is drawn darker than the other horizontal lines, and any part of a line (an account or the total) that is below 0 is red, so a negative balance is visible at a glance; the text summary of the chart also names the first day each line goes below 0.
 
 - The thick line is the **total** of the accounts counted: every account of the currency, or only those left shown in the list above the chart. Each account also has its own thin line, in its colour, and a shape next to its name so colour is never the only sign.
 - Up to today the line is solid and shows the balance. After today it is dashed and shows the projected balance, with the [Budget remaining](#budget-remaining) of the months to come. A vertical mark says "today".
@@ -30,6 +30,35 @@ Above the table, the Summary draws the **balance over time** of your accounts, d
 - A currency with no transaction is a flat line at the opening balance; a workspace without an account has no chart.
 
 The chart at the very top of the home page (this month and the next, one per currency) has the same list. Select an account there to hide its line or show it again; the total follows. This is local to that chart: it does not change the Summary, and it starts over when you reload the page.
+
+## Money flow
+
+The **Flow** tab, next to **Balance** above the table, shows where the money of the period comes from and where it goes. It follows the **Period** and **Currency** menus and the accounts shown in the list above it, like the table, and it adds up the same figures: past and future transactions, [estimated](#estimated-amounts) amounts and [Budget remaining](#budget-remaining) included. Opening the tab, or going from one month to another, asks for nothing more than the table already loaded. The tab and the month are in the address (`?chart=flow`, then `&flow=2026-03`), so you can share or reload the view; Balance has no parameter. The list of accounts stays above the chart in both tabs, and hiding an account removes it from the flow as well.
+
+Read it from left to right, in four columns:
+
+- **Income**: one bar per income category, and the transfers coming in from accounts that are not shown ("← Savings").
+- **Available**: everything that came in, as a single bar.
+- **Expenses**: one bar per expense category, in the order of the table, and the transfers going out to accounts that are not shown ("→ Savings").
+- **Subcategories** of each expense category. Those under 5 % of their category are grouped into **Others** (when at least two are); select it to unfold them, and select **Fold** to group them again.
+
+Every bar and every ribbon is as thick as its amount. The bar **From savings** appears on the left when more went out than came in over the period: that gap was taken from the accounts that are not shown, or from savings. The bar **Saved** appears on the right when more came in than went out. A hatched bar and its outline mark these two gaps, so colour is never the only sign. Transfers between two accounts shown are left out, as in the table, and without a selection of accounts there is no transfer bar; see [Transfers](#transfers).
+
+### One month
+
+Above the chart, **‹ month ›** restricts the flow to one month of the period. The first entry of the menu is **Whole period** (the default), then the months in full; the arrows go to the previous and next month and stop at the ends of the period. For a month, the bars are the figures of that month in the table. When you change the period for one that does not hold the month, the chart goes back to the whole period and the address loses the month.
+
+### Reading a figure
+
+Point a bar or a ribbon, or select it on a touch screen, to read its amount, its share of the total and its share of its category; a figure that includes planned amounts says "of which X planned". Click a bar (tap it a second time on a touch screen), or press Enter on it, to open the [Transactions](/transactions/) page filtered on that category, subcategory or transfers, with the period or month and the accounts shown. With the keyboard, move through the bars with Tab; Escape hides the reading. A text summary read by screen readers gives the income, the expenses, the gap and the largest expense category, and a **Data** section folded under the chart lists every node and ribbon as two tables, with every subcategory (the grouped ones too).
+
+### On a phone
+
+Under 760 px of width the chart shows two columns at a time. The **Available** bar is on the left and, on the right, its **Expenses**; **sources** switches to the **Income** side. Select a category to open its subcategories (a breadcrumb and the back button return), and select the last level to read its figures in a sheet with a link to the transactions. The side and the open category are not kept in the address, and start over when the period, the month, the currency or the accounts change.
+
+### Nothing to show
+
+With no transaction in the period (or in the month chosen) in the currency shown, the flow says "No operations in this period" in place of the chart; the tabs and the month menu stay.
 
 ## Choosing the period
 
@@ -53,7 +82,7 @@ When the currency of the table has several accounts, the list of accounts above 
 
 If the accounts shown have no transaction in the period, the table shows the empty message and the list stays, so you can change what is shown.
 
-The period, the currency and the accounts shown are kept in the address of the page, so you can share the view, reload it, or come back to it with the back button of your browser. A value the workspace does not know (an unknown year or account, say) is ignored and the default is shown. Which categories are unfolded is not kept.
+The period, the currency, the accounts shown, the chart tab and the month of the flow are kept in the address of the page, so you can share the view, reload it, or come back to it with the back button of your browser. A value the workspace does not know (an unknown year or account, say) is ignored and the default is shown. Which categories are unfolded is not kept.
 
 ## Following a figure
 
@@ -123,4 +152,4 @@ When no transaction falls in the period, the title and the menus stay and the ta
 
 ## What comes later
 
-A free date range and charts are not planned for now.
+A free date range is not planned for now.

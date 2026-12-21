@@ -16,6 +16,10 @@ export interface SummaryNav {
   currency: string;
   /** Ids of the accounts counted, all of the displayed currency when empty (it has no address of its own). */
   accounts: string[];
+  /** The chart under the pickers: absent is the Balance chart (the default), "flow" the Money flow chart. */
+  chart?: "flow";
+  /** The month ("YYYY-MM") the Money flow chart is restricted to; absent: the whole period. Only with `chart: "flow"`. */
+  flow?: string;
 }
 
 export interface SummaryFacets {
@@ -31,11 +35,17 @@ export function parseSummaryNav(search: string): SummaryNav {
   const params = new URLSearchParams(search);
   const period = params.get("period") ?? "";
   const currency = params.get("currency") ?? "";
-  return {
+  const nav: SummaryNav = {
     period: period === ROLLING ? "rolling" : /^\d{4}$/.test(period) ? Number(period) : null,
     currency: /^[A-Z]{3}$/.test(currency) ? currency : "",
     accounts: parseAccounts(params),
   };
+  if (params.get("chart") === "flow") {
+    nav.chart = "flow";
+    const flow = params.get("flow") ?? "";
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(flow)) nav.flow = flow;
+  }
+  return nav;
 }
 
 export function summaryNavSearch(nav: SummaryNav): string {
@@ -43,6 +53,10 @@ export function summaryNavSearch(nav: SummaryNav): string {
   if (nav.period !== null) params.set("period", nav.period === "rolling" ? ROLLING : String(nav.period));
   if (nav.currency !== "") params.set("currency", nav.currency);
   for (const id of nav.accounts) params.append("account", id);
+  if (nav.chart === "flow") {
+    params.set("chart", "flow");
+    if (nav.flow) params.set("flow", nav.flow);
+  }
   const text = params.toString();
   return text ? `?${text}` : "";
 }
@@ -68,6 +82,20 @@ export function periodMonths(period: Period, today: string): string[] {
   return monthsOfYear(period ?? Number(today.slice(0, 4)));
 }
 
+/** The month of the Money flow chart must belong to the period: otherwise the chart goes back to the whole period (and the address loses `flow`). */
+export function reconcileFlow(nav: SummaryNav, months: readonly string[]): SummaryNav {
+  if (nav.flow === undefined || months.includes(nav.flow)) return nav;
+  const { flow: _gone, ...rest } = nav;
+  return rest;
+}
+
+/** The targets of the arrows of the month selector (a month, or null for the whole period) and whether each is enabled. */
+export function flowMonthSteps(flow: string | null | undefined, months: readonly string[]): { canPrevious: boolean; previous: string | null; canNext: boolean; next: string | null } {
+  const at = flow ? months.indexOf(flow) : -1;
+  const next = at + 1 < months.length ? (months[at + 1] ?? null) : null;
+  return { canPrevious: at >= 0, previous: at > 0 ? months[at - 1]! : null, canNext: next !== null, next };
+}
+
 /** The first and last day covered by consecutive months. */
 export function periodBounds(months: readonly string[]): { from: string; to: string } {
   return { from: `${months[0]}-01`, to: endOfMonth(`${months[months.length - 1]}-01`) };
@@ -81,7 +109,7 @@ export function reconcileNav(nav: SummaryNav, facets: SummaryFacets & { recurren
   const period = typeof nav.period === "number" && !offeredYears(facets.years, currentYear, !!facets.recurrenceHorizon).includes(nav.period) ? null : nav.period;
   const known = facets.currencies.some((c) => c.currency === nav.currency);
   const currency = known && nav.currency !== defaultCurrencyOf(facets.currencies) ? nav.currency : "";
-  return { period, currency, accounts: nav.accounts };
+  return { ...nav, period, currency };
 }
 
 interface AccountRef {
