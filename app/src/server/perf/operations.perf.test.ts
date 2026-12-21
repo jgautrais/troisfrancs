@@ -204,9 +204,10 @@ perf(
         ["summary: one year, one currency, one account (its transfers cross the selection)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: [big] }), true],
         ["summary: one year, one currency, three accounts (transfers inside)", () => scope.operations.summary({ from: day(-365), to: day(0), currency: "EUR", accountIds: selection }), true],
         ["summary: one year ahead with the Budget remainders (rows and remainders)", async () => {
-          const [series, remainders] = await Promise.all([scope.operations.summary({ from: day(-30), to: day(335), currency: "EUR" }), projectedRemainders(scope, { today: PERF_TODAY, from: day(-30), to: day(335), currency: "EUR" })]);
+          const [series, remainders] = await Promise.all([scope.operations.summary({ from: day(-30), to: day(335), currency: "EUR", today: PERF_TODAY }), projectedRemainders(scope, { today: PERF_TODAY, from: day(-30), to: day(335), currency: "EUR" })]);
           return withRemainders(series.rows, remainders);
         }, true],
+        ["summary: one year ahead, one account, with the planned part (its transfers cross the selection)", () => scope.operations.summary({ from: day(-30), to: day(335), currency: "EUR", accountIds: [big], today: PERF_TODAY }), true],
         ["table with Budget lines: date desc, page 1, whole workspace", withLines(undefined, { to: day(31) }), true],
         ["table with Budget lines: date asc, page 100, whole workspace", withLines(undefined, { dir: "asc", page: 100, to: day(31) }), true],
         // No upper date: the lines run to the horizon (two calendar years of consumption to read for the yearly Budget): reported only.

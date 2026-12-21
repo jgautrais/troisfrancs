@@ -82,7 +82,7 @@ test("sums exactly per month, category, subcategory and direction, for the asked
   await op(f.a, eur, 1, "2027-01-01");
   await op(f.a, usd, -999, "2026-01-05");
 
-  const res = await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=EUR");
+  const res = await summary(f.a, "from=2026-01-01&to=2026-12-31&currency=EUR&today=2026-12-31");
   expect(res.status).toBe(200);
   const key = (r: any) => `${r.month}|${r.categoryId}|${r.subcategoryId}|${r.direction}`;
   const rows = [...res.body.rows].sort((x: any, y: any) => key(x).localeCompare(key(y)));
@@ -374,4 +374,32 @@ test("the answer carries the horizon of the recurrences while a Schedule is open
   expect(await countRows()).toEqual(before);
   // Isolation: another workspace has no Schedule.
   expect((await summary(f.b, "from=2026-01-01&to=2026-12-31")).body.recurrenceHorizon).toBeNull();
+});
+
+test("each cell carries the part of its sum that is planned (dated after today: future Operations and Occurrences), transfers included; absent when none", async () => {
+  const { f, api, base, account, category, op, summary, transfer } = await fresh();
+  const eur = await account(f.a, "Courant");
+  const savings = await account(f.a, "Livret");
+  const food = await category(f.a, "Courses");
+  await op(f.a, eur, -1000, "2026-06-10", { categoryId: food });
+  await op(f.a, eur, -400, "2026-06-15", { categoryId: food });
+  await op(f.a, eur, -250, "2026-06-16", { categoryId: food, estimated: true });
+  await op(f.a, eur, -70, "2026-07-01", { categoryId: food });
+  await op(f.a, eur, 900, "2026-06-20", { categoryId: food });
+  await transfer(f.a, eur, savings, 300, "2026-06-12");
+  await transfer(f.a, eur, savings, 200, "2026-06-18");
+  const schedule = await api(f.a, "POST", `${base(f.a)}/schedules`, { accountId: eur, amount: -500, startDate: "2026-08-05", frequency: "month", occurrences: 2, description: "Abonnement", categoryId: food });
+  expect(schedule.status).toBe(201);
+  const res = await summary(f.a, `from=2026-06-01&to=2026-08-31&currency=EUR&accountId=${eur}&today=2026-06-15`);
+  const key = (r: any) => `${r.month}|${r.direction}`;
+  expect([...res.body.rows].sort((x: any, y: any) => key(x).localeCompare(key(y)))).toEqual([
+    { month: "2026-06", categoryId: food, subcategoryId: null, direction: "in", total: 900, estimated: 0, planned: 900 },
+    { month: "2026-06", categoryId: food, subcategoryId: null, direction: "out", total: 1650, estimated: 1, planned: 250 },
+    { month: "2026-07", categoryId: food, subcategoryId: null, direction: "out", total: 70, estimated: 0, planned: 70 },
+    { month: "2026-08", categoryId: food, subcategoryId: null, direction: "out", total: 500, estimated: 0, planned: 500 },
+  ]);
+  expect([...res.body.transfers].sort((x: any, y: any) => x.month.localeCompare(y.month))).toEqual([{ month: "2026-06", accountId: savings, total: -500, estimated: 0, planned: -200 }]);
+  // Nothing is after today: no `planned` key.
+  const past = await summary(f.a, `from=2026-06-01&to=2026-06-30&currency=EUR&today=2026-12-31`);
+  expect(past.body.rows.every((r: any) => !("planned" in r))).toBe(true);
 });

@@ -103,9 +103,10 @@ export interface OperationQueries {
    * With `accountIds` (accounts of the workspace, checked by the caller), only the operations of those accounts count.
    * The sides of transfers are never in `rows`: a transfer is neither income nor expense. Those that cross the border of
    * the selection (one side in, the other out) come back as `transfers`; without `accountIds` none does.
-   * Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
+   * With `today`, a cell also carries `planned`: the part of its sum dated after that day (future Operations and Occurrences),
+   * absent when none. Throws a RangeError when a sum leaves the safe integer range: it is never rounded.
    */
-  summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[] }): Promise<SummaryAnswerRows>;
+  summary(query: { from: string; to: string; currency: string; accountIds?: readonly string[]; today?: string }): Promise<SummaryAnswerRows>;
   /** The years with at least one operation (any currency, ascending) and the operation count of each currency (most frequent first). */
   summaryFacets(): Promise<{ years: number[]; currencies: { currency: string; count: number }[] }>;
   /**
@@ -133,6 +134,8 @@ export interface SummaryTransferRow {
   total: number;
   /** How many of the transfer sides summed here are estimated. */
   estimated: number;
+  /** The part of `total` dated after today (signed like `total`); absent when none or when no `today` was given. */
+  planned?: number;
 }
 
 /** One cell of the summary: the absolute sum, in minor units, of the operations of one direction. */
@@ -147,6 +150,8 @@ export interface SummaryRow {
   total: number;
   /** How many of the operations summed here are estimated (the sum itself stays exact). */
   estimated: number;
+  /** The part of `total` dated after today (future Operations and Occurrences); absent when none or when no `today` was given. */
+  planned?: number;
 }
 
 export interface PayeeCounts {
@@ -484,13 +489,13 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       }
       return { before: new Map(before.map((r) => [r.accountId, sumToInteger(r.total)])), days: perAccount };
     },
-    summary: async ({ from, to, currency, accountIds }) => {
+    summary: async ({ from, to, currency, accountIds, today }) => {
       // Grouped on cheap keys (a truncated date, a boolean); the text forms are computed on the few result rows only.
       const month = sql`date_trunc('month', ${operation.date}::timestamp)`;
       const positive = sql`(${operation.amount} > 0)`;
       // The estimated operations are few: their counter comes from a second grouping over the partial indexes on `estimated`,
       // so that the sums above keep the cost they had.
-      const categoryRows = (estimatedOnly: boolean) =>
+      const categoryRows = (only: "estimated" | "planned" | undefined) =>
         db
           .select({
             month: sql<string>`${month}::date::text`,
@@ -511,12 +516,13 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
               accountIds === undefined ? undefined : inArray(operation.accountId, [...accountIds]),
               gte(operation.date, from),
               lte(operation.date, to),
-              estimatedOnly ? eq(operation.estimated, true) : undefined,
+              only === "estimated" ? eq(operation.estimated, true) : undefined,
+              only === "planned" ? gt(operation.date, today!) : undefined,
             ),
           )
           .groupBy(month, operation.categoryId, operation.subcategoryId, positive);
       // Transfers: the sides in the selection whose other side is outside it (with every account selected, none is).
-      const crossingRows = (estimatedOnly: boolean) =>
+      const crossingRows = (only: "estimated" | "planned" | undefined) =>
         accountIds === undefined
           ? Promise.resolve([])
           : db
@@ -533,18 +539,25 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
                   notInArray(counterpart.accountId, [...accountIds]),
                   gte(operation.date, from),
                   lte(operation.date, to),
-                  estimatedOnly ? eq(operation.estimated, true) : undefined,
+                  only === "estimated" ? eq(operation.estimated, true) : undefined,
+                  only === "planned" ? gt(operation.date, today!) : undefined,
                 ),
               )
               .groupBy(month, counterpart.accountId)
-              // Zero nets are dropped from the sums only; an estimated count is looked up by key.
-              .having(estimatedOnly ? undefined : sql`sum(${operation.amount}) <> 0`);
-      const rows = await categoryRows(false);
-      const crossing = await crossingRows(false);
-      const estimatedRows = await categoryRows(true);
-      const estimatedCrossing = await crossingRows(true);
+              // Zero nets are dropped from the sums only; an estimated count or a planned net is looked up by key.
+              .having(only === undefined ? sql`sum(${operation.amount}) <> 0` : undefined);
+      const rows = await categoryRows(undefined);
+      const crossing = await crossingRows(undefined);
+      const estimatedRows = await categoryRows("estimated");
+      const estimatedCrossing = await crossingRows("estimated");
+      // The planned part comes from a third grouping over the operations after today (none to read when today is past the period).
+      const reads = today !== undefined && today < to;
+      const plannedRows = reads ? await categoryRows("planned") : [];
+      const plannedCrossing = reads ? await crossingRows("planned") : [];
       const categoryKey = (r: { month: string; categoryId: string | null; subcategoryId: string | null; positive: boolean }) => `${r.month}|${r.categoryId}|${r.subcategoryId}|${r.positive}`;
       const estimatedByCell = new Map(estimatedRows.map((r) => [categoryKey(r), r.count]));
+      const plannedByCell = new Map(plannedRows.map((r) => [categoryKey(r), Math.abs(sumToInteger(r.total))]));
+      const plannedByNet = new Map(plannedCrossing.map((r) => [`${r.month}|${r.accountId}`, sumToInteger(r.total)]));
       const estimatedByNet = new Map(estimatedCrossing.map((r) => [`${r.month}|${r.accountId}`, r.count]));
       return {
         rows: rows.map((r) => ({
@@ -554,8 +567,9 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           direction: r.positive ? ("in" as const) : ("out" as const),
           total: Math.abs(sumToInteger(r.total)),
           estimated: estimatedByCell.get(categoryKey(r)) ?? 0,
+          ...(plannedByCell.get(categoryKey(r)) ? { planned: plannedByCell.get(categoryKey(r)) } : {}),
         })),
-        transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total), estimated: estimatedByNet.get(`${r.month}|${r.accountId}`) ?? 0 })),
+        transfers: crossing.map((r) => ({ month: r.month.slice(0, 7), accountId: r.accountId, total: sumToInteger(r.total), estimated: estimatedByNet.get(`${r.month}|${r.accountId}`) ?? 0, ...(plannedByNet.get(`${r.month}|${r.accountId}`) ? { planned: plannedByNet.get(`${r.month}|${r.accountId}`) } : {}) })),
       };
     },
     consumption: async ({ from, to, currency, categoryIds, subcategoryIds }) => {

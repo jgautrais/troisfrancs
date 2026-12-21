@@ -144,7 +144,7 @@ test("Summary: the remainder joins the cell of its category or subcategory, tota
   const { status, body } = await summary(f.a);
   expect(status).toBe(200);
   // Bread: 5000 spent + 15000 remainder; Food (no subcategory): the 30000 of the category Budget, with no operation.
-  expect(cell(body.rows, "2026-12", food.id, bread.id)).toEqual({ month: "2026-12", categoryId: food.id, subcategoryId: bread.id, direction: "out", total: 20000, estimated: 1, remainder: 15000 });
+  expect(cell(body.rows, "2026-12", food.id, bread.id)).toEqual({ month: "2026-12", categoryId: food.id, subcategoryId: bread.id, direction: "out", total: 20000, estimated: 1, remainder: 15000, planned: 15000 });
   expect(cell(body.rows, "2026-12", food.id)).toMatchObject({ total: 30000, estimated: 0, remainder: 30000 });
   // Other cells: no remainder, exact sums as before. Past months have none.
   expect(cell(body.rows, "2026-12", fun.id)).toEqual({ month: "2026-12", categoryId: fun.id, subcategoryId: null, direction: "out", total: 700, estimated: 0 });

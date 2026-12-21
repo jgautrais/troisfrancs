@@ -36,10 +36,10 @@ export function summaryRoutes() {
     const empty = { rows: [], transfers: [] };
     const remaindersOf = (currency: string) => projectedRemainders(scope, { today, from, to, currency, accountIds });
     const [facets, series, remainders] = await (async () => {
-      if (asked !== undefined) return Promise.all([operations.summaryFacets(), operations.summary({ from, to, currency: asked, accountIds }), remaindersOf(asked)]);
+      if (asked !== undefined) return Promise.all([operations.summaryFacets(), operations.summary({ from, to, currency: asked, accountIds, today }), remaindersOf(asked)]);
       const facets = await operations.summaryFacets();
       const first = facets.currencies[0]?.currency;
-      return first === undefined ? ([facets, empty, []] as const) : ([facets, ...(await Promise.all([operations.summary({ from, to, currency: first, accountIds }), remaindersOf(first)]))] as const);
+      return first === undefined ? ([facets, empty, []] as const) : ([facets, ...(await Promise.all([operations.summary({ from, to, currency: first, accountIds, today }), remaindersOf(first)]))] as const);
     })();
     // The day up to which the Occurrences exist while a Schedule keeps going past it (the daily refill extends them); null when
     // none does. Only read: the Summary never creates an Occurrence.

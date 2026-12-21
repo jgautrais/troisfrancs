@@ -49,10 +49,12 @@ function expectBalanced(m: FlowModel) {
   const out = m.links.filter((l) => l.source === "available").reduce((a, l) => a + l.amount, 0);
   expect(into).toBe(out);
   expect(into).toBe(m.total);
+  for (const n of m.nodes) expect(n.planned).toBeLessThanOrEqual(n.amount);
   for (const n of m.nodes.filter((n) => n.column === 3)) expect(link(m, `out:${n.categoryId}`, n.id)!.amount).toBe(n.amount);
+  // A ribbon never carries more than its node holds: the subcategories add up to the category, less what rests on the whole category.
   for (const c of m.nodes.filter((n) => n.kind === "expense")) {
     const subs = m.links.filter((l) => l.source === c.id);
-    if (subs.length) expect(subs.reduce((a, l) => a + l.amount, 0)).toBe(c.amount);
+    if (subs.length) expect(subs.reduce((a, l) => a + l.amount, 0)).toBeLessThanOrEqual(c.amount);
   }
 }
 
@@ -100,12 +102,36 @@ test("without subcategory only appears for a category that mixes; none without a
   expect(ids(onlySubs, 3)).toEqual(["sub:c1:c1-Kine"]);
 });
 
-test("a Budget remainder on a whole category lands on 'without subcategory' so ribbons add up", () => {
-  const m = model([row(1, "c1", "c1-Kine", "out", 6000), row(1, "c1", null, "out", 500, { remainder: 500 })]);
-  expect(node(m, "out:c1")!.amount).toBe(6500);
-  expect(node(m, "sub:c1:none")).toMatchObject({ amount: 500, planned: 500 });
-  expect(node(m, "out:c1")!.planned).toBe(500);
+test("a Budget remainder on a whole category stops at the category: no 'without subcategory' made up", () => {
+  const m = model([row(1, "c1", "c1-Kine", "out", 6000), row(1, "c1", null, "out", 500, { remainder: 500, planned: 500 })]);
+  expect(node(m, "out:c1")).toMatchObject({ amount: 6500, planned: 500 });
+  expect(ids(m, 3)).toEqual(["sub:c1:c1-Kine"]);
+  expect(link(m, "out:c1", "sub:c1:c1-Kine")!.amount).toBe(6000);
   expectBalanced(m);
+  // Only a remainder: no subcategory at all.
+  expect(ids(model([row(1, "c1", null, "out", 500, { remainder: 500, planned: 500 })]), 3)).toEqual([]);
+});
+
+test("a category that really mixes keeps 'without subcategory' for its operations only, the remainder staying on the category", () => {
+  const m = model([row(1, "c1", "c1-Kine", "out", 6000), row(1, "c1", null, "out", 4500, { remainder: 500, planned: 700 })]);
+  expect(node(m, "out:c1")).toMatchObject({ amount: 10500, planned: 700 });
+  expect(node(m, "sub:c1:none")).toMatchObject({ amount: 4000, planned: 200 });
+  expectBalanced(m);
+});
+
+test("planned: future Operations and Occurrences of the cell count, the transfers and Available too", () => {
+  const m = model(
+    [row(1, "pay", null, "in", 30000, { planned: 10000 }), row(1, "c1", "c1-Kine", "out", 6000, { planned: 1500 }), row(2, "c2", null, "out", 2000, { planned: 2000 })],
+    {},
+    [{ ...transfer(1, "a1", -800), planned: -300 }, { ...transfer(1, "a2", 900), planned: 900 }],
+  );
+  expect(node(m, "in:pay")!.planned).toBe(10000);
+  expect(node(m, "sub:c1:c1-Kine")!.planned).toBe(1500);
+  expect(node(m, "out:c2")!.planned).toBe(2000);
+  expect(node(m, "transfer-out:a1")).toMatchObject({ amount: 800, planned: 300 });
+  expect(node(m, "transfer-in:a2")).toMatchObject({ amount: 900, planned: 900 });
+  expect(node(m, "available")!.planned).toBe(10900);
+  expect(link(m, "available", "transfer-out:a1")!.planned).toBe(300);
 });
 
 test("without category is last on its side, before the gap nodes and after transfers", () => {
@@ -161,7 +187,7 @@ test("opening Autres puts the children back in display order; 'without subcatego
 });
 
 test("percentages and planned parts are exact", () => {
-  const m = model([row(1, "pay", null, "in", 30000), row(1, "c1", "c1-Dentiste", "out", 1900, { remainder: 600 }), row(1, "c1", "c1-Kine", "out", 100), row(1, "c2", null, "out", 7000)]);
+  const m = model([row(1, "pay", null, "in", 30000), row(1, "c1", "c1-Dentiste", "out", 1900, { remainder: 600, planned: 600 }), row(1, "c1", "c1-Kine", "out", 100), row(1, "c2", null, "out", 7000)]);
   expect(m.total).toBe(30000);
   expect(node(m, "out:c1")).toMatchObject({ amount: 2000, planned: 600, share: 667 });
   expect(node(m, "sub:c1:c1-Dentiste")).toMatchObject({ share: 633, categoryShare: 9500, planned: 600 });
@@ -205,7 +231,12 @@ function dataset(seed: number) {
   for (let i = 0; i < 60; i++) {
     const [c, sub] = keys[next(keys.length)];
     const total = 1 + next(900000) + (next(2) ? 9007199254740 : 0);
-    rows.push(row(1 + next(12), c, sub, next(3) === 0 ? "in" : "out", total, { remainder: next(4) === 0 ? 1 + next(total) : undefined }));
+    rows.push(row(1 + next(12), c, sub, next(3) === 0 ? "in" : "out", total, (() => {
+      const remainder = next(4) === 0 ? 1 + next(total) : undefined;
+      // Planned: the remainder, plus perhaps future operations; never more than the cell holds.
+      const planned = Math.min(total, (remainder ?? 0) + (next(3) === 0 ? next(total) : 0));
+      return { remainder, planned: planned || undefined };
+    })()));
   }
   const transfers = Array.from({ length: 8 }, () => transfer(1 + next(12), next(2) ? "a1" : "a2", (next(2) ? 1 : -1) * (1 + next(500000))));
   return { rows, transfers };
@@ -229,8 +260,12 @@ test("invariants on varied data: inputs = outputs, and ribbons are the table's T
       for (const r of exp.rows) {
         expect(link(m, "available", `out:${r.kind === "none" ? "none" : r.id}`)!.amount).toBe(r.total);
         for (const s of r.subrows.filter((s) => s.kind === "subcategory")) expect(m.full.links.find((l) => l.target === `sub:${r.id}:${s.id}`)!.amount).toBe(s.total);
+        // The ribbons to the subcategories add up to the category less its whole-category Budget remainders (they stop at the category).
+        const whole = rows.filter((x) => ms.includes(x.month) && x.direction === "out" && x.categoryId === r.id && x.subcategoryId === null).reduce((a, x) => a + (x.remainder ?? 0), 0);
+        const subLinks = m.full.links.filter((l) => l.source === `out:${r.id}`);
+        if (subLinks.length) expect(subLinks.reduce((a, l) => a + l.amount, 0)).toBe(r.total - whole);
         const none = r.subrows.find((s) => s.kind === "none");
-        if (none && r.subrows.some((s) => s.kind === "subcategory") && !none.budget) expect(m.full.links.find((l) => l.target === `sub:${r.id}:none`)!.amount).toBe(none.total);
+        if (none && r.subrows.some((s) => s.kind === "subcategory")) expect(m.full.links.find((l) => l.target === `sub:${r.id}:none`)!.amount).toBe(none.total);
       }
       for (const r of t.transfers?.rows ?? []) {
         if (r.total > 0) expect(link(m, `transfer-in:${r.accountId}`, "available")!.amount).toBe(r.total);

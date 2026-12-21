@@ -38,7 +38,7 @@ export interface FlowNode {
   swatch: string | null;
   /** Exact, in minor units, positive. */
   amount: number;
-  /** The part of the amount that is the remainder of Projected Budgets. */
+  /** The part of the amount that is planned: future Operations, Occurrences and Budget remainders. */
   planned: number;
   /** Share of the total (what flows through "Available"), in basis points (1 % = 100), rounded half up. */
   share: number;
@@ -151,19 +151,23 @@ export function buildFlowModel(input: FlowInput): FlowModel {
   const href = (drill: Omit<Drill, "currency" | "accounts" | "month" | "from" | "to">) =>
     months.length === 0 ? null : drillHref(input.workspaceId, { currency: input.currency, accounts: input.selectedAccounts, ...whenDrill, ...drill });
 
-  // The planned part (Budget remainders) of a cell, over the same rows the table keeps.
+  // The planned part of a cell (future Operations, Occurrences, Budget remainders: what the server sends as `planned`), over the
+  // same rows the table keeps. `withoutRemainder` leaves the Budget remainders out (those on a whole Category stop at the Category).
   const known = new Map(input.tree.map((c) => [c.id, c]));
-  const planned = (direction: "in" | "out", category: string | null, subcategory?: string | null) =>
-    sum(
-      rows
-        .filter((r) => {
-          if (r.direction !== direction || r.categoryId !== category) return false;
-          if (category !== null && !known.has(category)) return false;
-          if (r.subcategoryId !== null && (category === null || !known.get(category)!.subcategories.some((s) => s.id === r.subcategoryId))) return false;
-          return subcategory === undefined || r.subcategoryId === subcategory;
-        })
-        .map((r) => r.remainder ?? 0),
-    );
+  const kept = (direction: "in" | "out", category: string | null, subcategory?: string | null) =>
+    rows.filter((r) => {
+      if (r.direction !== direction || r.categoryId !== category) return false;
+      if (category !== null && !known.has(category)) return false;
+      if (r.subcategoryId !== null && (category === null || !known.get(category)!.subcategories.some((s) => s.id === r.subcategoryId))) return false;
+      return subcategory === undefined || r.subcategoryId === subcategory;
+    });
+  const planned = (direction: "in" | "out", category: string | null, subcategory?: string | null, withoutRemainder = false) =>
+    sum(kept(direction, category, subcategory).map((r) => (r.planned ?? 0) - (withoutRemainder ? (r.remainder ?? 0) : 0)));
+  // What rests on a whole Category (a Budget remainder): in no subcategory ribbon.
+  const wholeRemainder = (category: string) => sum(kept("out", category, null).map((r) => r.remainder ?? 0));
+  // The planned part of a transfer node: the planned net, in the direction of the node's total, within what the node holds.
+  const plannedTransfer = (accountId: string, total: number) =>
+    Math.min(Math.abs(total), Math.max(0, Math.sign(total) * sum(transfers.filter((t) => t.accountId === accountId).map((t) => t.planned ?? 0))));
 
   const left: Draft[] = [];
   const right: Draft[] = [];
@@ -190,7 +194,7 @@ export function buildFlowModel(input: FlowInput): FlowModel {
   for (const row of income.rows) left.push(categoryDraft(row, "in"));
   const transferNodes = (table.transfers?.rows ?? []).filter((t) => t.total !== 0);
   for (const t of transferNodes.filter((r) => r.total > 0))
-    left.push({ column: 0, kind: "transfer-in", id: `transfer-in:${t.accountId}`, name: labels.transferIn(t.name), accountId: t.accountId, amount: t.total, href: href({ type: "transfer" }) });
+    left.push({ column: 0, kind: "transfer-in", id: `transfer-in:${t.accountId}`, name: labels.transferIn(t.name), accountId: t.accountId, amount: t.total, planned: plannedTransfer(t.accountId, t.total), href: href({ type: "transfer" }) });
   // "Without category" comes after the transfers on the left: move it behind them.
   const noneLeft = left.findIndex((d) => d.kind === "income" && d.variant === "none");
   if (noneLeft >= 0) left.push(...left.splice(noneLeft, 1));
@@ -215,8 +219,9 @@ export function buildFlowModel(input: FlowInput): FlowModel {
       parentAmount: row.total,
     });
     const full = real.map(make);
-    // What the Category holds beyond its subcategories (operations without one, a Budget remainder on the whole Category).
-    const rest = row.total - sum(real.map((s) => s.total));
+    // What the Category holds beyond its subcategories: its operations without one (the Category mixes). A Budget remainder on the
+    // whole Category stops at the Category: no node is made up for it.
+    const rest = row.total - sum(real.map((s) => s.total)) - wholeRemainder(row.id!);
     if (rest > 0)
       full.push({
         column: 3,
@@ -228,7 +233,7 @@ export function buildFlowModel(input: FlowInput): FlowModel {
         subcategoryId: null,
         swatch: row.swatch,
         amount: rest,
-        planned: planned("out", row.id, null),
+        planned: planned("out", row.id, null, true),
         href: href({ categoryId: row.id, subcategoryId: null, direction: "out" }),
         parentAmount: row.total,
       });
@@ -257,7 +262,7 @@ export function buildFlowModel(input: FlowInput): FlowModel {
     subs.set(draft.id, { grouped, full });
   }
   for (const t of transferNodes.filter((r) => r.total < 0))
-    right.push({ column: 2, kind: "transfer-out", id: `transfer-out:${t.accountId}`, name: labels.transferOut(t.name), accountId: t.accountId, amount: -t.total, href: href({ type: "transfer" }) });
+    right.push({ column: 2, kind: "transfer-out", id: `transfer-out:${t.accountId}`, name: labels.transferOut(t.name), accountId: t.accountId, amount: -t.total, planned: plannedTransfer(t.accountId, t.total), href: href({ type: "transfer" }) });
   const noneRight = right.findIndex((d) => d.kind === "expense" && d.variant === "none");
   if (noneRight >= 0) right.push(...right.splice(noneRight, 1));
 
@@ -267,7 +272,7 @@ export function buildFlowModel(input: FlowInput): FlowModel {
   if (balance > 0) right.push({ column: 2, kind: "saved", id: "saved", name: labels.saved, amount: balance });
 
   const inflow = sum(left.map((d) => d.amount));
-  const available: Draft = { column: 1, kind: "available", id: "available", name: labels.available, amount: inflow, planned: sum(left.filter((d) => d.kind === "income").map((d) => d.planned ?? 0)) };
+  const available: Draft = { column: 1, kind: "available", id: "available", name: labels.available, amount: inflow, planned: sum(left.map((d) => d.planned ?? 0)) };
 
   const build = (pick: "grouped" | "full") => {
     const drafts: Draft[] = [...left, available];

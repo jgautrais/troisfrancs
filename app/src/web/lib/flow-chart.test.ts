@@ -39,7 +39,7 @@ const model = (rows: SummaryApiRow[], over: Partial<FlowInput> = {}, transfers: 
 // Income and expenses, a transfer, "Autres" in Santé (Kine and Optique under 5 %), a planned part.
 const full = [
   row(1, "pay", null, "in", 400000),
-  row(1, "c2", null, "out", 100000, { remainder: 20000 }),
+  row(1, "c2", null, "out", 100000, { remainder: 20000, planned: 20000 }),
   row(1, "c1", "c1-Dentiste", "out", 60000),
   row(1, "c1", "c1-Pharmacie", "out", 38000),
   row(1, "c1", "c1-Kine", "out", 1000),

@@ -12,6 +12,8 @@ export interface SummaryApiRow {
   estimated: number;
   /** The part of `total` that is the remainder of Projected Budgets (computed, no operation behind it); 0 or absent when none. */
   remainder?: number;
+  /** The part of `total` that is planned: dated after today (future Operations, Occurrences) plus the remainder; absent when none. */
+  planned?: number;
 }
 
 /** One cell of the API answer for transfers: the signed net, in minor units, with one account outside the selection in one month. */
@@ -24,6 +26,8 @@ export interface SummaryTransferRow {
   total: number;
   /** How many of the summed transfer sides are estimated. */
   estimated: number;
+  /** The part of `total` dated after today, signed like it; absent when none. */
+  planned?: number;
 }
 
 export type RowKind = "category" | "subcategory" | "none";

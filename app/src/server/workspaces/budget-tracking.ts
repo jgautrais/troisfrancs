@@ -183,12 +183,13 @@ interface SummaryCell {
   direction: "in" | "out";
   total: number;
   estimated: number;
+  planned?: number;
 }
 
 /**
  * The Summary rows with the Budget remainders added to the "out" cell of their category (or subcategory), per month. `total`
  * stays the exact sum in minor units, remainder included; `remainder` is the part of it that comes from Budgets (present on those cells only), so a
- * client can mark the cell. A Budget on a category lands on the cell with no subcategory, as a Budget on a subcategory
+ * client can mark the cell; `planned` (the planned part of the cell: after today, plus the remainder) includes it. A Budget on a category lands on the cell with no subcategory, as a Budget on a subcategory
  * lands on its own; a cell with no operation is created. Nesting is settled upstream (the remainder of a category Budget
  * already excludes those of its Projected subcategory Budgets): no remainder is counted twice.
  */
@@ -206,6 +207,8 @@ export function withRemainders(rows: readonly SummaryCell[], remainders: readonl
     }
     cell.total += rem.amount;
     cell.remainder = (cell.remainder ?? 0) + rem.amount;
+    // A remainder is planned money: it joins the planned part of the cell.
+    cell.planned = (cell.planned ?? 0) + rem.amount;
   }
   return out;
 }

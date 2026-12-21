@@ -42,7 +42,7 @@ const rows = [
   row("c1", "c1-Pharmacie", "out", 28_000),
   row("c1", "c1-Kine", "out", 1_000),
   row("c1", "c1-Optique", "out", 1_000),
-  row("c2", null, "out", 20_000, { remainder: 4_000 }),
+  row("c2", null, "out", 20_000, { remainder: 4_000, planned: 4_000 }),
   row("c3", "c3-Sport", "out", 8_000),
   row("c3", null, "out", 2_000),
 ];
