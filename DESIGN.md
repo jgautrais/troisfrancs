@@ -586,6 +586,92 @@ Written so the implementer does not discover them: (1) the bubble overlays the s
 
 Not yet defined, to settle when a first implementation exists: the exact wording of the "Données" caption and column headers in English, and whether the dashboard chart panel can be collapsed by the user (not in v1).
 
+## Money flow chart
+
+The Flow chart ("Flux", "Money flow"; where it sits is given below): where the money of the Summary comes from and where it goes, as ribbons between nodes. It sits in the Summary next to the Balance chart. It follows the same rules: same tokens, colour never alone, no shadow, no gradient, **no token is added**. Every colour is a token or a Swatch variable (`--swatch-*` through `swatchColor`), never a literal. Strings are given in French, then English where the wording matters. Two forms of one component: a four-column chart from 760px up, a two-column drill-down below.
+
+### What is drawn
+
+- **Four columns, left to right**: income Categories; the node "Disponible" / "Available"; expense Categories; expense Subcategories. Income has no Subcategory column. The layout is d3-sankey's (d3 for the maths, Svelte draws); node width 12px, padding 8px between nodes (11px beyond 12 nodes in a column).
+- **Order of nodes** in a column: by amount, largest first, as the layout sorts them. Left column: income Categories, then Transfers in ("← Livret A", grey), then "Sans catégorie", then "Puisé dans l'épargne" / "From savings" last. Second-to-last column: expense Categories, then Transfers out ("→ Livret A"), then "Sans catégorie", then "Épargné" / "Saved" last. Subcategories follow their Category, largest first, "Sans sous-catégorie" and "Autres" last.
+- **Every ribbon is a total of the Summary table**: the split is by sign, a Category with both directions appears on both sides at its gross amount.
+- **Sans catégorie**: a Category-like node, grey (`--ink-muted`), last on its side. It has no Subcategory.
+- **Sans sous-catégorie**: when a Category mixes Operations with and without Subcategory, a Subcategory node of that name, drawn at 70% opacity. A Category with no Subcategory over the period has no third-column node: its ribbon stops at the Category.
+- **Autres**: Subcategories under **5%** of their Category (of its total over the chart's period) are grouped, **only when at least two** fall under it (a single one stays itself). Same threshold at every width. The node is italic, drawn at 70% opacity, and opens on click (desktop) or from its bottom sheet (mobile): its children replace it, and a chip "Replier" above the chart folds it back. Categories are never grouped. The "Données" table keeps the full detail.
+- **Transfer nodes**: one node per Account that is not selected, `--ink-muted`, labelled "← Livret A" on the left and "→ Livret A" on the right. None when no Account is selected as a filter.
+- **The gap node** ("Puisé dans l'épargne" / "Épargné"): **hatched**, never a flat fill. Pattern of 6px turned 45°: `--bg-card` ground, 2.2px lines in `--ink-muted`; the node has a 1.5px `--ink` outline, and its ribbon uses the same pattern at full opacity (no transparency). Hatching and outline are visible in both themes and in monochrome. Only one of the two exists at a time (the sign of the Balance row).
+- **"Disponible"**: a node filled `--ink`, 12px wide, with its label above it, centred. Ribbons that start or end on it take the colour of the other end.
+
+### Colours
+
+- A Category node and its ribbons use the **Swatch of the Category** (`var(--swatch-<key>)`, see the Balance chart for the 3:1 rule against `--bg-card`); a Subcategory takes the Swatch of its Category. Income Categories use their own Swatch as well.
+- **Ribbons: that Swatch as a stroke at 40% opacity** (`stroke-opacity: .4`), butt caps, over `--bg-card`. Nodes are opaque. While one element is hovered or focused, the ribbons connected to it go to 68% and the others to 10%, the unrelated gap ribbon to 30% and unrelated nodes to 45% fill opacity (`.12s`, only without `prefers-reduced-motion`).
+- **Focus**: a node focused from the keyboard gets a 3px `--focus-ring` stroke.
+- Colour is never alone: the name and the amount are written next to every node, the gap is hatched, "Autres" and "Sans sous-catégorie" are paler.
+
+### Labels
+
+- **Desktop**: to the side of each node, outward (left of the left column, right of the others; the label of a Category sits inside its ribbon area, to the right of the node). Two parts on one line: the **name** (`--font-sans`, medium, 12px, `--ink`, with a 3.5px halo in `--bg-card`) and the **amount** (`--font-mono`, 11px, `--ink-muted`, no decimals, currency symbol). **The percentage of the total** follows the amount ("Logement 18 810 € · 32 %"), on every node of the chart (the bubble adds the % of the Category for a Subcategory). A label that would touch its neighbour (6px gap, 6.4px per character estimate) is dropped; the first and last labels are left-aligned or right-aligned instead of centred at the edges.
+- **X axis, long views (12 months, a year)**: a hairline on the first day of every month, and the **initial of the month** (narrow `Intl` name, "J F M A M J J A S O N D") centred in its month, in `--font-sans`. When the months are too narrow (under 14px each) only every k-th initial is shown. A month cut by the period (under 10 days shown) has no label. The **year** sits on a second row, 13px lower, in mono `--ink-muted`, under the first month of the period and under every January.
+- Dates and month names follow the language of the app (`Intl`), not the browser, as in "Dates".
+
+### Cursor and reading the value
+
+A **vertical bar** (1px `--ink`, the plot height) marks one day. **One intersection dot per series** sits on it: 4.5px radius and 2.5px `--ink` stroke for the total, 3.5px and 2px in the Swatch for an Account; filled with the surface colour (`--bg-card`) on a past day, **hollow** (no fill) on a future day.
+
+- **Pointer**: the bar follows the pointer over the plot, one move per animation frame at most; it disappears when the pointer leaves (unless the chart has the keyboard focus). Cursor `crosshair`.
+- **Keyboard**: the plot is focusable (`tabindex="0"`, `role="group"`, `aria-roledescription` "graphique" / "chart", labelled "Évolution du solde", described by the text summary and a visually hidden help line listing the keys). On focus the bar appears on today (or the nearest day of the period). Left and Right arrows move one day; **PageUp / PageDown** one month (same day of the month, clamped to the month length); **Home / End** the first and last day of the period; **Escape** hides the bar and keeps the focus. Other keys keep their meaning. Focus ring: 2px `--focus-ring`, 2px offset.
+- **Touch**: a **long press of about 300 ms** on the plot activates the bar (a short vibration of 8ms where available), **locks the page scroll while the finger is down** (`touchmove` cancelled, `touch-action: pan-y` otherwise), the bar follows the finger, and everything disappears when the finger is lifted. A swipe that starts before 300 ms, moves more than 9px, or uses a second finger cancels the press and **scrolls the page normally**. The text selection, the callout and the context menu of the long press are suppressed on the plot (`user-select: none`).
+- **Bubble** (the reading), `aria-hidden` because the text for screen readers is separate. It shows: the **date** (short weekday, day, short month, year), the word **"Solde" or "Prévisionnel"** (mono `--text-xs` capitals, `--tracking-label`, `--ink-muted`; "Prévisionnel" italic in `--ink`), the **total** (`--text-sm`, `--ink`, a 1px `--line` rule under it; no total when the series is one line), then **one row per Account** (`--text-xs`: its mark and name on the left, the amount on the right). Surface `--bg-card`, 1px `--ink` border (2px while a finger is down), `--radius`, `--space-2` by `--space-3` padding, width 13.5rem to 16rem, no shadow. Four rules:
+  1. **Above the curves, never on them.** The bubble lives in a band **above the plot area**, reserved there while the bar is active; on a phone it is above the finger. It never covers a line. It does not move the page: it is positioned absolutely over the space above the chart and ignores pointer events.
+  2. **On the side opposite to the bar**, 14px from it: to the right of the bar while the bar is in the left half of the plot, to its left in the right half. It changes side **only when the bar crosses the middle** (no flip at the edge); near an edge it is kept inside the chart, at least 2px from it.
+  3. **Compact on a phone (760px and under)**: date and "Solde" / "Prévisionnel" on one line, the total in bold (semibold) on the next, then the Accounts on **two columns beyond three Accounts** (one column up to three).
+  4. **Intersection dots** on the curves, as above.
+- **Text for screen readers**, separate from the bubble: a polite live region (`role="status"`) rewritten 120ms after each keyboard move: "<date>, Solde, total <amount>, <Account> <amount>, …", amounts in their spoken form ("moins 1 234,56 euros", see "Amounts").
+
+### Legend
+
+A line of Account entries above the chart: the mark and the name, `--text-sm`, `--ink-body`, wrapping, `--space-1` by `--space-4` apart.
+
+- **Clickable everywhere but the Account page** (short chart of the dashboard and Summary chart; none on the Account page, where one line is named by the page). Each entry is a toggle button (`aria-pressed`) that **hides or shows its Account**: compact, with no visible box (mark and name, `--text-sm`, `--ink-body`, `--radius`, `--space-2` side padding, 28px high; on a coarse pointer a pseudo-element grows the hit area to 44px without making the row taller). **Hover**: `--bg-active` background, the name turns `--ink` and is underlined; pointer cursor. Keyboard focus draws the 2px focus ring. **Off**: `--ink-muted`, the name struck through and a hollow mark (never colour alone). **The total follows the Accounts shown** and the y axis refits. **The last Account shown cannot be hidden** (its button is `aria-disabled`, and the live region says "Un compte au moins doit rester affiché."). There is no hint text above the legend.
+- **Dashboard chart**: the choice is local to the chart and **not remembered** (a reload or a change of Accounts resets it).
+- **Summary chart**: the legend **is** the Account filter of the whole Summary (there is no "Comptes" selector). Hiding an Account removes it from the chart, the table, the address (`?account=`, none when every Account is shown) and the drill links, exactly like a selection. The chips list every Account of the Currency, hidden ones in the off state; changing the Currency starts over.
+
+### Places and sizes
+
+All three are the same component (same marks, same bubble, same data table). The plot takes the full width of its container.
+
+| Place | Height | Period | Series |
+|---|---|---|---|
+| Top of the dashboard (short chart) | 160px on a phone (760px and under), 220px above | current month and the next, whole, day by day | total and one line per Account, one chart per Currency, independent of the Summary filters |
+| Summary on the dashboard | 260px | the Summary's period | total of the Accounts shown (legend) and one line each, one Currency (the Summary's) |
+| Account page | 200px | its own selector | one line |
+
+- **Top of the dashboard**: a panel of its own, **full width, the first of the page, above the two columns** (see "Home page layout and sections"), headed by the mono capital label "Évolution du solde". One block per Currency, separated by a 1px `--line` rule: a head (the currency code in mono, the total Balance today in the ticker amount style, and "solde total aujourd'hui" in `--text-xs`, `--ink-muted`; then the clickable legend), the chart, its "Données" fold. Its purpose is the quick look at where things stand, so it is not hidden behind a fold.
+- **Summary**: inside the Summary panel, **above the table**, after the controls (period, Currency) that it follows, so chart and table always show the same months. The period `12m` is the Summary's rolling window: the 11 months before the current one and the current month **to its end** (so the right of the chart is in the future); a year is 1 January to 31 December. Same legend rule as above (clickable). The categories-by-months table is unchanged.
+- **Account page**: in the account panel, **between the row of Balances and the Operations list** (see "Account balances"). A bar above the chart holds the period selector: the `summary-nav` module of the Summary (same options and same model: `12m`, a year with its previous and next buttons) plus the short view `2m`, **the default**, in the address (`?period=2m|12m|<year>`). It does not depend on the "Fin du mois / Fin de l'année" select of the projected balance, nor on the filters of the Operations list.
+- Mobile (760px and under): the panel runs edge to edge as any panel; the chart takes the width minus the panel padding; legend and "Données" wrap.
+
+### Data table and text summary
+
+- **Text summary**: a visually hidden paragraph the plot is described by: the period, then start, end, minimum and maximum of the total (the Account on one line), each with its date for the minimum and the maximum, and the sentence "Les jours après aujourd'hui sont prévisionnels."
+- **"Données"**: a `details` under each chart, closed by default, its summary a 44px row (mono `--text-xs` capitals, `--tracking-label`, `--ink`, a 1px `--line` rule above) labelled "Données", followed by the chevron of the Budget rows ("Name cell": `▸`, aria-hidden, 24px wide, turns 90° when open, the turn eased 0.12s only without `prefers-reduced-motion`), on `--bg-active` under the pointer (the keyboard focus keeps its 2px ring). It holds the alternative of the chart (a real `table`, a `caption` that is visually hidden, `scope="col"` and `scope="row"`), in a scrolling region (`tabindex="0"`, `role="region"`, labelled, 18rem high at most, 1px `--line-strong` border, `--radius`). `--text-xs`, tabular, amounts right-aligned, header row `--bg-sunken` sticky at the top and first column sticky on the left, 1px `--line` rule under every row.
+  - **Short view: one row per day.** Columns: Date, the total (when the series has one), then one per Account. A day after today is italic with the muted tag "(prév.)".
+  - **Long views: one row per month.** Columns: Month; the total at **the end of the month**; the total's **minimum** of the month with the day ("le 12", muted); then the Accounts' balance at the end of the month. A month after the current one is italic with "(prév.)"; the current month, which holds both, is not.
+  - The Summary table is not this table: it stays the table of categories and months.
+
+### Light and dark, contrast, touch
+
+- Tokens follow the theme: nothing is theme-specific here. Check both themes: the Swatch lines keep 3:1 against `--bg-card`, the axis text `--chart-axis` and `--ink-muted` keep 4.5:1, the bubble is `--bg-card` with an `--ink` border (the contrast step is the border, not a shadow).
+- Touch targets are 44px: legend buttons, the period selector buttons, the "Données" summary. The plot is wider than 44px by nature. Nothing relies on hover alone: keyboard and long press give the same reading.
+- No animation, so nothing changes under `prefers-reduced-motion`.
+
+### Settled here, not in the prototype or the notes
+
+Written so the implementer does not discover them: (1) the bubble overlays the space above the chart instead of pushing the page down; (2) a mark-by-rank rule for the four shapes; (3) the one-line series rule and the colour of that line per place; (4) the legend reset when the Currency changes (Summary) or the Accounts list changes (dashboard); (5) `aria-disabled` and the message for the last Account; (6) the flat-line axis: with no Operation the axis spans the value plus or minus one nice step of 10% of it (one major unit at least); (7) a negative amount of the chart (bubble and "Données" table) is in `--amount-over`, like the curve under 0; the other amounts are never colour-coded; (8) the Summary chart is 260px at every width; (9) the legend of the short chart is clickable too, locally; (10) the "Données" fold is closed by default, one per chart. If one of these is wrong, change it here first.
+
+Not yet defined, to settle when a first implementation exists: the exact wording of the "Données" caption and column headers in English, and whether the dashboard chart panel can be collapsed by the user (not in v1).
+
 ## Light and dark
 
 Both themes ship in `design/tokens.css`. Every new token gets both values. Contrast is WCAG AA: 4.5:1 for text, 3:1 for large text and interface parts (field borders, focus ring, icons). Check any new colour pair in both themes.
