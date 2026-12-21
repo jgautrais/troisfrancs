@@ -5,6 +5,8 @@
   import { formatAmount, formatAmountSpoken, currencyDigits } from "../../shared/money";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
+  import AccountLegend from "./AccountLegend.svelte";
+  import AccountMark from "./AccountMark.svelte";
   import {
     LONG_PRESS_MS,
     accountMark,
@@ -23,7 +25,6 @@
     toggleAccount,
     type BalanceAccount,
     type SignRun,
-    type ChartMark,
   } from "../lib/balance-chart";
   import { bubbleLeft, bubbleSide, compactAmount, longAxis, shortAxis, yAxis, zeroY } from "../lib/balance-chart-axis";
 
@@ -316,40 +317,11 @@
   const cols = $derived(view === "long" && !series.hasTotal ? [] : series.accounts);
   const dataRows = $derived(tableRows(view, days, series, today));
   const empty = $derived(n === 0 || accounts.length === 0);
-  const markPath = (kind: ChartMark, c: number, s: number): { rect?: { x: number; y: number; w: number }; circle?: { cx: number; cy: number; r: number }; d?: string } => {
-    const h = s / 2;
-    if (kind === "square") return { rect: { x: c - h, y: c - h, w: s } };
-    if (kind === "circle") return { circle: { cx: c, cy: c, r: h } };
-    if (kind === "triangle") return { d: `M${c},${c - h}L${c + h},${c + h}H${c - h}Z` };
-    return { d: `M${c},${c - h}L${c + h},${c}L${c},${c + h}L${c - h},${c}Z` };
-  };
 </script>
-
-{#snippet mark(kind: ChartMark, color: string, hollow: boolean)}
-  {@const shape = markPath(kind, 6, 10)}
-  <svg class="bc-mark" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false" style:--c={color}>
-    <g class:bc-hollow={hollow}>
-      {#if shape.rect}<rect x={shape.rect.x} y={shape.rect.y} width={shape.rect.w} height={shape.rect.w} rx="1" />
-      {:else if shape.circle}<circle cx={shape.circle.cx} cy={shape.circle.cy} r={shape.circle.r} />
-      {:else}<path d={shape.d} />{/if}
-    </g>
-  </svg>
-{/snippet}
 
 <figure class="bc" class:bc-compact={compact}>
   {#if !empty && legend !== "none"}
-    <ul class="bc-legend">
-      {#each accounts as a, rank (a.id)}
-        {@const off = hidden.has(a.id)}
-        {@const last = !off && series.accounts.length === 1}
-        <li>
-          <button type="button" class="bc-toggle" class:bc-off={off} aria-pressed={!off} aria-disabled={last ? "true" : undefined} onclick={() => toggle(a.id)}>
-            {@render mark(accountMark(rank), swatchColor(a.swatch), off)}
-            <span>{a.name}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <AccountLegend {accounts} {hidden} last={series.accounts.length === 1} ontoggle={toggle} />
   {/if}
 
   {#if !empty}
@@ -364,7 +336,7 @@
         <ul class="bc-rows" class:bc-two={compact}>
           {#each rows.list as r (r.account.id)}
             <li>
-              <span class="bc-name">{@render mark(accountMark(r.rank), swatchColor(r.account.swatch), false)}<span>{r.account.name}</span></span>
+              <span class="bc-name"><AccountMark kind={accountMark(r.rank)} color={swatchColor(r.account.swatch)} /><span>{r.account.name}</span></span>
               <span class="bc-val" class:bc-under={r.value < 0}>{money(r.value)}</span>
             </li>
           {/each}
@@ -524,23 +496,6 @@
   .bc-dot-acc { stroke: var(--c); stroke-width: 2; }
   .bc-dot-total { stroke: var(--c, var(--ink)); stroke-width: 2.5; }
   .bc-dot.bc-future { fill: none; }
-
-  .bc-legend { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-2) calc(-1 * var(--space-2)); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--ink-body); }
-  .bc-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-body); font: inherit; cursor: pointer; max-width: 100%; }
-  .bc-toggle > span:not(.bc-mark) { overflow-wrap: anywhere; text-align: left; text-decoration: underline transparent; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .bc-toggle:hover { background: var(--bg-active); color: var(--ink); }
-  .bc-toggle:hover > span:not(.bc-mark) { text-decoration-color: currentColor; }
-  .bc-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-  .bc-toggle[aria-disabled="true"] { cursor: not-allowed; }
-  .bc-off { color: var(--ink-muted); }
-  .bc-off > span:not(.bc-mark) { text-decoration: line-through; }
-  @media (pointer: coarse) {
-    .bc-toggle::after { content: ""; position: absolute; inset: -8px 0; }
-    .bc-legend { gap: var(--space-2) var(--space-3); }
-  }
-  .bc-mark { flex: none; }
-  .bc-mark g { fill: var(--c); stroke: var(--c); stroke-width: 1.5; }
-  .bc-mark g.bc-hollow { fill: none; }
 
   .bc-bubble { position: absolute; bottom: calc(100% + 4px); z-index: 2; box-sizing: border-box; width: 16rem; max-width: calc(100% - 4px); padding: var(--space-2) var(--space-3); border: 1px solid var(--ink); border-radius: var(--radius); background: var(--bg-card); color: var(--ink); font-size: var(--text-xs); pointer-events: none; }
   .bc-bubble.bc-touch { border-width: 2px; }

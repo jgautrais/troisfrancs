@@ -3,7 +3,7 @@
   import { currentLocale } from "../lib/current-locale.svelte";
   import { flowMonthSteps } from "../lib/summary-nav";
   import { FLOW_DESKTOP_QUERY, flowHasNothing, flowInputOf, type SummaryData } from "../lib/summary-flow";
-  import { swatchColor } from "../lib/workspace-menu";
+  import AccountLegend from "./AccountLegend.svelte";
   import FlowChart from "./FlowChart.svelte";
   import FlowDrill from "./FlowDrill.svelte";
 
@@ -34,6 +34,8 @@
   const steps = $derived(flowMonthSteps(month, months));
   const periodText = $derived(month ? monthLong(month) : `${monthLong(months[0]!)} – ${monthLong(months[months.length - 1]!)}`);
   const shown = $derived(selection.length === 0 ? accounts.map((a) => a.id) : accounts.filter((a) => selection.includes(a.id)).map((a) => a.id));
+  const legendAccounts = $derived(accounts.map((a) => ({ id: a.id, name: a.name, swatch: a.color })));
+  const hiddenAccounts = $derived<ReadonlySet<string>>(new Set(accounts.filter((a) => !shown.includes(a.id)).map((a) => a.id)));
   let live = $state("");
 
   let wide = $state(typeof matchMedia === "function" && matchMedia(FLOW_DESKTOP_QUERY).matches);
@@ -56,17 +58,7 @@
 
 <div class="sf" data-summary-flow>
   {#if accounts.length > 0}
-    <ul class="sf-legend" aria-label={m.flow_accounts_legend()}>
-      {#each accounts as a (a.id)}
-        {@const off = !shown.includes(a.id)}
-        <li>
-          <button type="button" class="sf-toggle" class:sf-off={off} aria-pressed={!off} aria-disabled={!off && shown.length <= 1 ? "true" : undefined} onclick={() => toggle(a.id)}>
-            <span class="sf-mark" class:sf-hollow={off} style:--c={swatchColor(a.color)} aria-hidden="true"></span>
-            <span>{a.name}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <AccountLegend accounts={legendAccounts} hidden={hiddenAccounts} last={shown.length <= 1} label={m.flow_accounts_legend()} ontoggle={toggle} />
   {/if}
   <p class="sr-only" role="status" aria-live="polite">{live}</p>
 
@@ -90,20 +82,6 @@
 
 <style>
   .sf { margin-block: var(--space-4); min-width: 0; }
-  .sf-legend { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-2) calc(-1 * var(--space-2)); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--ink-body); }
-  .sf-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; max-width: 100%; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-body); font: inherit; cursor: pointer; }
-  .sf-toggle > span:last-child { overflow-wrap: anywhere; text-align: left; }
-  .sf-toggle:hover { background: var(--bg-active); color: var(--ink); }
-  .sf-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-  .sf-toggle[aria-disabled="true"] { cursor: not-allowed; }
-  .sf-off { color: var(--ink-muted); }
-  .sf-off > span:last-child { text-decoration: line-through; }
-  .sf-mark { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--c); background: var(--c); }
-  .sf-hollow { background: transparent; }
-  @media (pointer: coarse) {
-    .sf-toggle::after { content: ""; position: absolute; inset: -8px 0; }
-    .sf-legend { gap: var(--space-2) var(--space-3); }
-  }
   .sf-month { display: flex; align-items: stretch; width: fit-content; max-width: 100%; margin-bottom: var(--space-3); border: 1px solid var(--ink); border-radius: var(--radius); }
   .sf-step { width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-lg); cursor: pointer; }
   .sf-step:disabled { color: var(--ink-muted); cursor: not-allowed; }
