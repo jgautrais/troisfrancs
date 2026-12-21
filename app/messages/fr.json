@@ -190,6 +190,8 @@
   "summary_chart_tabs": "Graphique",
   "summary_tab_balance": "Solde",
   "summary_tab_flow": "Flux",
+  "summary_flow_icon": "Afficher {month} dans le Flux",
+  "summary_flow_icon_title": "Afficher ce mois dans le Flux",
   "flow_month_group": "Mois montré dans le flux",
   "flow_month_select": "Mois",
   "flow_month_all": "Toute la période",

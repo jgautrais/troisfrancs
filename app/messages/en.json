@@ -190,6 +190,8 @@
   "summary_chart_tabs": "Chart",
   "summary_tab_balance": "Balance",
   "summary_tab_flow": "Flow",
+  "summary_flow_icon": "Show {month} in Money flow",
+  "summary_flow_icon_title": "Show this month in the Flow chart",
   "flow_month_group": "Month shown in the flow",
   "flow_month_select": "Month",
   "flow_month_all": "Whole period",

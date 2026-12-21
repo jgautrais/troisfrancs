@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchSummary } from "../lib/summary-api";
   import { fetchCategories } from "../lib/categories-api";
   import { drillHref, type Drill } from "../lib/summary-drill";
-  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileFlow, reconcileNav, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
+  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileFlow, reconcileNav, showMonthInFlow, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
   import { swatchColor } from "../lib/workspace-menu";
   import BudgetMark from "./BudgetMark.svelte";
   import SummaryBalance from "./SummaryBalance.svelte";
@@ -158,6 +158,22 @@
     const { flow: _flow, ...rest } = nav;
     onnav(month ? { ...rest, flow: month } : rest);
   }
+  let section = $state<HTMLElement>();
+  /** The icon of a month header: the Flow tab on that month, the chart scrolled into view (not animated under `prefers-reduced-motion`), the focus on the month selector. */
+  async function showInFlow(month: string) {
+    onnav(showMonthInFlow(nav, month));
+    for (let tries = 0; tries < 30; tries++) {
+      await tick();
+      const select = section?.querySelector<HTMLSelectElement>("[data-flow-month]");
+      if (select && select.value === month) {
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        select.closest("[data-summary-flow]")?.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
+        select.focus({ preventScroll: true });
+        return;
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    }
+  }
   function choosePeriod(value: string) {
     const period = value === "12m" ? "rolling" : Number(value) === currentYear ? null : Number(value);
     onnav({ ...nav, period });
@@ -227,13 +243,13 @@
 
 {#snippet cells(line: Line, link: ((at: number | "total") => string) | null, label = "")}
   {#each line.cells as value, i (months[i])}
-    <td class="sum-num" data-month={monthState(months[i], today)} data-estimated={line.marks[i] ? "" : undefined} data-budget={line.budgets[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i], line.budgets[i], label ? `${label}, ${monthLong(months[i])}` : "")}</td>
+    <td class="sum-num" data-month={monthState(months[i], today)} data-flow-on={flowMonth === months[i] ? "" : undefined} data-estimated={line.marks[i] ? "" : undefined} data-budget={line.budgets[i] ? "" : undefined}>{@render cell(value, link ? link(i) : null, line.marks[i], line.budgets[i], label ? `${label}, ${monthLong(months[i])}` : "")}</td>
   {/each}
   <td class="sum-num sum-total" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{@render cell(line.total, link ? link("total") : null, line.estimated, line.budget, label ? `${label}, ${m.summary_total()}` : "")}</td>
   <td class="sum-num sum-avg" data-estimated={line.estimated ? "" : undefined} data-budget={line.budget ? "" : undefined}>{#if line.total === 0}<span class="sum-dash" class:sum-est={line.estimated || line.budget} aria-label={m.summary_empty_cell()}>–</span>{:else}{@const mean = averageMinor(line.total, months.length)}<span class:sum-est={line.estimated || line.budget} title={line.budget ? m.summary_budget_title({ amount: exact(mean) }) : line.estimated ? m.summary_estimated_title({ amount: exact(mean) }) : exact(mean)}>{#if line.budget}<BudgetMark />{/if}{show(mean)}{#if line.estimated}<span class="sr-only">{m.amount_estimated_sr()}</span>{/if}{#if line.budget}<span class="sr-only">{m.amount_budget_sr()}</span>{/if}</span>{/if}</td>
 {/snippet}
 
-<section aria-labelledby="summary-title" data-section="summary" class="panel">
+<section aria-labelledby="summary-title" data-section="summary" class="panel" bind:this={section}>
   <div class="home-sechead">
     <h2 id="summary-title" class="label">{m.summary_title()}</h2>
     <span class="home-count">{cur}</span>
@@ -289,8 +305,13 @@
             <th scope="col" class="sum-name">{m.summary_category_label()}</th>
             {#each months as month, i (month)}
               {@const state = monthState(month, today)}
-              <th scope="col" class="sum-num" data-col={month} data-month={state} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
-                <a class="sum-link sum-link-head" href={href({ month })}>{headLabel(month, i)}</a>
+              <th scope="col" class="sum-num" data-col={month} data-month={state} data-flow-on={flowMonth === month ? "" : undefined} aria-current={state === "current" ? "date" : undefined} title={monthLong(month)}>
+                <span class="sum-headline">
+                  <a class="sum-link sum-link-head" href={href({ month })}>{headLabel(month, i)}</a>
+                  <button type="button" class="sum-flow-icon" data-flow-icon={month} aria-label={m.summary_flow_icon({ month: monthLong(month) })} title={m.summary_flow_icon_title()} onclick={() => showInFlow(month)}>
+                    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M2 4h4c4 0 4 6 8 6h4M2 16h4c4 0 4-6 8-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><rect x="1" y="2" width="2.4" height="4" fill="currentColor" /><rect x="1" y="14" width="2.4" height="4" fill="currentColor" /><rect x="16.6" y="7.5" width="2.4" height="5" fill="currentColor" /></svg>
+                  </button>
+                </span>
                 {#if state !== "past"}<span class="sum-tag">{state === "current" ? m.summary_current() : m.summary_future()}</span>{/if}
                 {#if partial.has(month)}<span class="sum-tag sum-partial" data-beyond-horizon>{m.summary_horizon_tag()}</span>{/if}
               </th>

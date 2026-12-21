@@ -191,3 +191,65 @@ test("the Flow chart follows the currency and the accounts of the Summary; trans
   await expect(page.locator("[data-op]")).toHaveCount(2);
   await context.close();
 });
+
+test("the flow icon of a month header opens the Flow tab on that month and brings the chart into view; the name keeps its link", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Ico Icon", "ico-icon@example.com");
+  const { make, post } = api(page, workspaceId);
+  const year = new Date().getFullYear();
+  const main = await make("accounts", { name: "Main", currency: "EUR", openingBalance: 0 });
+  const health = await make("categories", { name: "Health", swatch: "blue" });
+  await post(main, { amount: 300_000, date: `${year}-01-03` });
+  await post(main, { amount: -1000, date: `${year}-03-05`, categoryId: health });
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const icon = (n: string) => summary.locator(`[data-flow-icon="${year}-${n}"]`);
+  const month = summary.getByRole("combobox", { name: "Month", exact: true });
+  await expect(icon("03")).toBeVisible();
+  const box = await icon("03").boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await expect(icon("03")).toHaveAttribute("aria-label", /^Show March \d{4} in Money flow$/);
+
+  // From the Balance tab; on the whole period nothing is marked.
+  await icon("03").click();
+  await expect(page).toHaveURL(new RegExp(`\\?chart=flow&flow=${year}-03$`));
+  await expect(summary.getByRole("tab", { name: "Flow" })).toHaveAttribute("aria-selected", "true");
+  await expect(month).toHaveValue(`${year}-03`);
+  await expect(month).toBeFocused();
+  await expect(summary.locator("[data-summary-flow]")).toBeInViewport();
+  // The whole column of the month is marked, nothing else.
+  await expect(summary.locator("[data-flow-on]").first()).toBeVisible();
+  const columns = await summary.locator("th[data-flow-on]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.col));
+  expect(columns).toEqual([`${year}-03`]);
+  expect(await summary.locator("tbody td[data-flow-on]").count()).toBeGreaterThan(3);
+
+  // From the Flow tab, on another month: the same result. The keyboard works too.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await icon("01").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`\\?chart=flow&flow=${year}-01$`));
+  await expect(month).toHaveValue(`${year}-01`);
+  await expect(month).toBeFocused();
+  expect(await summary.locator("th[data-flow-on]").count()).toBe(1);
+  await month.selectOption("");
+  await expect(summary.locator("[data-flow-on]")).toHaveCount(0);
+
+  // The name of the month still leads to the operations of that month.
+  await summary.locator(`th[data-col="${year}-03"] a`).click();
+  await expect(page).toHaveURL(new RegExp(`/operations\\?.*${year}-03`));
+
+  // On a phone the icon keeps its 44px zone and the page does not scroll sideways.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/w/${workspaceId}?chart=flow&flow=${year}-03`);
+  await page.waitForLoadState("networkidle");
+  const phone = summary.locator("[data-flow-icon]:visible").first();
+  await expect(phone).toBeVisible();
+  const size = await phone.boundingBox();
+  expect(size!.width).toBeGreaterThanOrEqual(44);
+  expect(size!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});

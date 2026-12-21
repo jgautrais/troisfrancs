@@ -89,6 +89,11 @@ export function reconcileFlow(nav: SummaryNav, months: readonly string[]): Summa
   return rest;
 }
 
+/** The icon of a month header of the table: the Money flow chart of that month, the period, Currency and Accounts kept. The month belongs to the period (it comes from its columns). */
+export function showMonthInFlow(nav: SummaryNav, month: string): SummaryNav {
+  return { ...nav, chart: "flow", flow: month };
+}
+
 /** The targets of the arrows of the month selector (a month, or null for the whole period) and whether each is enabled. */
 export function flowMonthSteps(flow: string | null | undefined, months: readonly string[]): { canPrevious: boolean; previous: string | null; canNext: boolean; next: string | null } {
   const at = flow ? months.indexOf(flow) : -1;

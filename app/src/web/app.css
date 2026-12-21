@@ -841,6 +841,13 @@
   .sum-subtotal th, .sum-subtotal td, .sum-balance th, .sum-balance td { font-weight: 600; border-top: 1px solid var(--line-strong); }
   .sum-table td[data-month="current"], .sum-table th[data-month="current"] { background: var(--bg-active); color: var(--ink); }
   .sum-table td[data-month="future"], .sum-table th[data-month="future"] { background: var(--bg-band); color: var(--ink-muted); }
+  /* The month shown by the Money flow chart: its whole column is marked, and its icon takes the accent. */
+  .sum-table td[data-flow-on], .sum-table th[data-flow-on] { background: var(--bg-active); }
+  .sum-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .sum-flow-icon { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2.75rem; height: 2.75rem; margin-block: calc(-1 * var(--space-2)); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-muted); cursor: pointer; }
+  .sum-flow-icon:hover, .sum-flow-icon:focus-visible { background: var(--bg-active); color: var(--ink); }
+  .sum-flow-icon:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  th[data-flow-on] .sum-flow-icon { color: var(--accent); }
   .sum-tag { display: block; font-size: var(--text-xs); text-transform: none; letter-spacing: normal; color: var(--ink-muted); }
   /* The names cell: a fixed box (dot, and the arrow of a category with subcategories) then the label, both starting on the first line of the label. */
   .sum-cell { display: flex; align-items: flex-start; min-height: 2.75rem; margin-block: calc(-1 * var(--space-2)); }

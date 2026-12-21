@@ -72,7 +72,7 @@
 
   <div class="sf-month" role="group" aria-label={m.flow_month_group()}>
     <button type="button" class="sf-step" aria-label={m.flow_month_prev()} disabled={!steps.canPrevious} onclick={() => onmonth(steps.previous)}>‹</button>
-    <select class="sf-select" aria-label={m.flow_month_select()} value={month ?? ""} onchange={(e) => onmonth(e.currentTarget.value || null)}>
+    <select class="sf-select" data-flow-month aria-label={m.flow_month_select()} value={month ?? ""} onchange={(e) => onmonth(e.currentTarget.value || null)}>
       <option value="">{m.flow_month_all()}</option>
       {#each months as value (value)}<option {value}>{monthLong(value)}</option>{/each}
     </select>

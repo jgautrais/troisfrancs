@@ -7,6 +7,7 @@ import {
   chooseCurrency,
   flowMonthSteps,
   reconcileFlow,
+  showMonthInFlow,
   offeredYears,
   parseSummaryNav,
   periodBounds,
@@ -192,4 +193,15 @@ test("the arrows of the month selector step through the period and stop at its e
   expect(flowMonthSteps("2026-01", months)).toEqual({ canPrevious: true, previous: null, canNext: true, next: "2026-02" });
   expect(flowMonthSteps("2026-05", months)).toEqual({ canPrevious: true, previous: "2026-04", canNext: true, next: "2026-06" });
   expect(flowMonthSteps("2026-12", months)).toEqual({ canPrevious: true, previous: "2026-11", canNext: false, next: null });
+});
+
+test("the icon of a month header opens the Flow tab on that month and keeps period, currency and accounts", () => {
+  const balance: SummaryNav = { period: 2025, currency: "USD", accounts: ["a", "b"] };
+  const shown = showMonthInFlow(balance, "2025-03");
+  expect(shown).toEqual({ period: 2025, currency: "USD", accounts: ["a", "b"], chart: "flow", flow: "2025-03" });
+  expect(summaryNavSearch(shown)).toBe("?period=2025&currency=USD&account=a&account=b&chart=flow&flow=2025-03");
+  // From the Flow tab, on another month or the whole period: the same result.
+  expect(showMonthInFlow({ ...balance, chart: "flow", flow: "2025-07" }, "2025-03")).toEqual(shown);
+  expect(showMonthInFlow({ ...balance, chart: "flow" }, "2025-03")).toEqual(shown);
+  expect(showMonthInFlow(DEFAULT_NAV, "2026-01")).toEqual({ period: null, currency: "", accounts: [], chart: "flow", flow: "2026-01" });
 });
