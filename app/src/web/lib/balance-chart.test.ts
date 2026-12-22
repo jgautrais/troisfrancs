@@ -74,18 +74,18 @@ describe("accountMark", () => {
 
 describe("past and future", () => {
   const days = run("2026-12-01", 10); // 12-01 .. 12-10
-  test("today inside: solid up to today, dashed from today", () => {
-    expect(splitPastFuture(days, "2026-12-04")).toEqual({ solid: [0, 3], dashed: [3, 9] });
+  test("today inside: solid up to today, faint from today", () => {
+    expect(splitPastFuture(days, "2026-12-04")).toEqual({ solid: [0, 3], future: [3, 9] });
   });
-  test("wholly past: no dashes", () => {
-    expect(splitPastFuture(days, "2026-12-10")).toEqual({ solid: [0, 9], dashed: null });
-    expect(splitPastFuture(days, "2027-01-01")).toEqual({ solid: [0, 9], dashed: null });
+  test("wholly past: no future part", () => {
+    expect(splitPastFuture(days, "2026-12-10")).toEqual({ solid: [0, 9], future: null });
+    expect(splitPastFuture(days, "2027-01-01")).toEqual({ solid: [0, 9], future: null });
   });
-  test("wholly future: all dashed", () => {
-    expect(splitPastFuture(days, "2026-11-30")).toEqual({ solid: null, dashed: [0, 9] });
+  test("wholly future: all future", () => {
+    expect(splitPastFuture(days, "2026-11-30")).toEqual({ solid: null, future: [0, 9] });
   });
-  test("today on the first day: solid is a single day, dashes follow", () => {
-    expect(splitPastFuture(days, "2026-12-01")).toEqual({ solid: [0, 0], dashed: [0, 9] });
+  test("today on the first day: solid is a single day, the faint line follows", () => {
+    expect(splitPastFuture(days, "2026-12-01")).toEqual({ solid: [0, 0], future: [0, 9] });
   });
   test("isFuture is strict after today", () => {
     expect(isFuture("2026-12-04", "2026-12-04")).toBe(false);

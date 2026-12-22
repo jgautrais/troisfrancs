@@ -52,18 +52,18 @@ export function toggleAccount(hidden: ReadonlySet<string>, id: string, allIds: r
 export const isFuture = (day: string, today: string) => day > today;
 
 /**
- * Index ranges (inclusive) of the solid and the dashed part: solid up to today, dashed from today on, the two joined on today.
+ * Index ranges (inclusive) of the solid and the future part: solid up to today, faint from today on, the two joined on today.
  * `null` when the part does not exist (a period wholly past or wholly future).
  */
-export function splitPastFuture(days: readonly string[], today: string): { solid: [number, number] | null; dashed: [number, number] | null } {
+export function splitPastFuture(days: readonly string[], today: string): { solid: [number, number] | null; future: [number, number] | null } {
   const last = days.length - 1;
   let past = -1;
   days.forEach((d, i) => {
     if (d <= today) past = i;
   });
-  if (past < 0) return { solid: null, dashed: [0, last] };
-  if (past === last) return { solid: [0, last], dashed: null };
-  return { solid: [0, past], dashed: [past, last] };
+  if (past < 0) return { solid: null, future: [0, last] };
+  if (past === last) return { solid: [0, last], future: null };
+  return { solid: [0, past], future: [past, last] };
 }
 
 /** Index of the "today" marker: only when today lies strictly inside the period. */

@@ -30,7 +30,7 @@
 
   /**
    * The Balance chart: the Balance of one or more Accounts day by day, in minor units of one Currency. One thick line for the
-   * total (the sum of the Accounts shown), a thin one per Account, solid up to `today` and dashed after it. Reading: a bar that follows
+   * total (the sum of the Accounts shown), a thin one per Account, solid up to `today` and the same line, fainter, after it. Reading: a bar that follows
    * the pointer, the arrow keys or a long press, and a bubble above the plot. The same data is a text summary and a "Data" table.
    * The part of a curve under 0 is drawn in the alert colour, and the line at 0 is marked. The container gives the width. No colour literal: tokens and Swatch variables only. See DESIGN.md, "Balance chart".
    */
@@ -41,7 +41,7 @@
     days: readonly string[];
     /** The Accounts, in the order of the Accounts list (that order gives the marks); each `values` has one entry per day. */
     accounts: readonly BalanceAccount[];
-    /** The day the Balance stops being known: up to it the line is solid, after it dashed. */
+    /** The day the Balance stops being known: up to it the line is full, after it fainter. */
     today: string;
     currency: string;
     /** `short`: 2 months, one tick per Monday, 0 not forced, one row per day. `long`: 12 months or a year, 0 always shown, one row per month. */
@@ -104,7 +104,7 @@
   const marker = $derived(todayMarker(days, today));
 
   type Piece = { d: string; negative: boolean };
-  type Path = { id: string; solid: Piece[]; dashed: Piece[]; width: number; color: string; dash: string };
+  type Path = { id: string; solid: Piece[]; future: Piece[]; width: number; color: string };
   /** The part `range` of a series as paths, cut where it crosses 0: one piece per side of the line at 0. */
   function piecesOf(values: readonly number[], range: [number, number] | null): Piece[] {
     if (!range || !yOf) return [];
@@ -116,17 +116,16 @@
     }));
   }
   const paths = $derived.by((): Path[] => {
-    const make = (id: string, values: readonly number[], w: number, color: string, dash: string): Path => ({
+    const make = (id: string, values: readonly number[], w: number, color: string): Path => ({
       id,
       solid: piecesOf(values, split.solid),
-      dashed: piecesOf(values, split.dashed),
+      future: piecesOf(values, split.future),
       width: w,
       color,
-      dash,
     });
-    if (single) return [make(single.account.id, single.account.values, 2.25, singleLine === "account" ? swatchColor(single.account.swatch) : "var(--chart-1)", singleLine === "account" ? "5 4" : "6 4")];
-    const out = series.accounts.map((x) => make(x.account.id, x.account.values, 1.25, swatchColor(x.account.swatch), "5 4"));
-    if (series.hasTotal) out.push(make("__total", series.total, 2.5, "var(--chart-1)", "6 4"));
+    if (single) return [make(single.account.id, single.account.values, 2.25, singleLine === "account" ? swatchColor(single.account.swatch) : "var(--chart-1)")];
+    const out = series.accounts.map((x) => make(x.account.id, x.account.values, 1.25, swatchColor(x.account.swatch)));
+    if (series.hasTotal) out.push(make("__total", series.total, 2.5, "var(--chart-1)"));
     return out;
   });
   /** The line at 0, when 0 is in the scale; its gridline is not drawn twice. */
@@ -388,7 +387,7 @@
         {#each paths as p (p.id)}
           <g class="bc-line" style:--c={p.color} style:--w={p.width}>
             {#each p.solid as piece, k (k)}<path class="bc-solid" class:bc-neg={piece.negative} d={piece.d} />{/each}
-            {#each p.dashed as piece, k (k)}<path class="bc-dashed" class:bc-neg={piece.negative} d={piece.d} stroke-dasharray={p.dash} />{/each}
+            {#each p.future as piece, k (k)}<path class="bc-future" class:bc-neg={piece.negative} d={piece.d} />{/each}
           </g>
         {/each}
         <!-- Texts last, so that a line never cuts them (halo of the surface colour). -->
@@ -481,15 +480,15 @@
   .bc-axis { fill: var(--chart-axis); font: var(--text-xs) var(--font-mono); }
   .bc-initial { font-family: var(--font-sans); }
   .bc-year { fill: var(--ink-muted); }
-  .bc-todaylabel { fill: var(--ink-muted); }
+  .bc-todaylabel { fill: var(--ink); }
   .bc-ylabel { fill: var(--chart-axis); font: var(--text-xs) var(--font-mono); stroke: var(--bg-card); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; }
   .bc-zero { stroke: var(--ink-muted); stroke-width: 2; }
   .bc-ylabel.bc-ylabel-zero { fill: var(--ink); font-weight: var(--weight-semibold); }
-  .bc-today { stroke: var(--line-strong); stroke-width: 1; }
+  .bc-today { stroke: var(--ink-muted); stroke-width: 1.5; }
 
   .bc-line { fill: none; stroke: var(--c); stroke-width: calc(var(--w) * 1px); }
   .bc-solid { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-  .bc-dashed { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+  path.bc-future { fill: none; stroke-linejoin: round; stroke-linecap: round; stroke-opacity: 0.45; }
   .bc-line .bc-neg { stroke: var(--amount-over); }
   .bc-bar { stroke: var(--ink); stroke-width: 1; }
   .bc-dot { fill: var(--bg-card); }
