@@ -183,7 +183,7 @@
                 <span class="row-name" title={account.name}>{account.name}</span>
                 <span class="cur">{account.currency}</span>
               </span>
-              <Amount value={account.balance} currency={account.currency} />
+              <Amount value={account.balance} currency={account.currency} kind="balance" />
             </button>
           </li>
         {/each}

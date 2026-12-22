@@ -289,17 +289,21 @@
   .currency-option[aria-selected="true"] { font-weight: var(--weight-semibold); border-left: 3px solid var(--ink); }
   .currency-code { min-width: 3rem; font-family: var(--font-mono); letter-spacing: var(--tracking-label); }
 
-  /* Amount (DESIGN.md, "Amounts"): tabular figures, colour by sign, never wraps. */
+  /* Amount (DESIGN.md, "Amounts"): tabular figures, colour by sign and kind, never wraps. */
   .amount {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--amount-neg);
+    color: var(--ink);
   }
+  .amount[data-tone="neg"] { color: var(--amount-neg); }
   .amount[data-tone="pos"] { color: var(--amount-pos); }
   .amount[data-tone="zero"] { color: var(--ink-muted); }
   .amount[data-tone="neutral"] { color: var(--ink); }
   /* Estimated amount (DESIGN.md, "Estimated: the visual language"): italic and the estimated colour replace the colour of the sign. */
   .amount[data-estimated] { font-style: italic; color: var(--estimated); }
+  /* A balance below zero stands out, forecasts included; a day total never does. */
+  .amount[data-kind="balance"][data-tone="neg"] { color: var(--amount-neg); font-weight: var(--weight-semibold); }
+  .amount[data-kind="day-total"] { color: var(--ink-muted); }
   .estimated-legend-sample { font-style: italic; color: var(--estimated); }
   .amount-large {
     font-family: var(--font-display);
@@ -335,7 +339,7 @@
     line-height: 1;
     cursor: pointer;
   }
-  .amount-sign[aria-pressed="true"] { background: var(--bg-active); color: var(--amount-neg); }
+  .amount-sign[aria-pressed="true"] { background: var(--bg-active); color: var(--ink); }
   .amount-field {
     flex: 1;
     min-width: 0;
@@ -353,7 +357,7 @@
   }
   .amount-field::placeholder { color: var(--ink-muted); }
   .amount-box[data-tone="pos"] .amount-field { color: var(--amount-pos); }
-  .amount-box[data-tone="neg"] .amount-field { color: var(--amount-neg); }
+  .amount-box[data-tone="neg"] .amount-field { color: var(--ink); }
   .amount-box[data-tone="neutral"] .amount-field { color: var(--ink); }
   .amount-clear {
     min-width: 2.75rem;
@@ -595,9 +599,9 @@
   .jr-tag { flex: none; margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); color: var(--ink-muted); }
   .jr-tag[data-late="true"] { color: var(--alert-danger); }
   .jr-amt .amount { font-size: var(--text-sm); }
-  .jr-bal .amount { font-size: var(--text-xs); color: var(--ink-muted); }
-  .jr-bal .amount[data-tone="neg"] { color: var(--ink-body); }
+  .jr-bal .amount { font-size: var(--text-sm); color: var(--ink-muted); }
   .jr-bal .amount[data-estimated] { color: var(--estimated); }
+  .jr-bal .amount[data-tone="neg"] { color: var(--amount-neg); }
   .jr-table[data-balance="false"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 24rem) minmax(0, 14rem) minmax(7rem, 1fr); }
   .jr-table[data-scope="all"] :is(.jr-head, .jr-row, .jr-day) { grid-template-columns: 2.75rem minmax(0, 20rem) minmax(0, 12rem) minmax(0, 12rem) minmax(7rem, 1fr); }
   .jr-head .col-account { text-align: left; }
@@ -868,6 +872,8 @@
   .budget-legend-sample { font-style: normal; color: var(--budget-mark); border-left: 3px double var(--ink-muted); padding-inline: 0.25rem; }
   .sum-sechead th, .sum-sechead td { background: var(--bg-sunken); font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }
   .sum-subtotal th, .sum-subtotal td, .sum-balance th, .sum-balance td { font-weight: 600; border-top: 1px solid var(--line-strong); }
+  /* The Balance row is a balance: below zero it is red, over the estimated colour too (italic and icon stay). Already semibold. */
+  .sum-table .sum-balance td[data-negative] > span { color: var(--amount-neg); }
   .sum-table td[data-month="current"], .sum-table th[data-month="current"] { background: var(--bg-active); color: var(--ink); }
   .sum-table td[data-month="future"], .sum-table th[data-month="future"] { background: var(--bg-band); color: var(--ink-muted); }
   /* The month shown by the Money flow chart: its whole column is marked, and its icon takes the accent. */

@@ -28,7 +28,7 @@
   --accent-ink: #ffffff;
   --accent-hover: #142fa8;
 
-  --amount-neg: var(--ink);
+  --amount-neg: var(--alert-danger);
   --amount-over: var(--alert-danger);
   --amount-pos: #2f6a4a;
   --alert-danger: #a3231b;
@@ -127,7 +127,7 @@
     --accent-ink: #0a0f2a;
     --accent-hover: #7f98ff;
 
-    --amount-neg: var(--ink);
+    --amount-neg: var(--alert-danger);
     --amount-over: var(--alert-danger);
     --amount-pos: #8fc9a5;
     --alert-danger: #ff9b92;

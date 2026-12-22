@@ -40,3 +40,11 @@ export function groupByDay<T extends { date: string }>(rows: T[], dayTotals: Rec
   }
   return groups;
 }
+
+/**
+ * The total a day header shows: none when the day lists a single row and the total is that row's amount, which it would only
+ * repeat. A day cut by a page break keeps its total, which counts rows of the other page. `amounts`: the amounts of the rows listed.
+ */
+export function shownDayTotal(total: number | null, amounts: readonly number[]): number | null {
+  return amounts.length === 1 && amounts[0] === total ? null : total;
+}

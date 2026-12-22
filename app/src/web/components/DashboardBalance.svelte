@@ -60,7 +60,7 @@
       <div class="dash-block" data-currency={block.currency}>
         <div class="dash-head">
           <span class="dash-cur">{block.currency}</span>
-          <Amount value={block.total} currency={block.currency} size="large" />
+          <Amount value={block.total} currency={block.currency} size="large" kind="balance" />
           <span class="text-xs text-ink-muted">{m.dashboard_balance_today()}</span>
         </div>
         <BalanceChart title={m.dashboard_balance_chart({ currency: block.currency })} days={block.days} accounts={block.accounts} {today} currency={block.currency} view="short" height={phone ? 160 : 220} singleLine="total" />

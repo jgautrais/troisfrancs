@@ -87,16 +87,16 @@
       <dl class="ticker" aria-label={m.account_balances_label()}>
         <div data-balance="balance">
           <dt class="label">{m.account_balance()}</dt>
-          <dd><Amount value={account.balance} currency={account.currency} size="large" /></dd>
+          <dd><Amount value={account.balance} currency={account.currency} size="large" kind="balance" /></dd>
         </div>
         <div data-balance="cleared">
           <dt class="label">{m.account_cleared_balance()}</dt>
-          <dd><Amount value={account.clearedBalance} currency={account.currency} size="large" /></dd>
+          <dd><Amount value={account.clearedBalance} currency={account.currency} size="large" kind="balance" /></dd>
         </div>
         <div data-balance="projected">
           <dt class="label" id="projection-label">{m.account_projected_balance()}</dt>
           <dd>
-            {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" approximate={projectedIsApproximate(account)} />{/if}
+            {#if account.projectedBalance !== null}<Amount value={account.projectedBalance} currency={account.currency} size="large" kind="balance" approximate={projectedIsApproximate(account)} />{/if}
             <SelectMenu id="projection" compact labelledBy="projection-label" label={m.account_projected_balance()} value={projection} onchange={(v) => (projection = v as Projection)}
               options={PROJECTIONS.map((p) => ({ value: p, label: p === "month" ? m.projection_month() : m.projection_year() }))} />
             <span class="font-mono text-xs text-ink-muted">{formatDayShort(until, locale)}</span>

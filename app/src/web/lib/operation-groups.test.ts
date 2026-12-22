@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dayTag, groupByDay, lateDays } from "./operation-groups";
+import { dayTag, groupByDay, lateDays, shownDayTotal } from "./operation-groups";
 
 const row = (id: string, date: string, amount: number, cleared = false, accountId = "a") => ({ id, date, amount, cleared, accountId });
 
@@ -50,5 +50,25 @@ describe("grouping by day", () => {
 
   test("no rows, no groups", () => {
     expect(groupByDay([], {})).toEqual([]);
+  });
+});
+
+describe("the total a day header shows", () => {
+  test("none when the single row of the day already says it, a Budget line included", () => {
+    expect(shownDayTotal(-500, [-500])).toBeNull();
+    expect(shownDayTotal(0, [0])).toBeNull();
+  });
+
+  test("kept when the single row is not the whole day: a day cut by a page break", () => {
+    expect(shownDayTotal(-900, [-100])).toBe(-900);
+  });
+
+  test("kept with two rows or more, even when it equals one of them", () => {
+    expect(shownDayTotal(-500, [-500, 0])).toBe(-500);
+    expect(shownDayTotal(150, [-100, 250])).toBe(150);
+  });
+
+  test("a day without a total stays without", () => {
+    expect(shownDayTotal(null, [-500])).toBeNull();
   });
 });

@@ -21,6 +21,7 @@
     type HomeSections,
     type Section,
   } from "../lib/dashboard";
+  import { shownDayTotal } from "../lib/operation-groups";
   import { accountPath, accountsPath } from "../lib/routes";
   import { operationsFilterHref } from "../lib/operations-link";
   import { localToday } from "../lib/today";
@@ -379,11 +380,12 @@
       {@const lateMax = Math.max(0, ...group.rows.map((r) => lateDays(r, today)))}
       {@const late = lateMax > 0}
       {@const rel = relativeLabel(group.date)}
+      {@const total = shownDayTotal(group.total, group.rows.map((r) => r.amount))}
       <div role="rowgroup">
         <div role="row" class="op-day" data-late={late}>
           <span role="rowheader"><span class="op-day-date">{dayLong(group.date, locale)}</span>{#if rel}<span class="op-tag">{rel}</span>{/if}{#if late}<span class="op-tag op-tag-late">{m.home_late_tag({ days: lateMax })}</span><span class="sr-only">{m.home_late_sr()}</span>{/if}</span>
-          {#if group.total !== null}
-            <span role="cell"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>
+          {#if total !== null}
+            <span role="cell"><Amount value={total} currency={group.rows[0].currency} size="small" kind="day-total" /></span>
           {/if}
         </div>
         {#each group.rows as row (row.id)}
@@ -499,9 +501,9 @@
               <a class="acct-link" href={accountPath(workspace.id, a.id)}>{a.name}</a>
               <span class="acct-cur">{a.currency}</span>
             </div>
-            <Amount value={a.balance} currency={a.currency} size="large" />
+            <Amount value={a.balance} currency={a.currency} size="large" kind="balance" />
             {#if a.projectedBalance !== null}
-              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" approximate={projectedIsApproximate(a)} /></p>
+              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" kind="balance" approximate={projectedIsApproximate(a)} /></p>
             {/if}
             {#if a.periodNet != null}
               <p class="acct-proj" data-net="month"><span>{m.home_net_month()}</span> <Amount value={a.periodNet} currency={a.currency} size="small" /></p>
@@ -517,9 +519,9 @@
             <div role="group" aria-label={t.currency}>
               <dt class="acct-cur">{t.currency}</dt>
               <dd>
-                <Amount value={t.balance} currency={t.currency} size="large" />
+                <Amount value={t.balance} currency={t.currency} size="large" kind="balance" />
                 {#if t.projectedBalance !== undefined}
-                  <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" approximate={projectedIsApproximate(t)} /></span>
+                  <span class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={t.projectedBalance} currency={t.currency} size="small" kind="balance" approximate={projectedIsApproximate(t)} /></span>
                 {/if}
                 {#if t.periodNet !== undefined}
                   <span class="acct-proj" data-net="month"><span>{m.home_net_month()}</span> <Amount value={t.periodNet} currency={t.currency} size="small" /></span>

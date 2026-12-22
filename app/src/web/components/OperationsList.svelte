@@ -33,7 +33,7 @@
   import { accountFilterOptions, accountFilterTokens } from "../lib/account-filter";
   import { clearAccounts, toggleAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
-  import { dayTag, groupByDay, lateDays } from "../lib/operation-groups";
+  import { dayTag, groupByDay, lateDays, shownDayTotal } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
@@ -723,7 +723,7 @@
           {/if}
           <div role="cell" class="jr-amt"><Amount value={r.amount} currency={r.currency} size="small" neutral={kind.kind === "merged"} estimated={r.estimated === true} /></div>
           {#if hasBalance && r.runningBalance !== null}
-            <div role="cell" class="jr-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" /></div>
+            <div role="cell" class="jr-bal"><Amount value={r.runningBalance} currency={r.currency} size="small" kind="balance" /></div>
           {/if}
         </div>
       {/snippet}
@@ -748,7 +748,7 @@
           {/if}
           <div role="cell" class="jr-amt"><Amount value={budgetLineAmount(l)} currency={l.currency} size="small" budget /></div>
           {#if hasBalance && l.balance !== null}
-            <div role="cell" class="jr-bal"><Amount value={l.balance} currency={l.currency} size="small" budget /></div>
+            <div role="cell" class="jr-bal"><Amount value={l.balance} currency={l.currency} size="small" kind="balance" budget /></div>
           {/if}
         </div>
       {/snippet}
@@ -760,13 +760,14 @@
       {#if grouped}
         {#each groups as group (group.date + ":" + group.rows[0].id)}
           {@const tag = dayTag(group.date, today)}
+          {@const total = shownDayTotal(group.total, group.rows.map((i) => (i.line ? budgetLineAmount(i.line) : i.row!.amount)))}
           <div role="rowgroup">
             <div role="row" class="jr-day">
               <div role="rowheader" class="jr-day-title">
                 <span>{formatDayLong(group.date, locale, today)}</span>
                 {#if tag}<span class="jr-day-tag">{text(`day_${tag}`)}</span>{/if}
               </div>
-              {#if group.total !== null}<span role="cell" class="jr-day-total"><Amount value={group.total} currency={group.rows[0].currency} size="small" /></span>{/if}
+              {#if total !== null}<span role="cell" class="jr-day-total"><Amount value={total} currency={group.rows[0].currency} size="small" kind="day-total" /></span>{/if}
             </div>
             {#each group.rows as i (i.id)}{@render item(i)}{/each}
           </div>
