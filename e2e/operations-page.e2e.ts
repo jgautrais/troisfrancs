@@ -62,7 +62,7 @@ const descriptions = (page: Page) => page.locator("[data-op] .jr-link").allInner
 test("the Operations page opens from the workspace menu and lists every account, with filters kept in the address", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Opale", "opale-ops@example.com");
-  await seedPortfolio(page, workspaceId);
+  const { courant } = await seedPortfolio(page, workspaceId);
   await page.reload();
   await page.waitForLoadState("networkidle");
 
@@ -76,6 +76,20 @@ test("the Operations page opens from the workspace menu and lists every account,
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/operations$`));
   await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  // The menu marks the current page: Operations here, Accounts on the page of one account.
+  const menu = page.locator("header nav details").first();
+  await menu.locator("summary").click();
+  await expect(menu.getByRole("link", { name: /^Operations/ })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: /^Accounts/ })).not.toHaveAttribute("aria-current", /.*/);
+  await page.keyboard.press("Escape");
+  await page.goto(`/w/${workspaceId}/accounts/${courant.id}`);
+  await page.waitForLoadState("networkidle");
+  await menu.locator("summary").click();
+  await expect(menu.getByRole("link", { name: /^Accounts/ })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: /^Operations/ })).not.toHaveAttribute("aria-current", /.*/);
+  await page.goto(`/w/${workspaceId}/operations`);
   await page.waitForLoadState("networkidle");
 
   // Every account, an Account column, no running balance.

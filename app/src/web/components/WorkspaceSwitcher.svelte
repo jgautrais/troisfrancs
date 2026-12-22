@@ -24,14 +24,14 @@
     }
   }
 
-  /** Opening with the arrow keys lands on the current entry, or the first one. */
+  /** Opening with the arrow keys lands on the current page, else the current workspace, else the first entry. */
   function onSummaryKeydown(event: KeyboardEvent) {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     if (details) details.open = true;
     queueMicrotask(() => {
       const list = items();
-      (list.find((el) => el.getAttribute("aria-current")) ?? list[0])?.focus();
+      (list.find((el) => el.getAttribute("aria-current") === "page") ?? list.find((el) => el.getAttribute("aria-current")) ?? list[0])?.focus();
     });
   }
 
@@ -69,21 +69,21 @@
     <!-- The "Manage" group: header row, then Accounts, Operations, Categories, Payees... (inside a workspace only) and Workspaces. -->
     <div class="menu-group" role="presentation">{m.nav_manage()}</div>
     {#if current}
-      <a href={accountsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "accounts" ? "page" : undefined}>
+      <a href={accountsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "accounts" || page === "account" ? "page" : undefined}>
         <MenuIcon name="accounts" />
         <span class="flex-1">{m.nav_accounts()}</span>
         {#if accountCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.account_menu_count_label({ count: accountCount })}>{accountCount}</span>{/if}
       </a>
-      <a href={operationsPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+      <a href={operationsPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "operations" ? "page" : undefined}>
         <MenuIcon name="operations" />
         <span class="flex-1">{m.nav_operations()}</span>
       </a>
-      <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+      <a href={categoriesPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "categories" ? "page" : undefined}>
         <MenuIcon name="categories" />
         <span class="flex-1">{m.nav_categories()}</span>
         {#if categoryCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.category_menu_count_label({ count: categoryCount })}>{categoryCount}</span>{/if}
       </a>
-      <a href={payeesPath(current.id)} data-item class="menu-item menu-link border-t border-line">
+      <a href={payeesPath(current.id)} data-item class="menu-item menu-link border-t border-line" aria-current={page === "payees" ? "page" : undefined}>
         <MenuIcon name="payees" />
         <span class="flex-1">{m.nav_payees()}</span>
         {#if payeeCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.payee_menu_count_label({ count: payeeCount })}>{payeeCount}</span>{/if}
@@ -99,7 +99,7 @@
         {#if budgetCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.budget_menu_count_label({ count: budgetCount })}>{budgetCount}</span>{/if}
       </a>
     {/if}
-    <a href="/workspaces" data-item class="menu-item menu-link border-t border-line">
+    <a href="/workspaces" data-item class="menu-item menu-link border-t border-line" aria-current={page === "workspaces" ? "page" : undefined}>
       <MenuIcon name="workspaces" />
       <span class="flex-1">{m.nav_workspaces()}</span>
     </a>
