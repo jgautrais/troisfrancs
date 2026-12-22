@@ -1,3 +1,4 @@
+import { currencyDigits } from "../../shared/money";
 import { isProjected, revisionAt, type TrackMonth } from "../../shared/budget-remainder";
 import type { CategoryNode } from "./category-manage";
 import type { Locale } from "./format";
@@ -278,4 +279,19 @@ export function dashboardGroups(tracking: DashboardTracking, categories: readonl
   const rows = budgetRows(tracking.budgets, categories, tracked, { year: tracking.year, today }).filter((r) => !r.inactive && r.openable);
   const currencies = [...new Set(rows.map((r) => r.budget.currency))].sort();
   return currencies.map((currency) => ({ currency, rows: rows.filter((r) => r.budget.currency === currency) }));
+}
+
+/** The grammatical number of an amount: French says "1,00 € dépensé" (below two units) and "2,00 € dépensés". */
+export const amountPlural = (minor: number, currency: string, locale: Locale): "one" | "many" =>
+  new Intl.PluralRules(locale).select(Math.abs(minor) / 10 ** currencyDigits(currency)) === "one" ? "one" : "many";
+
+/**
+ * The bar of a Budget row, in percent of its width, on a scale of the larger of the limit and the spent amount. Within the limit,
+ * `fill` is the share spent (none for a negative amount, refunds); over it, `excess` is the share above the limit, the rest being
+ * the limit.
+ */
+export function gauge(limit: number, spent: number, over: boolean): { fill: number; excess: number } {
+  const scale = Math.max(limit, spent, 1);
+  const excess = over ? (Math.max(spent - limit, 0) / scale) * 100 : 0;
+  return { fill: over ? 100 - excess : (Math.max(spent, 0) / scale) * 100, excess };
 }

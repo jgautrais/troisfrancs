@@ -184,7 +184,7 @@
       </BudgetTable>
       {#if inactive.length > 0}
         <h2 class="group">{m.budget_inactive_group({ count: inactive.length })}</h2>
-        <BudgetTable label={m.budget_inactive_list_label({ count: inactive.length })} head={false}>
+        <BudgetTable label={m.budget_inactive_list_label({ count: inactive.length })}>
           {#each inactive as row (row.budget.id)}
             <BudgetRow nested={nestedInactive.has(row.budget.id)} {row} {year} {today} open={opened.has(row.budget.id)} ontoggle={() => toggle(row.budget.id)} onedit={(opener) => (dialog = { budget: row.budget, opener })} />
           {/each}

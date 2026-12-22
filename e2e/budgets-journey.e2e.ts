@@ -68,13 +68,13 @@ test("a projected Budget from creation to deletion: page, list line, projected b
     await expect(sheet(page)).toHaveCount(0);
     const row = page.locator("li.bitem", { hasText: "Groceries" });
     await expect(row).toContainText("500.00");
-    await expect(row.locator(".br-rest")).toContainText("500.00");
+    await expect(row.locator(".br-result")).toHaveText("€500.00 left");
 
     // An operation in the category: the consumption and the remaining follow.
     await post(page, `${w}/operations`, { accountId: account.id, amount: -12000, date: today(), categoryId: category.id, description: "Market" });
     await page.reload();
     await expect(row).toContainText("120.00");
-    await expect(row.locator(".br-rest")).toContainText("380.00");
+    await expect(row.locator(".br-result")).toHaveText("€380.00 left");
 
     // The list of the carrying account shows the line, and its projected balance counts it ("≈").
     await page.goto(`/w/${workspaceId}/accounts/${account.id}`);
@@ -108,7 +108,7 @@ test("a projected Budget from creation to deletion: page, list line, projected b
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await expect(sheet(page)).toHaveCount(0);
     await expect.poll(async () => ((await (await page.request.get(`${w}/budgets`)).json()).budgets[0].revisions as { amount: number }[]).map((r) => r.amount)).toEqual([50000, 60000]);
-    await expect(row.locator(".br-rest")).toContainText("380.00");
+    await expect(row.locator(".br-result")).toHaveText("€380.00 left");
 
     // Turned off: the home section goes, the Budget stays at the end of the page.
     await row.getByRole("button", { name: "Edit the Budget Groceries" }).click();

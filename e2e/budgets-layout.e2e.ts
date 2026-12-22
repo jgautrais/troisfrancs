@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-// A Budget card never overlaps itself: in a narrow card (a dashboard half panel, a tablet, a phone) the name wraps between words only
-// and the chips (period, currency, projected) never run under it. Runs after auth.e2e.ts (name order).
+// A Budget row never overlaps itself: in a narrow card (a dashboard half panel, a tablet, a phone) the name wraps between words only,
+// the result and the sentence of the figures never run under it, and on a phone "Projected" is its icon alone on the sentence line. Runs after auth.e2e.ts (name order).
 const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
 const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -17,7 +17,7 @@ async function post(page: Page, path: string, data: unknown) {
   return res.json();
 }
 
-test("a Budget card keeps its name, its chips and its amounts apart at every width", async ({ browser }: { browser: Browser }) => {
+test("a Budget row keeps its name, its result and its figures apart at every width", async ({ browser }: { browser: Browser }) => {
   test.setTimeout(180_000 * slow);
   const context = await browser.newContext({ baseURL: base, locale: "en", viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.230" } });
   const page = await context.newPage();
@@ -37,12 +37,16 @@ test("a Budget card keeps its name, its chips and its amounts apart at every wid
     const food = await post(page, `${w}/categories`, { name: "Courant" });
     const eat = await post(page, `${w}/categories/${food.id}/subcategories`, { name: "Nourriture" });
     const long = await post(page, `${w}/categories`, { name: "Abonnements et assurances de la maison" });
+    const home = await post(page, `${w}/categories`, { name: "Logement" });
+    await post(page, `${w}/operations`, { accountId: acct.id, amount: -102870, date: today(), categoryId: home.id, description: "Loyer" });
+    await post(page, `${w}/operations`, { accountId: acct.id, amount: -95000, date: today(), categoryId: long.id, description: "Assurance" });
+    await post(page, `${w}/budgets`, { categoryId: home.id, currency: "EUR", period: "month", amount: 110000, projected: true, accountId: acct.id, today: today() });
     await post(page, `${w}/operations`, { accountId: acct.id, amount: -3000, date: today(), categoryId: travel.id, subcategoryId: gas.id, description: "Plein" });
     await post(page, `${w}/budgets`, { subcategoryId: gas.id, currency: "EUR", period: "year", amount: 120000, projected: true, accountId: acct.id, today: today() });
     await post(page, `${w}/budgets`, { subcategoryId: eat.id, currency: "EUR", period: "month", amount: 40000, today: today() });
     await post(page, `${w}/budgets`, { categoryId: long.id, currency: "EUR", period: "year", amount: 90000, projected: true, accountId: acct.id, today: today() });
 
-    // Every card of the dashboard (and of the Budgets page), at each width: no word cut across two lines, no chip on the name or on an amount.
+    // Every row of the dashboard (and of the Budgets page), at each width: no word cut across two lines, nothing on the name.
     const measure = () => page.evaluate(() => {
       const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
       const problems: string[] = [];
@@ -62,23 +66,19 @@ test("a Budget card keeps its name, its chips and its amounts apart at every wid
             words.push(range.getBoundingClientRect());
           }
         }
-        const others = [...item.querySelectorAll<HTMLElement>(".br-tags .tag, .br-amt, .br-spent, .br-rest, .br-bar")].filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none");
+        const result = item.querySelector<HTMLElement>(".br-result");
+        const sentence = item.querySelector<HTMLElement>(".br-sentence")!;
+        const meter = item.querySelector<HTMLElement>(".meter");
+        const others = [result, sentence, meter].filter((el): el is HTMLElement => !!el);
         for (const word of words) for (const el of others) if (hit(word, el.getBoundingClientRect())) problems.push(`${label}: a word of the name overlaps ${el.className}`);
-        const tags = [...item.querySelectorAll<HTMLElement>(".br-tags .tag")].filter((el) => el.getClientRects().length > 0);
-        for (const a of tags) for (const b of tags) if (a !== b && hit(a.getBoundingClientRect(), b.getBoundingClientRect())) problems.push(`${label}: chips overlap`);
-        const rest = item.querySelector<HTMLElement>(".br-rest")?.getBoundingClientRect();
-        const spent = item.querySelector<HTMLElement>(".br-spent")?.getBoundingClientRect();
-        const amt = item.querySelector<HTMLElement>(".br-amt")?.getBoundingClientRect();
-        if (rest && spent && hit(rest, spent)) problems.push(`${label}: remainder overlaps consumed`);
-        if (amt && spent && hit(amt, spent)) problems.push(`${label}: limit overlaps consumed`);
-        // The card stays inside its section.
+        // The row stays inside its section.
         const card = item.closest("section")?.getBoundingClientRect();
-        for (const el of item.querySelectorAll<HTMLElement>(".br-name, .br-tags, .br-rest")) if (card && el.getBoundingClientRect().right > card.right + 0.5) problems.push(`${label}: ${el.className} sticks out of the card`);
+        for (const el of [name, ...others]) if (card && el.getBoundingClientRect().right > card.right + 0.5) problems.push(`${label}: ${el.className} sticks out of the row`);
       }
       return { count: document.querySelectorAll("li.bitem").length, problems, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     });
 
-    for (const [path, widths] of [[`/w/${workspaceId}`, [1440, 1280, 1100, 1024, 900, 768, 600, 390, 375]], [`/w/${workspaceId}/budgets`, [1280, 768, 375]]] as const) {
+    for (const [path, widths] of [[`/w/${workspaceId}`, [1440, 1280, 1100, 1024, 900, 768, 600, 390, 375, 360, 320]], [`/w/${workspaceId}/budgets`, [1440, 1280, 768, 390, 375, 320]]] as const) {
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(path);
@@ -86,10 +86,42 @@ test("a Budget card keeps its name, its chips and its amounts apart at every wid
         await expect(page.locator("li.bitem").first()).toBeVisible({ timeout: 15_000 * slow });
         const out = await measure();
         const detail = `${path} at ${width}px: ${JSON.stringify(out)}`;
-        expect(out.count, detail).toBe(3);
+        expect(out.count, detail).toBe(4);
         expect(out.problems, detail).toEqual([]);
         expect(out.overflow, detail).toBeLessThanOrEqual(0);
       }
+    }
+
+    // The overrun is said in words, and the bar names the limit it passed.
+    const over = page.locator("li.bitem", { hasText: "Abonnements" });
+    await expect(over.locator(".br-result")).toHaveText("▲Over by €50.00");
+    await expect(over.getByRole("img", { name: "Over the limit of €900.00" })).toBeVisible();
+
+    // "Projected": the word on a wide screen; on a phone the icon alone at the end of the sentence line, the word kept for screen readers.
+    const rent = page.locator("li.bitem", { hasText: "Logement" });
+    const projected = async () => rent.evaluate((item) => {
+      const box = (selector: string) => item.querySelector(selector)!.getBoundingClientRect();
+      const figures = item.querySelector<HTMLElement>(".br-figures")!;
+      const icon = box(".br-proj .budget-icon");
+      return {
+        wordWidth: box(".br-proj-word").width,
+        lines: Math.round(figures.getBoundingClientRect().height / parseFloat(getComputedStyle(figures).lineHeight)),
+        sameLine: icon.top < box(".br-figures").bottom && icon.bottom > box(".br-figures").top,
+      };
+    });
+    for (const [path, width] of [[`/w/${workspaceId}`, 390], [`/w/${workspaceId}/budgets`, 390], [`/w/${workspaceId}/budgets`, 1440]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      await expect(rent).toBeVisible({ timeout: 15_000 * slow });
+      const out = await projected();
+      const detail = `${path} at ${width}px: ${JSON.stringify(out)}`;
+      expect(out.lines, detail).toBe(1);
+      expect(out.sameLine, detail).toBe(true);
+      if (width === 390) expect(out.wordWidth, detail).toBeLessThanOrEqual(1);
+      else expect(out.wordWidth, detail).toBeGreaterThan(20);
+      await expect(rent.locator(".br-proj")).toHaveAttribute("title", "Projected");
+      await expect(rent.locator(".br-proj")).toHaveText("Projected");
     }
   } finally {
     await context.close();

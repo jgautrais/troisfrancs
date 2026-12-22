@@ -80,13 +80,13 @@ test("empty page, creation, closed and open row, revision, turning off and delet
     await expect(sheet(page)).toHaveCount(0);
     const row = page.locator("li.bitem", { hasText: "Groceries" });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Monthly");
+    await expect(row).toContainText("spent of €500.00/month");
     await expect(row).toContainText("500.00");
     await expect(row).toContainText("120.00");
     await expect(row.getByRole("img", { name: "24% spent" })).toBeVisible();
 
     // The remaining shows the API's figure: 500 - 120.
-    await expect(row.locator(".br-rest")).toContainText("380.00");
+    await expect(row.locator(".br-result")).toHaveText("€380.00 left");
 
     // Open: the chart of the year and its table of values.
     await row.getByRole("button", { expanded: false }).click();

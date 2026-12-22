@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TrackMonth } from "../../shared/budget-remainder";
 import type { CategoryNode } from "./category-manage";
-import { budgetErrorKey, budgetRow, dashboardGroups, budgetRows, budgetsLostWith, nestedBudgetIds, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
+import { amountPlural, gauge, budgetErrorKey, budgetRow, dashboardGroups, budgetRows, budgetsLostWith, nestedBudgetIds, focusMonth, formatMonth, inactiveSince, monthRows, targetOf, type Budget, type BudgetTracking } from "./budgets-page";
 
 const TODAY = "2026-12-14";
 
@@ -215,5 +215,27 @@ describe("nestedBudgetIds", () => {
       entry("usd", { categoryId: null, subcategoryId: "bread", currency: "USD" }),
     ];
     expect([...nestedBudgetIds(rows)]).toEqual(["under"]);
+  });
+});
+
+describe("the figures of a Budget row", () => {
+  test("the bar is on a scale of the larger of the limit and the spent amount", () => {
+    expect(gauge(20000, 5000, false)).toEqual({ fill: 25, excess: 0 });
+    expect(gauge(20000, 20000, false)).toEqual({ fill: 100, excess: 0 });
+    expect(gauge(10000, 40000, true)).toEqual({ fill: 25, excess: 75 });
+    expect(gauge(0, 500, true)).toEqual({ fill: 0, excess: 100 });
+  });
+
+  test("refunds (a negative spent amount) leave the bar empty", () => {
+    expect(gauge(20000, -500, false)).toEqual({ fill: 0, excess: 0 });
+  });
+
+  test("French takes the singular below two units, whatever the decimals of the currency", () => {
+    expect(amountPlural(0, "EUR", "fr")).toBe("one");
+    expect(amountPlural(150, "EUR", "fr")).toBe("one");
+    expect(amountPlural(-100, "EUR", "fr")).toBe("one");
+    expect(amountPlural(200, "EUR", "fr")).toBe("many");
+    expect(amountPlural(150, "JPY", "fr")).toBe("many");
+    expect(amountPlural(150000000, "EUR", "fr")).toBe("many");
   });
 });
