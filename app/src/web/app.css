@@ -843,10 +843,12 @@
   .sum-table td[data-month="future"], .sum-table th[data-month="future"] { background: var(--bg-band); color: var(--ink-muted); }
   /* The month shown by the Money flow chart: its whole column is marked, and its icon takes the accent. */
   .sum-table td[data-flow-on], .sum-table th[data-flow-on] { background: var(--bg-active); }
-  .sum-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
-  .sum-flow-icon { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2.75rem; height: 2.75rem; margin-block: calc(-1 * var(--space-2)); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-muted); cursor: pointer; }
+  .sum-headline { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; }
+  .sum-flow-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2.75rem; height: 2.75rem; margin-block: calc(-1 * var(--space-2)); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-muted); cursor: pointer; }
   .sum-flow-icon:hover, .sum-flow-icon:focus-visible { background: var(--bg-active); color: var(--ink); }
   .sum-flow-icon:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  /* 12 months, Total and Average must fit at 1280px: the glyph is 18px in a 44px zone that leans on the cell padding and on the empty left of the next month. */
+  .sum-table .sum-flow-icon { margin-inline: -4px -18px; }
   th[data-flow-on] .sum-flow-icon { color: var(--accent); }
   .sum-tag { display: block; font-size: var(--text-xs); text-transform: none; letter-spacing: normal; color: var(--ink-muted); }
   /* The names cell: a fixed box (dot, and the arrow of a category with subcategories) then the label, both starting on the first line of the label. */
@@ -881,6 +883,8 @@
     .sum-table .sum-num { padding-inline: 1px var(--space-1); letter-spacing: -0.03em; }
     .sum-table .sum-name { padding-inline: var(--space-1); }
     .sum-table .sum-tag { overflow-wrap: anywhere; }
+    /* The 44px zone of the Money flow icon stays, its 18px glyph is centred: the zone may lean on the padding so that name and icon share the narrow column. */
+    .sum-table .sum-flow-icon { margin-inline: -4px; }
     .sum-name { width: 6.5rem; min-width: 6.5rem; max-width: 6.5rem; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
     .sum-mark { width: 1.5rem; gap: 2px; margin-left: 0; padding-left: 0; }
     .sum-name-link { display: inline-flex; align-items: center; height: auto; min-height: 2.75rem; line-height: 1.2; white-space: normal; padding-block: var(--space-2); box-sizing: border-box; }

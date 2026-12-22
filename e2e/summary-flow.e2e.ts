@@ -212,6 +212,17 @@ test("the flow icon of a month header opens the Flow tab on that month and bring
   expect(box!.width).toBeGreaterThanOrEqual(44);
   expect(box!.height).toBeGreaterThanOrEqual(44);
   await expect(icon("03")).toHaveAttribute("aria-label", /^Show March \d{4} in Money flow$/);
+  // The icon sits to the right of the month name, on its row, whatever the month (the current month has a tag under its name).
+  const besideName = async (n: string) => {
+    const name = await summary.locator(`th[data-col="${year}-${n}"] a`).boundingBox();
+    const button = await icon(n).boundingBox();
+    expect(button!.x).toBeGreaterThanOrEqual(name!.x + name!.width - 8);
+    expect(Math.abs(button!.y + button!.height / 2 - (name!.y + name!.height / 2))).toBeLessThan(12);
+  };
+  for (const n of ["01", "03", "12"]) await besideName(n);
+  // Twelve months, Total and Average still fit the card: the table does not scroll sideways.
+  const fits = await summary.locator("[data-summary-table]").evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(fits).toBe(true);
 
   // From the Balance tab; on the whole period nothing is marked.
   await icon("03").click();
@@ -250,6 +261,10 @@ test("the flow icon of a month header opens the Flow tab on that month and bring
   const size = await phone.boundingBox();
   expect(size!.width).toBeGreaterThanOrEqual(44);
   expect(size!.height).toBeGreaterThanOrEqual(44);
+  const phoneName = await summary.locator("th[data-flow-on] a").boundingBox();
+  const phoneButton = await summary.locator("th[data-flow-on] [data-flow-icon]").boundingBox();
+  expect(phoneButton!.x).toBeGreaterThanOrEqual(phoneName!.x + phoneName!.width - 8);
+  expect(Math.abs(phoneButton!.y + phoneButton!.height / 2 - (phoneName!.y + phoneName!.height / 2))).toBeLessThan(12);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
