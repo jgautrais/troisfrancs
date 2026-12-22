@@ -448,8 +448,9 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await expect(dialog.getByRole("listbox", { name: "Account" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog.getByRole("listbox", { name: "Account" })).toHaveCount(0);
-    // The date field carries the action that opens its calendar on a click; the click raises no error. The browser's
-    // own calendar is replaced by a counter: a native popup takes the keys and the clicks that follow, and its timing
+    // The date field carries the action that opens the browser's calendar on a click; with a mouse (the case here) the
+    // app's own panel opens instead and the browser's is never asked for (see date-picker.e2e.ts). The browser's own
+    // calendar is replaced by a counter: a native popup takes the keys and the clicks that follow, and its timing
     // depends on the machine.
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -458,11 +459,14 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
       w.__calendars = 0;
       HTMLInputElement.prototype.showPicker = () => void w.__calendars++;
     });
-    await dialog.getByLabel("Date").click();
-    await expect(dialog.getByLabel("Date")).toHaveAttribute("data-date-picker", "");
-    expect(await page.evaluate(() => (window as unknown as { __calendars: number }).__calendars)).toBe(1);
+    await dialog.locator("#operation-date").click();
+    await expect(dialog.locator("#operation-date")).toHaveAttribute("data-date-picker", "");
+    expect(await page.evaluate(() => (window as unknown as { __calendars: number }).__calendars)).toBe(0);
+    await expect(page.locator(".dp-panel")).toBeVisible();
     expect(errors).toEqual([]);
-    // Back to the sheet.
+    // Escape closes the panel (not the dialog); back to the sheet.
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".dp-panel")).toHaveCount(0);
     await dialog.getByLabel("Description").click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

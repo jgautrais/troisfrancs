@@ -122,6 +122,34 @@
     .date-icon { display: none; }
     .date-input { padding-right: var(--space-3); }
   }
+  /* Calendar panel of the date field (DESIGN.md, "Dates"): the panel of the select menus, under the field. Only where the app draws its own calendar (mouse or trackpad): the native button is then removed, and ours takes its place. */
+  .date-box[data-custom] .date-input::-webkit-calendar-picker-indicator { display: none; pointer-events: none; }
+  .date-open { position: absolute; z-index: 1; inset: 0 0 0 auto; display: flex; width: calc(var(--space-3) * 2 + 16px); align-items: center; justify-content: center; padding: 0; color: var(--ink); cursor: pointer; background: transparent; border: 0; border-radius: var(--radius); }
+  .date-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+  .date-open:disabled { cursor: default; }
+  /* Firefox draws its own calendar button in the field and cannot hide it: it stays visible under our button, which takes its clicks and shows no second icon. */
+  @supports (-moz-appearance: none) { .date-open svg { display: none; } }
+  .dp-panel { position: absolute; z-index: 30; inset: calc(100% + 2px) auto auto 0; display: flex; width: max-content; min-width: max(100%, 10rem); flex-direction: column; background: var(--bg-card); border: 1px solid var(--ink); border-radius: var(--radius-card); }
+  .date-box[data-above] .dp-panel { inset: auto auto calc(100% + 2px) 0; }
+  .date-box[data-end] .dp-panel { right: 0; left: auto; }
+  .dp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--line); }
+  .dp-title { flex: 1; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--ink); text-align: center; }
+  .dp-nav, .dp-today { display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--ink); cursor: pointer; background: transparent; border: 0; border-radius: var(--radius); }
+  .dp-nav { width: 2.25rem; height: 2.25rem; }
+  .dp-nav:hover:not(:disabled) { background: var(--bg-active); }
+  .dp-nav:disabled, .dp-today:disabled { color: var(--ink-faint); cursor: default; }
+  .dp-nav:focus-visible, .dp-day:focus-visible, .dp-today:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+  .dp-grid { padding: var(--space-2); }
+  .dp-row { display: grid; grid-template-columns: repeat(7, 2.5rem); }
+  .dp-weekday { display: flex; height: 2rem; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); letter-spacing: var(--tracking-label); text-transform: uppercase; }
+  .dp-day { display: flex; height: 2.5rem; align-items: center; justify-content: center; padding: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--ink); cursor: pointer; background: transparent; border: 0; border-radius: var(--radius); }
+  .dp-day[data-outside] { color: var(--ink-muted); }
+  .dp-day:hover:not([aria-disabled]) { background: var(--bg-active); }
+  .dp-day[data-today] { box-shadow: inset 0 0 0 1px var(--ink); }
+  .dp-day[data-selected], .dp-day[data-selected]:hover { font-weight: var(--weight-semibold); color: var(--accent-ink); background: var(--accent); }
+  .dp-day[aria-disabled] { color: var(--ink-faint); text-decoration: line-through; cursor: default; }
+  .dp-foot { display: flex; justify-content: flex-start; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); }
+  .dp-today { min-height: 2rem; padding: 0 var(--space-2); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 2px; }
   .sel[data-compact] .sel-button { min-height: 1.75rem; padding-block: 0; font-size: var(--text-sm); }
   .sel[data-compact] { min-width: 8rem; }
   .field-small .sel { min-width: 8rem; }

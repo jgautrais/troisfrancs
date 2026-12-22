@@ -40,10 +40,10 @@ async function checkDateField(page: Page, id: string) {
   const info = await page.evaluate((fieldId) => {
     const input = document.getElementById(fieldId) as HTMLInputElement;
     const box = input.parentElement!;
-    const icon = box.querySelector(".date-icon")!.getBoundingClientRect();
+    const icon = box.querySelector(".date-icon, .date-open svg")!.getBoundingClientRect();
     const hit = document.elementFromPoint(icon.x + icon.width / 2, icon.y + icon.height / 2);
     const indicator = getComputedStyle(input, "::-webkit-calendar-picker-indicator");
-    return { hit: (hit as HTMLElement | null)?.id, opacity: indicator.opacity, display: indicator.display, width: input.getBoundingClientRect().width, scroll: input.scrollWidth, client: input.clientWidth };
+    return { hit: (hit as HTMLElement | null)?.id === fieldId || !!hit?.closest(".date-open") ? fieldId : (hit as HTMLElement | null)?.id, opacity: indicator.opacity, display: indicator.display, width: input.getBoundingClientRect().width, scroll: input.scrollWidth, client: input.clientWidth };
   }, id);
   // Firefox keeps its own calendar button as the only icon: ours is not drawn there.
   if (engine === "firefox") return expect(info.scroll, JSON.stringify(info)).toBeLessThanOrEqual(info.client);

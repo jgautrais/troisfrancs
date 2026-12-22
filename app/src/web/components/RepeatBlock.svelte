@@ -3,6 +3,7 @@
   import { FREQUENCIES, INTERVAL_MAX, OCCURRENCES_MAX, horizonOf } from "../../shared/recurrence";
   import { ruleTexts } from "./rule-texts";
   import DateInput from "./DateInput.svelte";
+  import { isValidDay } from "../../shared/day";
   import SelectMenu from "./SelectMenu.svelte";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { formatDayShort } from "../lib/day-format";
@@ -86,7 +87,7 @@
         <SelectMenu id="recur-end-kind" class="repeat-end" label={m.recur_end_label()} bind:value={fields.endKind}
           options={endKinds.map((k) => ({ value: k.value, label: k.label() }))} />
         {#if fields.endKind === "date"}
-          <DateInput id="recur-end-date" class="repeat-end-date" aria-label={m.recur_end_date_label()} bind:value={fields.endDate}
+          <DateInput id="recur-end-date" class="repeat-end-date" aria-label={m.recur_end_date_label()} min={isValidDay(start) ? start : undefined} bind:value={fields.endDate}
             onblur={() => touch("endDate")}
             aria-invalid={errorOf("endDate") ? "true" : undefined} aria-describedby={errorOf("endDate") ? "recur-end-date-error" : undefined} data-invalid={errorOf("endDate") ? "true" : undefined} />
         {:else if fields.endKind === "count"}

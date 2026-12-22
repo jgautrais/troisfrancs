@@ -103,7 +103,7 @@ test("the select menus and the date fields share one box", async ({ browser }) =
   expect(Math.round(menu.height)).toBe(40);
   // No native select is left on the page.
   await expect(page.locator("select")).toHaveCount(0);
-  await expect(page.locator(".date-box .date-icon")).toHaveCount(2);
+  await expect(page.locator(".date-box .date-icon, .date-box .date-open")).toHaveCount(2);
   await close();
 });
 
@@ -141,10 +141,12 @@ test("an empty date field keeps its width, and the calendar icon is part of the 
   expect(await widthOf()).toBe(empty);
   expect(empty).toBeGreaterThan(120);
   const hit = await page.evaluate(() => {
-    const icon = document.querySelector("#filter-from")!.parentElement!.querySelector(".date-icon")!.getBoundingClientRect();
-    return document.elementFromPoint(icon.x + icon.width / 2, icon.y + icon.height / 2)?.id;
+    const icon = document.querySelector("#filter-from")!.parentElement!.querySelector(".date-icon, .date-open svg")!.getBoundingClientRect();
+    const at = document.elementFromPoint(icon.x + icon.width / 2, icon.y + icon.height / 2);
+    // The field itself, or with a mouse the button of the calendar that sits over it.
+    return at?.id === "filter-from" || !!at?.closest(".date-open");
   });
-  expect(hit).toBe("filter-from");
+  expect(hit).toBe(true);
   await close();
 });
 
