@@ -27,3 +27,15 @@ test("a payee", () => {
 test("a subcategory without its category is dropped", () => {
   expect(query(operationsFilterHref("w1", { subcategory: "s1" }))).toEqual({ to: "" });
 });
+
+test("not cleared, oldest first: the sort and the filter are in the address, no upper date", () => {
+  const href = operationsFilterHref("w1", { cleared: "no", sort: "date", dir: "asc" });
+  expect(query(href)).toEqual({ to: "", cleared: "no", dir: "asc" });
+  expect(view(href)).toMatchObject({ cleared: "no", sort: "date", dir: "asc", to: "", from: "" });
+});
+
+test("cleared, newest first", () => {
+  const href = operationsFilterHref("w1", { cleared: "yes", sort: "date", dir: "desc" });
+  expect(query(href)).toEqual({ to: "", cleared: "yes" });
+  expect(view(href)).toMatchObject({ cleared: "yes", sort: "date", dir: "desc", to: "" });
+});

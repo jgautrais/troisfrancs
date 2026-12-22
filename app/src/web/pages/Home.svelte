@@ -22,6 +22,7 @@
     type Section,
   } from "../lib/dashboard";
   import { accountPath, accountsPath } from "../lib/routes";
+  import { operationsFilterHref } from "../lib/operations-link";
   import { localToday } from "../lib/today";
   import { swatchColor } from "../lib/workspace-menu";
   import { latestOnly } from "../lib/latest";
@@ -433,15 +434,18 @@
   </div>
 {/snippet}
 
-{#snippet listSection(key: "todo" | "recent", title: string, help: string, empty: string)}
+{#snippet listSection(key: "todo" | "recent", title: string, help: string, empty: string, seeAll: string, seeAllLabel: string)}
   {@const id = `home-${key}-title`}
   <section aria-labelledby={id} data-section={key} class="panel">
     <div class="home-sechead">
       <h2 {id} class="label">{title}</h2>
-      {#if sections && sections !== "error"}
-        {@const s = sections[key]}
-        <span class="home-count" data-count>{s.total > SECTION_LIMIT && s.total > s.rows.length ? m.home_count_of({ shown: s.rows.length, total: s.total }) : s.total}</span>
-      {/if}
+      <span class="home-tail">
+        {#if sections && sections !== "error"}
+          {@const s = sections[key]}
+          <span class="home-count" data-count>{s.total > SECTION_LIMIT && s.total > s.rows.length ? m.home_count_of({ shown: s.rows.length, total: s.total }) : s.total}</span>
+        {/if}
+        <a class="panel-manage" href={seeAll} aria-label={seeAllLabel}>{m.panel_see_all()}</a>
+      </span>
     </div>
     <p class="home-help">{help}</p>
     {#if sections === null}
@@ -472,9 +476,9 @@
   <div class="home-grid">
   <div class="home-col">
   <section aria-labelledby="accounts-title" class="panel">
-    <div class="accounts-head">
+    <div class="panel-head">
       <h2 id="accounts-title" class="label">{m.accounts_title()}</h2>
-      <a class="accounts-manage" href={accountsPath(workspace.id)} aria-label={m.accounts_manage_aria()}>{m.accounts_manage()}</a>
+      <a class="panel-manage" href={accountsPath(workspace.id)} aria-label={m.accounts_manage_aria()}>{m.panel_manage()}</a>
     </div>
     {#if loaded === null}
       <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
@@ -535,8 +539,8 @@
 
   </div>
   <div class="home-col">
-  {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty())}
-  {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty())}
+  {@render listSection("todo", m.home_todo_title(), m.home_todo_help(), m.home_todo_empty(), operationsFilterHref(workspace.id, { cleared: "no", sort: "date", dir: "asc" }), m.home_todo_see_all_aria())}
+  {@render listSection("recent", m.home_recent_title(), m.home_recent_help(), m.home_recent_empty(), operationsFilterHref(workspace.id, { cleared: "yes", sort: "date", dir: "desc" }), m.home_recent_see_all_aria())}
   {#if sections && sections !== "error" && [...sections.todo.rows, ...sections.recent.rows].some((r) => r.estimated === true)}
     <p class="mb-0 text-xs text-ink-muted" data-note="estimated-legend"><span class="estimated-legend-sample">{m.estimated_legend_sample()}</span>{m.estimated_legend_text()}</p>
   {/if}

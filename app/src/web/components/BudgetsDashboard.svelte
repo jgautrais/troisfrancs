@@ -53,7 +53,10 @@
 
 {#if loaded === "error" || groups.length > 0}
   <section aria-labelledby="budgets-title" data-section="budgets" class="panel">
-    <h2 id="budgets-title" class="label mb-3">{m.home_budgets_title()}</h2>
+    <div class="panel-head">
+      <h2 id="budgets-title" class="label">{m.home_budgets_title()}</h2>
+      <a class="panel-manage" href={budgetsPath(workspaceId)} aria-label={m.home_budgets_manage_aria()}>{m.panel_manage()}</a>
+    </div>
     {#if loaded === "error"}
       <p role="alert" class="alert alert-danger">{m.home_budgets_error()}</p>
       <button type="button" class="btn btn-secondary mt-3" onclick={() => load(workspaceId, today)}>{m.home_budgets_retry()}</button>
@@ -69,7 +72,6 @@
           </BudgetTable>
         </div>
       {/each}
-      <p class="ball"><a href={budgetsPath(workspaceId)}>{m.home_budgets_all()}</a></p>
     {/if}
   </section>
 {/if}
@@ -77,6 +79,4 @@
 <style>
   .bgroup { min-width: 0; margin-bottom: var(--space-4); }
   .bcur { margin: 0 0 var(--space-1); padding-bottom: var(--space-1); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); border-bottom: 1px solid var(--line); }
-  .ball { margin: 0; font-size: var(--text-sm); }
-  .ball a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); text-underline-offset: 2px; }
 </style>

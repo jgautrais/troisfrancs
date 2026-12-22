@@ -88,8 +88,15 @@ test("the section is absent without an active Budget, then groups the cards by c
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(page.url()).toBe(url);
 
-    // "All Budgets" is the only link to the Budgets page.
-    await section.getByRole("link", { name: /All Budgets/ }).click();
+    // The link to the Budgets page sits at the right of the title; the lists have their own "See all".
+    await expect(section.locator(".panel-head").getByRole("link", { name: "Manage the Budgets" })).toHaveText("Manage");
+    await expect(section.getByRole("link", { name: /All Budgets/ })).toHaveCount(0);
+    const todo = page.getByRole("link", { name: "See all the operations to clear" });
+    await expect(todo).toHaveText("See all");
+    expect(await todo.getAttribute("href")).toMatch(/\/operations\?dir=asc&to=&cleared=no$/);
+    const recent = page.getByRole("link", { name: "See all the cleared operations" });
+    expect(await recent.getAttribute("href")).toMatch(/\/operations\?to=&cleared=yes$/);
+    await section.getByRole("link", { name: "Manage the Budgets" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/budgets$`));
   } finally {
     await context.close();
@@ -113,6 +120,11 @@ test("390 px: no horizontal overflow with a long label, card open", async ({ bro
     await expect(card.getByRole("region")).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    // The header links of the panels stay inside the screen.
+    for (const link of await page.locator(".panel-manage").all()) {
+      const box = (await link.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
   } finally {
     await context.close();
   }
