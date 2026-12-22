@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildFlowModel, type FlowInput, type FlowModel } from "./flow-model";
-import { back, drillView, formatShare, formatWhole, initialDrill, sheetContent, sourcesBar, tapRow, toggleOthers, toggleSide } from "./flow-drill";
+import { back, drillView, initialDrill, sheetContent, sourcesBar, tapRow, toggleOthers, toggleSide } from "./flow-drill";
 import { monthsOfYear, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
@@ -142,15 +142,6 @@ test("the sources bar: one segment per income node, in order, sized by amount", 
   expect(bar.map((s) => [s.node.name, s.amount])).toEqual([["Salaire", 100_000], ["Sans catégorie", 5_000]]);
 });
 
-test("the share: one decimal under 10 %, none from 10 %, never 0 for a non-zero amount", () => {
-  expect(formatShare(5714, "fr")).toBe("57\u202f%");
-  expect(formatShare(333, "fr")).toBe("3,3\u202f%");
-  expect(formatShare(333, "en")).toBe("3.3%");
-  expect(formatShare(4, "en")).toBe("<0.1%");
-  expect(formatShare(4, "fr")).toBe("<0,1\u202f%");
-  expect(formatShare(0, "en")).toBe("0%");
-});
-
 test("an open Category that is gone returns to level 1", () => {
   expect(drillView(model, { ...initialDrill(), category: "out:nope" }).level).toBe(1);
 });
@@ -158,9 +149,4 @@ test("an open Category that is gone returns to level 1", () => {
 test("an empty model has no rows", () => {
   const v = drillView(buildFlowModel({ ...input, rows: [], transfers: [] }), initialDrill());
   expect(v.rows).toEqual([]);
-});
-
-test("labels show whole units", () => {
-  expect(formatWhole(123_456, "en", "EUR")).toBe("€1,235");
-  expect(formatWhole(100, "en", "JPY")).toBe("¥100");
 });

@@ -5,6 +5,7 @@ import {
   formatAmount,
   formatAmountPlain,
   formatAmountSpoken,
+  formatAmountWhole,
   isValidMinor,
   minorBoundsError,
   parseAmount,
@@ -172,5 +173,18 @@ describe("formatAmountPlain grouping option", () => {
     expect(formatAmountPlain(-123456, "en", "EUR", { grouping: true })).toBe("−1,234.56");
     expect(formatAmountPlain(123456, "fr", "EUR")).toBe("1234,56");
     expect(parseAmount(formatAmountPlain(-123456, "fr", "EUR", { grouping: true }), "fr", "EUR")).toEqual({ ok: true, minor: -123456 });
+  });
+});
+
+describe("formatAmountWhole", () => {
+  test("no decimals, same grouping as formatAmount, rounded half up from the exact decimal value", () => {
+    expect(formatAmountWhole(123456, "fr", "EUR")).toBe("1\u202f235\u00a0€");
+    expect(formatAmountWhole(123456, "en", "EUR")).toBe("€1,235");
+    expect(formatAmountWhole(150000, "fr", "EUR")).toBe("1\u202f500\u00a0€");
+    expect(formatAmountWhole(50, "en", "EUR")).toBe("€1");
+    expect(formatAmountWhole(49, "en", "EUR")).toBe("€0");
+    expect(formatAmountWhole(100, "en", "JPY")).toBe("¥100");
+    expect(formatAmountWhole(-123456, "en", "EUR")).toBe("−€1,235");
+    expect(formatAmountWhole(999999999999, "en", "EUR")).toBe("€10,000,000,000");
   });
 });

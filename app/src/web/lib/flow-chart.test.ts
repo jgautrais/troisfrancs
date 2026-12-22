@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildFlowModel, type FlowInput, type FlowModel } from "./flow-model";
-import { amountText, fitName, bubbleOf, buildScene, dataTables, flowSummary, highlightOf, linkKey, nodeOpacity, paintOf, percentText, placeLabels, type FlowTexts } from "./flow-chart";
+import { LABEL_STEP, fitName, bubbleOf, buildScene, flowSummary, highlightOf, linkKey, nodeOpacity, paintOf, placeLabels, type FlowTexts } from "./flow-chart";
+import { dataTables, type DataFormat } from "./flow-format";
 import { monthsOfYear, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
@@ -62,22 +63,13 @@ const texts: FlowTexts = {
   open: "Voir les opérations",
   drawnCaption: "prélevé",
   savedCaption: "positif",
-  types: { income: "Recette", available: "Disponible", expense: "Dépense", subcategory: "Sous-catégorie", "transfer-in": "Virement reçu", "transfer-out": "Virement envoyé", drawn: "Écart", saved: "Écart", others: "Sous-catégories regroupées" },
+};
+const dataFormat: DataFormat = {
+  locale: "fr",
+  currency: "EUR",
+  types: { income: "Recette", available: "Disponible", expense: "Dépense", subcategory: "Sous-catégorie", "transfer-in": "Virement reçu", "transfer-out": "Virement envoyé", gap: "Écart", others: "Sous-catégories regroupées" },
 };
 const byId = (m: FlowModel, id: string) => m.nodes.find((n) => n.id === id)!;
-
-test("percentages: one decimal under 10 %, none from 10, narrow no-break space before the sign", () => {
-  expect(percentText(340, "fr")).toBe("3,4\u202f%");
-  expect(percentText(3200, "fr")).toBe("32\u202f%");
-  expect(percentText(1000, "fr")).toBe("10\u202f%");
-  expect(percentText(340, "en")).toBe("3.4\u202f%");
-  expect(percentText(0, "fr")).toBe("0\u202f%");
-});
-
-test("amounts: no decimals, currency symbol", () => {
-  expect(amountText(1881000, "fr", "EUR")).toBe("18\u202f810\u00a0€");
-  expect(amountText(1881000, "en", "EUR")).toBe("€18,810");
-});
 
 test("labels that would touch are moved apart, none is dropped", () => {
   const out = placeLabels([{ center: 10 }, { center: 12 }, { center: 14 }, { center: 200 }], { min: 0, max: 300, step: 14 });
@@ -132,6 +124,19 @@ test("scene: four columns in the model's order, ribbons take the colour of the o
   for (const n of scene.nodes) expect(n.x1).toBeLessThanOrEqual(1280);
 });
 
+test("scene: a ribbon ends on the node it joins, at both ends", () => {
+  const scene = buildScene(sets.full!, { width: 1280, height: 600, locale: "fr", currency: "EUR" });
+  const byNode = new Map(scene.nodes.map((n) => [n.id, n]));
+  for (const l of scene.links) {
+    const s = byNode.get(l.source)!;
+    const t = byNode.get(l.target)!;
+    expect(l.y0 - l.width / 2).toBeGreaterThanOrEqual(s.y0 - 0.01);
+    expect(l.y0 + l.width / 2).toBeLessThanOrEqual(s.y1 + 0.01);
+    expect(l.y1 - l.width / 2).toBeGreaterThanOrEqual(t.y0 - 0.01);
+    expect(l.y1 + l.width / 2).toBeLessThanOrEqual(t.y1 + 0.01);
+  }
+});
+
 test("scene: every node has a label with name, amount and share; Available's sits above, centred", () => {
   const scene = buildScene(sets.full!, { width: 1280, height: 600, locale: "fr", currency: "EUR" });
   const home = scene.nodes.find((n) => n.id === "out:c2")!;
@@ -143,7 +148,9 @@ test("scene: every node has a label with name, amount and share; Available's sit
   expect(left.label.anchor).toBe("end");
   const avail = scene.nodes.find((n) => n.id === "available")!;
   expect(avail.label.anchor).toBe("middle");
-  expect(avail.label.y).toBeLessThan(avail.y0);
+  expect(avail.label.stacked).toBe(true);
+  expect(avail.label.y + LABEL_STEP).toBeLessThan(avail.y0);
+  expect(home.label.stacked).toBe(false);
 });
 
 test("scene: crowded labels are moved and get a leader, none is omitted", () => {
@@ -219,8 +226,8 @@ test("bubble of a ribbon: from to, amount, opens the operations when terminal", 
 test("data tables keep every subcategory, with the Autres group as its own row, whatever is unfolded", () => {
   const closed = sets.full!;
   const open = model(full, { openOthers: new Set(["c1"]) }, fullTransfers);
-  const a = dataTables(closed, closed, { locale: "fr", currency: "EUR", texts });
-  const b = dataTables(open, closed, { locale: "fr", currency: "EUR", texts });
+  const a = dataTables(closed, closed, dataFormat);
+  const b = dataTables(open, closed, dataFormat);
   expect(b).toEqual(a);
   const names = a.nodes.map((r) => r.name);
   expect(names).toContain("Kine");
@@ -238,11 +245,11 @@ test("data tables keep every subcategory, with the Autres group as its own row, 
 test("text summary: period, income, expenses, gap, largest expense category", () => {
   const s = flowSummary(sets.full!, { locale: "fr", currency: "EUR", period: "2026", texts: {
     empty: (p) => `${p} : aucune opération`,
-    text: (p) => `${p.period} ; recettes ${p.income} ; dépenses ${p.expenses} ; ${p.gap ? `${p.gap.label} ${p.gap.amount}` : "pas d'écart"} ; première : ${p.top ? `${p.top.name} (${p.top.percent})` : "-"}`,
+    text: (p) => `${p.period} ; recettes ${p.income} ; dépenses ${p.expenses} ; ${p.gap ? `${p.gap.label} ${p.gap.amount}` : "pas d'écart"} ; première : ${p.top ? `${p.top.name} (${p.top.percent})` : "-"} ; première recette : ${p.topIncome ? `${p.topIncome.name} (${p.topIncome.percent})` : "-"}`,
     drawn: "Puisé dans l'épargne",
     saved: "Épargné",
   } });
-  expect(s).toBe("2026 ; recettes 4\u202f000,00\u00a0€ ; dépenses 2\u202f150,00\u00a0€ ; Épargné 1\u202f550,00\u00a0€ ; première : Santé (25\u202f%)");
+  expect(s).toBe("2026 ; recettes 4\u202f000,00\u00a0€ ; dépenses 2\u202f150,00\u00a0€ ; Épargné 1\u202f550,00\u00a0€ ; première : Santé (25\u202f%) ; première recette : Salaire (100\u202f%)");
 });
 
 test("text summary of an empty period", () => {

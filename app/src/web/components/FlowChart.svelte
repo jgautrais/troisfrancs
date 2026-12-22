@@ -2,7 +2,10 @@
   import { m } from "../paraglide/messages";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { buildFlowModel, flowHeight, type FlowInput, type FlowLabels } from "../lib/flow-model";
-  import { bubbleOf, buildScene, dataTables, flowSummary, highlightOf, type FlowTarget, type FlowTexts, type Paint, type SummaryTexts } from "../lib/flow-chart";
+  import FlowData from "./FlowData.svelte";
+  import { nodeTypeTexts } from "../lib/flow-type-texts";
+  import { dataTables } from "../lib/flow-format";
+  import { LABEL_STEP, bubbleOf, buildScene, flowSummary, highlightOf, type FlowTarget, type FlowTexts, type Paint, type SummaryTexts } from "../lib/flow-chart";
 
   /**
    * The Flow chart, four columns (760px and up): where the money of the Summary comes from and where it goes. It draws the model of
@@ -38,21 +41,11 @@
     open: m.flow_open(),
     drawnCaption: m.flow_caption_drawn(),
     savedCaption: m.flow_caption_saved(),
-    types: {
-      income: m.flow_type_income(),
-      available: m.flow_type_available(),
-      expense: m.flow_type_expense(),
-      subcategory: m.flow_type_subcategory(),
-      "transfer-in": m.flow_type_transfer_in(),
-      "transfer-out": m.flow_type_transfer_out(),
-      drawn: m.flow_type_gap(),
-      saved: m.flow_type_gap(),
-      others: m.flow_type_others(),
-    },
   };
+  const types = $derived(nodeTypeTexts());
   const summaryTexts: SummaryTexts = {
     empty: (p) => m.flow_summary_empty({ period: p }),
-    text: (p) => [m.flow_summary_text({ period: p.period, income: p.income, expenses: p.expenses }), p.gap ? m.flow_summary_gap(p.gap) : "", p.top ? m.flow_summary_top(p.top) : ""].filter(Boolean).join(" "),
+    text: (p) => [m.flow_summary_text({ period: p.period, income: p.income, expenses: p.expenses }), p.gap ? m.flow_summary_gap(p.gap) : "", p.top ? m.flow_summary_top(p.top) : "", p.topIncome ? m.flow_summary_top_income(p.topIncome) : ""].filter(Boolean).join(" "),
     drawn: m.flow_drawn(),
     saved: m.flow_saved(),
   };
@@ -76,7 +69,7 @@
   let hidden = $state(false);
   const light = $derived(highlightOf(model, target));
   const bubble = $derived(target && !hidden ? bubbleOf(target, model, format) : null);
-  const tables = $derived(dataTables(closed, closed, format));
+  const tables = $derived(dataTables(closed, closed, { locale, currency: input.currency, types }));
   const summary = $derived(flowSummary(closed, { locale, currency: input.currency, period, texts: summaryTexts }));
   const openedNames = $derived([...open].map((id) => ({ id, name: model.nodes.find((n) => n.kind === "expense" && n.categoryId === id)?.name ?? "" })));
 
@@ -210,7 +203,11 @@
           {/if}
           <text class="fc-label" class:fc-italic={n.variant === "others"} x={n.label.x} y={n.label.y} dy="0.32em" text-anchor={n.label.anchor} aria-hidden="true">
             <tspan class="fc-name">{n.label.name}</tspan>
-            <tspan class="fc-fig" dx="6">{n.label.amount} · {n.label.percent}</tspan>
+            {#if n.label.stacked}
+              <tspan class="fc-fig" x={n.label.x} dy={LABEL_STEP}>{n.label.amount} · {n.label.percent}</tspan>
+            {:else}
+              <tspan class="fc-fig" dx="6">{n.label.amount} · {n.label.percent}</tspan>
+            {/if}
           </text>
         {/each}
       </svg>
@@ -247,37 +244,7 @@
   <p id="{uid}-summary" class="sr-only">{summary}</p>
 
   {#if !model.empty}
-    <details class="fc-data">
-      <summary><span>{m.flow_data()}</span><span class="fc-chev" aria-hidden="true"></span></summary>
-      {#each [{ id: "nodes", title: m.flow_table_nodes() }, { id: "links", title: m.flow_table_links() }] as tab (tab.id)}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="fc-scroll" role="region" tabindex="0" aria-label="{m.flow_data_region()} · {tab.title}">
-          <table>
-            <caption class="sr-only">{tab.title}</caption>
-            <thead>
-              {#if tab.id === "nodes"}
-                <tr>
-                  <th scope="col">{m.flow_col_node()}</th><th scope="col">{m.flow_col_type()}</th><th scope="col">{m.flow_col_amount()}</th><th scope="col">{m.flow_col_percent()}</th><th scope="col">{m.flow_col_planned()}</th>
-                </tr>
-              {:else}
-                <tr><th scope="col">{m.flow_col_from()}</th><th scope="col">{m.flow_col_to()}</th><th scope="col">{m.flow_col_amount()}</th></tr>
-              {/if}
-            </thead>
-            <tbody>
-              {#if tab.id === "nodes"}
-                {#each tables.nodes as r, i (i)}
-                  <tr><th scope="row">{r.name}</th><td class="fc-text">{r.type}</td><td>{r.amount}</td><td>{r.percent}</td><td>{r.planned}</td></tr>
-                {/each}
-              {:else}
-                {#each tables.links as r, i (i)}
-                  <tr><th scope="row">{r.from}</th><td class="fc-text">{r.to}</td><td>{r.amount}</td></tr>
-                {/each}
-              {/if}
-            </tbody>
-          </table>
-        </div>
-      {/each}
-    </details>
+    <FlowData {tables} />
   {/if}
 </figure>
 
@@ -323,19 +290,4 @@
   .fc-members li { display: flex; justify-content: space-between; gap: var(--space-3); }
   .fc-bbuttons { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
   .fc-bbuttons :global(.btn) { min-height: 44px; }
-
-  .fc-data { margin-top: var(--space-2); }
-  .fc-data summary { display: flex; align-items: center; padding: 0 var(--space-2); min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; font: var(--text-xs) var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink); }
-  .fc-data summary:hover { background: var(--bg-active); }
-  .fc-data summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .fc-chev { position: relative; flex: none; width: 1.5rem; height: 1.5rem; }
-  .fc-chev::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -4px 0 0 -3px; border-block: 4px solid transparent; border-left: 6px solid currentColor; }
-  .fc-data[open] .fc-chev { transform: rotate(90deg); }
-  .fc-scroll { max-width: 100%; max-height: 20rem; margin-top: var(--space-2); overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: var(--text-xs); }
-  .fc-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .fc-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
-  .fc-scroll th, .fc-scroll td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--bg-card); }
-  .fc-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-sunken); }
-  .fc-scroll tbody th, .fc-scroll thead th:first-child, .fc-scroll td.fc-text { text-align: left; font-family: var(--font-sans); }
-  .fc-scroll tbody th { font-weight: var(--weight-medium); }
 </style>

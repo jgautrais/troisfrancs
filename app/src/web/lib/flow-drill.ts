@@ -128,18 +128,3 @@ export interface SourceSegment {
 
 /** The stacked bar under "Available": one segment per income node, the gap ("Puisé dans l'épargne") last. */
 export const sourcesBar = (model: FlowModel): SourceSegment[] => model.nodes.filter((n) => n.column === 0).map((node) => ({ node, amount: node.amount }));
-
-/** "57 %", "3,3 %", "<0,1 %" for a non-zero share under a tenth of a percent: one decimal under 10 %, none from 10 %. */
-export function formatShare(bp: number, locale: string): string {
-  const sign = locale.startsWith("fr") ? "\u202f%" : "%";
-  if (bp > 0 && bp < 10) return `<${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(0.1)}${sign}`;
-  const percent = bp / 100;
-  const digits = percent < 10 ? 1 : 0;
-  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: digits }).format(percent)}${sign}`;
-}
-
-/** An amount in whole units of its currency ("1 235 €"): the labels of the rows have no decimals. */
-export function formatWhole(minor: number, locale: string, currency: string): string {
-  const digits = new Intl.NumberFormat(locale, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(minor / 10 ** digits);
-}

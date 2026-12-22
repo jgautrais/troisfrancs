@@ -11,6 +11,7 @@
  *   MAX_MINOR, isValidMinor(x), minorBoundsError  bounds, to reuse in the API validation
  *   parseAmount(text, locale, currency)           typed text -> { ok, minor } | { ok: false, error }
  *   formatAmount(minor, locale, currency)         display text, e.g. "−1 234,56 €"
+ *   formatAmountWhole(minor, locale, currency)    display text in whole units, e.g. "1 235 €" (rounded half up)
  *   formatAmountPlain(minor, locale, currency)    number only, no currency, no grouping: to
  *                                                 prefill an input; parseAmount reads it back
  *   formatAmountSpoken(minor, locale, currency)   for screen readers: "moins 1 234,56 euros"
@@ -141,13 +142,13 @@ function decimalString(minor: number, digits: number): string {
 }
 
 /** Intl output for the exact decimal value of `minor`, with the minus sign replaced by U+2212. */
-function formatExact(minor: number, locale: MoneyLocale, currency: string, options: Intl.NumberFormatOptions): string {
+function formatExact(minor: number, locale: MoneyLocale, currency: string, options: Intl.NumberFormatOptions, shown?: number): string {
   assertMinor(minor);
   const digits = currencyDigits(currency);
   const nf = new Intl.NumberFormat(locale, {
     ...options,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: shown ?? digits,
+    maximumFractionDigits: shown ?? digits,
   });
   // A string argument is formatted as an exact decimal (no float rounding).
   const value = `${minor < 0 ? "-" : ""}${decimalString(minor, digits)}`;
@@ -165,6 +166,14 @@ function formatExact(minor: number, locale: MoneyLocale, currency: string, optio
  */
 export function formatAmount(minor: number, locale: MoneyLocale, currency: string): string {
   return formatExact(minor, locale, currency, { style: "currency", currency });
+}
+
+/**
+ * Like `formatAmount` with no decimals: the exact decimal value goes through Intl, which rounds it half up (`1 235 €` for
+ * 1234.56). For labels where the cents are noise; the result carries the same grouping and spaces as `formatAmount`.
+ */
+export function formatAmountWhole(minor: number, locale: MoneyLocale, currency: string): string {
+  return formatExact(minor, locale, currency, { style: "currency", currency }, 0);
 }
 
 /**

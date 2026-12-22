@@ -4,10 +4,12 @@
   import { formatAmount } from "../../shared/money";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
-  import { buildFlowModel, type FlowInput, type FlowNode } from "../lib/flow-model";
-  import { back, drillView, formatShare, formatWhole, initialDrill, sheetContent, sourcesBar, tapRow, toggleOthers, toggleSide, type DrillSide, type SheetContent } from "../lib/flow-drill";
+  import { buildFlowModel, type FlowInput, type FlowLabels, type FlowNode } from "../lib/flow-model";
+  import { back, drillView, initialDrill, sheetContent, sourcesBar, tapRow, toggleOthers, toggleSide, type DrillSide, type SheetContent } from "../lib/flow-drill";
   import { DRILL_BAR_WIDTH, DRILL_MARGIN, DRILL_ROW_HEIGHT, drillGeometry } from "../lib/flow-drill-layout";
-  import { dataTables, nodeTypeKey, summaryFacts } from "../lib/flow-drill-data";
+  import { amountText, dataTables, flowFacts, percentText } from "../lib/flow-format";
+  import FlowData from "./FlowData.svelte";
+  import { nodeTypeTexts } from "../lib/flow-type-texts";
 
   /**
    * The Flow chart on a phone (DESIGN.md, "Mobile drill-down"): two columns at a time, "Available" on the left and its outputs
@@ -24,8 +26,8 @@
   const locale = $derived(currentLocale.value);
   const currency = $derived(input.currency);
   const money = (minor: number) => formatAmount(minor, locale, currency);
-  const whole = (minor: number) => formatWhole(minor, locale, currency);
-  const pct = (bp: number) => formatShare(bp, locale);
+  const whole = (minor: number) => amountText(minor, locale, currency);
+  const pct = (bp: number) => percentText(bp, locale);
 
   let drill = $state(initialDrill());
   let sheet = $state<SheetContent | null>(null);
@@ -40,20 +42,22 @@
     }
   });
 
+  const labels: FlowLabels = {
+    noCategory: m.summary_none_category(),
+    noSubcategory: m.summary_none_subcategory(),
+    others: m.flow_drill_others(),
+    available: m.flow_drill_available(),
+    drawn: m.flow_drill_drawn(),
+    saved: m.flow_drill_saved(),
+    transferIn: (name) => m.summary_transfer_in({ name }),
+    transferOut: (name) => m.summary_transfer_out({ name }),
+  };
+
   const model = $derived(
     buildFlowModel({
       ...input,
       openOthers: drill.others,
-      labels: {
-        noCategory: m.summary_none_category(),
-        noSubcategory: m.summary_none_subcategory(),
-        others: m.flow_drill_others(),
-        available: m.flow_drill_available(),
-        drawn: m.flow_drill_drawn(),
-        saved: m.flow_drill_saved(),
-        transferIn: (name) => m.summary_transfer_in({ name }),
-        transferOut: (name) => m.summary_transfer_out({ name }),
-      },
+      labels,
     }),
   );
   const view = $derived(drillView(model, drill));
@@ -61,8 +65,11 @@
   const width = $derived(measured || 320);
   const geo = $derived(drillGeometry(view, width));
   const sources = $derived(sourcesBar(model));
-  const facts = $derived(summaryFacts(model));
-  const tables = $derived(dataTables(model));
+  const types = $derived(nodeTypeTexts());
+  const facts = $derived(flowFacts(model));
+  /** Every "Autres" folded: the "Données" tables list the same rows whatever is unfolded. */
+  const closed = $derived(drill.others.size === 0 ? model : buildFlowModel({ ...input, openOthers: new Set(), labels }));
+  const tables = $derived(dataTables(closed, closed, { locale, currency, types }));
 
   /** Colour of a node: its Swatch, ink for "Available", muted ink for Transfers and "without category". */
   function tone(n: FlowNode): string {
@@ -77,21 +84,10 @@
     if (!facts) return m.flow_drill_summary_none();
     const parts = [m.flow_drill_summary_total({ amount: money(facts.total) }), m.flow_drill_summary_expenses({ amount: money(facts.expenses) })];
     if (facts.gap) parts.push(facts.gap.kind === "saved" ? m.flow_drill_summary_saved({ amount: money(facts.gap.amount) }) : m.flow_drill_summary_drawn({ amount: money(facts.gap.amount) }));
-    if (facts.top) parts.push(m.flow_drill_summary_top({ name: facts.top.name, share: pct(facts.top.shareBp) }));
+    if (facts.topExpense) parts.push(m.flow_drill_summary_top({ name: facts.topExpense.name, share: pct(facts.topExpense.shareBp) }));
+    if (facts.topIncome) parts.push(m.flow_drill_summary_top_income({ name: facts.topIncome.name, share: pct(facts.topIncome.shareBp) }));
     return parts.join(" ");
   });
-
-  const typeText = (key: ReturnType<typeof nodeTypeKey>) =>
-    ({
-      income: m.flow_drill_type_income(),
-      available: m.flow_drill_type_available(),
-      expense: m.flow_drill_type_expense(),
-      subcategory: m.flow_drill_type_subcategory(),
-      "transfer-in": m.flow_drill_type_transfer_in(),
-      "transfer-out": m.flow_drill_type_transfer_out(),
-      gap: m.flow_drill_type_gap(),
-      others: m.flow_drill_type_others(),
-    })[key];
 
   const rowLabel = (row: (typeof view.rows)[number]) => {
     const base = m.flow_drill_row_total({ name: row.node.name, amount: money(row.node.amount), share: pct(row.shareBp) });
@@ -278,57 +274,7 @@
       {/each}
     </div>
 
-    <details class="fd-data">
-      <summary><span>{m.flow_drill_data()}</span><span class="fd-data-chev" aria-hidden="true"></span></summary>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="fd-scroll" role="region" tabindex="0" aria-label="{m.flow_drill_data()}: {m.flow_drill_nodes()}">
-        <table>
-          <caption class="sr-only">{m.flow_drill_nodes()}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{m.flow_drill_col_node()}</th>
-              <th scope="col">{m.flow_drill_col_type()}</th>
-              <th scope="col">{m.flow_drill_col_amount()}</th>
-              <th scope="col">{m.flow_drill_col_share()}</th>
-              <th scope="col">{m.flow_drill_col_planned()}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each tables.nodes as n, k (k)}
-              <tr>
-                <th scope="row">{n.name}</th>
-                <td class="fd-txt">{typeText(n.type)}</td>
-                <td>{money(n.amount)}</td>
-                <td>{pct(n.shareBp)}</td>
-                <td>{n.planned ? money(n.planned) : "–"}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="fd-scroll" role="region" tabindex="0" aria-label="{m.flow_drill_data()}: {m.flow_drill_links()}">
-        <table>
-          <caption class="sr-only">{m.flow_drill_links()}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{m.flow_drill_col_from()}</th>
-              <th scope="col">{m.flow_drill_col_to()}</th>
-              <th scope="col">{m.flow_drill_col_amount()}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each tables.links as l, k (k)}
-              <tr>
-                <th scope="row">{l.from}</th>
-                <td class="fd-txt">{l.to}</td>
-                <td>{money(l.amount)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </details>
+    <FlowData {tables} />
   {/if}
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -379,7 +325,7 @@
   .fd-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); color: var(--ink); }
   .fd-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); min-width: 0; font-size: var(--text-sm); }
   .fd-head-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-weight: var(--weight-semibold); color: var(--ink); }
-  .fd-head-amt { flex: none; max-width: 60%; font-size: var(--text-xs); color: var(--ink-muted); text-align: right; }
+  .fd-head-amt { flex: none; max-width: 60%; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); text-align: right; }
   .fd-head-amt b { color: var(--ink); font-weight: var(--weight-semibold); }
   .fd-chip { justify-self: start; min-height: 44px; padding: 0 var(--space-4); background: transparent; border: 1px solid var(--ink); border-radius: var(--radius); font-size: var(--text-sm); cursor: pointer; color: var(--ink); }
 
@@ -407,25 +353,10 @@
   .fd-amt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px var(--font-mono); color: var(--ink-muted); }
   .fd-chev { flex: none; color: var(--ink-muted); }
 
-  .fd-data summary { display: flex; align-items: center; padding: 0 var(--space-2); min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; font: var(--text-xs) var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink); }
-  .fd-data summary:hover { background: var(--bg-active); }
-  .fd-data summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .fd-data-chev { position: relative; flex: none; width: 1.5rem; height: 1.5rem; }
-  .fd-data-chev::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -4px 0 0 -3px; border-block: 4px solid transparent; border-left: 6px solid currentColor; }
-  .fd-data[open] .fd-data-chev { transform: rotate(90deg); }
-  .fd-data[open] { display: grid; gap: var(--space-3); }
-  .fd-scroll { max-width: 100%; max-height: 20rem; overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: var(--text-xs); }
-  .fd-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .fd-scroll table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
-  .fd-scroll th, .fd-scroll td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--bg-card); }
-  .fd-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-sunken); }
-  .fd-scroll tbody th { position: sticky; left: 0; z-index: 1; text-align: left; font-family: var(--font-sans); font-weight: var(--weight-medium); }
-  .fd-scroll thead th:first-child { left: 0; z-index: 3; text-align: left; }
-  .fd-scroll td.fd-txt { text-align: left; font-family: var(--font-sans); }
 
-  /* The bottom sheet: a modal dialog fixed to the bottom edge, ink border on top, no shadow, a 35 % scrim. */
+  /* The bottom sheet: a modal dialog fixed to the bottom edge, ink border on top, no shadow, the scrim `--overlay`. */
   .fd-sheet { position: fixed; inset: auto 0 0 0; width: 100vw; max-width: 100vw; max-height: 70vh; margin: 0; padding: 0; overflow: auto; color: var(--ink-body); background: var(--bg-card); border: 0; border-top: 1px solid var(--ink); border-radius: var(--radius-card) var(--radius-card) 0 0; }
-  .fd-sheet::backdrop { background: color-mix(in srgb, black 35%, transparent); }
+  .fd-sheet::backdrop { background: var(--overlay); }
   .fd-sheet[open] { animation: fd-up 0.16s ease-out; }
   @keyframes fd-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .fd-sheet[open] { animation: fd-off 0.1s ease-out; } @keyframes fd-off { from { opacity: 0; } to { opacity: 1; } } }
