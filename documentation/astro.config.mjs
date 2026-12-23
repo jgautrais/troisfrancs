@@ -27,6 +27,7 @@ export default defineConfig({
       // A broken internal link or anchor fails the build.
       plugins: [starlightLinksValidator()],
       favicon: '/favicon.svg',
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jgautrais/troisfrancs' }],
       // Tokens and fonts are shared with the app: design/ at the repository root.
       customCss: ['../design/fonts.css', '../design/tokens.css', './src/styles/theme.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },

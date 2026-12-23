@@ -80,3 +80,13 @@ h4 {
   border-radius: var(--radius);
   padding: 0 0.5rem;
 }
+
+/* Header and menu icon links are ink, like every link outside running text. */
+.social-icons a {
+  color: var(--sl-color-white);
+}
+
+/* The rule after the icons separates them from the theme picker, which is hidden. */
+.right-group .social-icons::after {
+  display: none;
+}
