@@ -29,7 +29,7 @@ describe("addTarget", () => {
   });
 
   test("any other page: the first in display order, no source", () => {
-    for (const route of [{ page: "workspace", workspaceId: "w" }, { page: "budgets", workspaceId: "w" }, { page: "settings" }] as const) {
+    for (const route of [{ page: "workspace", workspaceId: "w" }, { page: "budgets", workspaceId: "w" }, { page: "settings", section: null }] as const) {
       expect(addTarget(route, "?account=a3", accounts, today)).toEqual({ accountId: "a2", transferSourceId: "" });
     }
   });
