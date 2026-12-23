@@ -100,6 +100,23 @@ export interface AccessConfig {
   passwordLogin: boolean;
   /** The identity provider, when one is configured. */
   oidc: { name: string } | null;
+  /** The installed version, "dev" for a build that is not a release. */
+  version: string;
+  /** Its release page, null when it has none. */
+  releaseUrl: string | null;
+}
+
+export type InstalledVersion = Pick<AccessConfig, "version" | "releaseUrl">;
+
+export interface Release {
+  version: string;
+  url: string;
+}
+
+/** The release newer than the installed one, for a signed-in user; null when there is none (or no answer). */
+export async function fetchNewerRelease(): Promise<Release | null> {
+  const res = await fetch("/api/me/newer-release");
+  return res.ok ? (await res.json()).release : null;
 }
 
 /** Starts the identity provider flow: returns the address to go to, or the message key of the error. */

@@ -17,6 +17,7 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_NAME: ${OIDC_NAME:-OpenID}
+      UPDATE_CHECK: ${UPDATE_CHECK:-true}
       # Unset: loopback and the Docker range. Set but empty: no proxy is trusted.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES-127.0.0.0/8,172.16.0.0/12,::1}
     ports:

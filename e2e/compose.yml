@@ -22,6 +22,8 @@ x-web: &web
 
 x-web-env: &web-env
   BETTER_AUTH_SECRET: end-to-end-secret-end-to-end-secret-0123
+  # The end-to-end run never calls GitHub.
+  UPDATE_CHECK: "false"
 
 # Sign-in through the identity provider ("dex" below).
 x-oidc-env: &oidc-env

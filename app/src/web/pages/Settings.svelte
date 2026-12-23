@@ -1,13 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { m } from "../paraglide/messages";
-  import { savePreferences, saveLocale, type CurrentUser } from "../lib/api";
+  import { savePreferences, saveLocale, type CurrentUser, type InstalledVersion, type Release } from "../lib/api";
   import { changeLocale, changePreference, type Preferences } from "../lib/preferences";
   import { applyLocale, currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
   import Toast from "../components/Toast.svelte";
+  import VersionLine from "../components/VersionLine.svelte";
 
-  let { user }: { user: CurrentUser } = $props();
+  let { user, installed, newer }: { user: CurrentUser; installed: InstalledVersion | null | undefined; newer: Release | null } = $props();
 
   let preferences = $state<Preferences>(untrack(() => ({ ...user.preferences })));
   let toast = $state<ToastData | null>(null);
@@ -65,6 +66,11 @@
         </span>
       </label>
     {/each}
+  </section>
+
+  <section class="flex flex-col gap-3" aria-labelledby="settings-version">
+    <h2 id="settings-version" class="flex items-center gap-3 text-xl"><span class="section-no">03</span>{m.version_title()}</h2>
+    <VersionLine {installed} {newer} spread />
   </section>
 </div>
 

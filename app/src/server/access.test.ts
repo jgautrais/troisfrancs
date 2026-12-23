@@ -81,7 +81,7 @@ test("by default sign-up is refused by the API and the page, and the config says
   expect((await res.json()).error).toBe("signup_closed");
   expect(await f.database.db.select().from(user)).toHaveLength(1);
   expect((await f.request("/api/config")).status).toBe(200);
-  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: true, oidc: null });
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: true, oidc: null, version: "test", releaseUrl: null });
   const page = await f.request("/signup");
   expect(page.status).toBe(302);
   expect(page.headers.get("location")).toBe("/login");
@@ -90,7 +90,7 @@ test("by default sign-up is refused by the API and the page, and the config says
 test("with ALLOW_SIGNUP a new user creates an account and signs in, with the usual password rules", async () => {
   const f = await fresh({ allowSignup: true });
   expect((await f.request("/signup")).status).toBe(200);
-  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: true, passwordLogin: true, oidc: null });
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: true, passwordLogin: true, oidc: null, version: "test", releaseUrl: null });
 
   const short = await f.post("/api/auth/sign-up/email", { ...newcomer, password: "123456789" });
   expect(short.ok).toBe(false);
@@ -120,7 +120,7 @@ test("with PASSWORD_LOGIN off, password sign-in is refused even with the right p
   expect(res.status).toBe(403);
   expect((await res.json()).error).toBe("password_login_disabled");
   expect(res.headers.getSetCookie()).toHaveLength(0);
-  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: false, oidc: null });
+  expect(await (await f.request("/api/config")).json()).toEqual({ allowSignup: false, passwordLogin: false, oidc: null, version: "test", releaseUrl: null });
 });
 
 test("with PASSWORD_LOGIN off, a trailing slash or a different case does not get around the refusal", async () => {

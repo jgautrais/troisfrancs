@@ -13,7 +13,7 @@
 
   onMount(async () => {
     // If the settings cannot be read, show the form: the server decides anyway.
-    config = await fetchConfig().catch(() => ({ allowSignup: false, passwordLogin: true, oidc: null }));
+    config = await fetchConfig().catch(() => ({ allowSignup: false, passwordLogin: true, oidc: null, version: "", releaseUrl: null }));
   });
 
   async function submit() {

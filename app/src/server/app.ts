@@ -5,6 +5,7 @@ import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { createAccount, createAuth } from "./auth";
 import { createRateLimitStore, signInRateLimitKey } from "./rate-limit-store";
 import type { OidcSettings } from "./oidc";
+import { installedReleaseUrl, isReleaseVersion, newerRelease, type LatestRelease } from "./latest-release";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
@@ -36,6 +37,8 @@ export interface AppOptions {
   oidc?: OidcSettings | null;
   /** Today as "YYYY-MM-DD", to place the horizon of the recurrences; default: today in UTC. Injected in the tests. */
   today?: () => string;
+  /** Asks which release is the latest (`UPDATE_CHECK`); absent: nothing is asked. */
+  latestRelease?: LatestRelease;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -58,6 +61,9 @@ export function createApp(options: AppOptions) {
   });
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
   let setupClaimed = false;
+
+  /** The latest known release; nothing is asked for an installed version that is not a release. */
+  const latestRelease = () => (isReleaseVersion(version) ? (options.latestRelease?.latest() ?? null) : null);
 
   const hasAccount = async () => {
     const [row] = await database.db.select({ n: count() }).from(user);
@@ -112,8 +118,17 @@ export function createApp(options: AppOptions) {
     return new Request(req, { headers });
   };
 
-  // What the front end needs to know to show or hide the sign-up link and the password form.
-  app.get("/api/config", (c) => c.json({ allowSignup: access.allowSignup, passwordLogin: access.passwordLogin, oidc: options.oidc ? { name: options.oidc.name } : null }));
+  // What the front end needs to know to show or hide the sign-up link and the password form, and the footer.
+  // Public: it never says whether a newer release exists (see /api/me/newer-release).
+  app.get("/api/config", (c) =>
+    c.json({
+      allowSignup: access.allowSignup,
+      passwordLogin: access.passwordLogin,
+      oidc: options.oidc ? { name: options.oidc.name } : null,
+      version,
+      releaseUrl: installedReleaseUrl(version, latestRelease()),
+    }),
+  );
 
   app.on(["GET", "POST"], "/api/auth/*", async (c, next) => {
     // Refused here, not only hidden in the UI.
@@ -141,6 +156,12 @@ export function createApp(options: AppOptions) {
     const { id, name, email } = current.user;
     const { role, locale } = current.user as { role?: string; locale?: string | null };
     return c.json({ user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id) } });
+  });
+
+  app.get("/api/me/newer-release", async (c) => {
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    return c.json({ release: newerRelease(version, latestRelease()) });
   });
 
   app.patch("/api/me/preferences", async (c) => {

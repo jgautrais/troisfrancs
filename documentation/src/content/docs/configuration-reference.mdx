@@ -21,10 +21,15 @@ All settings are environment variables, read once at start. With the example com
 | `OIDC_CLIENT_ID` | empty | no | Client id registered with the provider. |
 | `OIDC_CLIENT_SECRET` | empty | no | Client secret registered with the provider. |
 | `OIDC_NAME` | `OpenID` | no | Label on the sign-in button. |
+| `UPDATE_CHECK` | `true` | no | `false` stops the [update check](#update-check). |
 | `NODE_ENV` | `production` (set by the image) | no | Leave it at `production`. `development` and `test` relax the secret check and allow the sample data command. |
 | `PORT` | `3000` (set by the image) | no | TCP port the server listens on inside the container. The example compose file and its health check expect 3000. |
 | `WEB_ROOT` | `/app/dist/web` (set by the image) | no | Folder with the built front end. Leave it alone. |
 | `TRUSTED_PROXIES` | `127.0.0.0/8,172.16.0.0/12,::1` | no | Comma-separated addresses or CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted. An empty value trusts no proxy. Addresses of a VPN or LAN are not trusted unless you list them. |
 | `VERSION` | the image version | no | Version reported by `/api/health`. Set by the image: leave it alone. |
 
-The example compose file passes `DATABASE_URL`, `BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOW_SIGNUP`, `PASSWORD_LOGIN`, `OIDC_*` and `TRUSTED_PROXIES` to the app. `NODE_ENV`, `PORT`, `WEB_ROOT` and `VERSION` come from the image.
+The example compose file passes `DATABASE_URL`, `BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOW_SIGNUP`, `PASSWORD_LOGIN`, `OIDC_*`, `UPDATE_CHECK` and `TRUSTED_PROXIES` to the app. `NODE_ENV`, `PORT`, `WEB_ROOT` and `VERSION` come from the image.
+
+## Update check
+
+So that signed-in users can be told about a newer release, the server asks GitHub (`api.github.com`) which release of troisfrancs is the latest: once at start, then at most every 6 hours while the app is used (an hour after a failure). The request says nothing about your instance, not even its version. GitHub sees the server's IP address, as for any request. Set `UPDATE_CHECK=false` to turn it off; a build that is not a release never checks.

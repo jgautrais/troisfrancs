@@ -3,6 +3,7 @@ import { count } from "drizzle-orm";
 import { accessWarnings, parseAccessSettings } from "./access";
 import { oidcWarnings, parseOidcSettings } from "./oidc";
 import { createApp } from "./app";
+import { startUpdateCheck } from "./latest-release";
 import { parseTrustedProxies } from "./client-ip";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
@@ -32,8 +33,10 @@ const access = parseAccessSettings(process.env);
 const oidc = parseOidcSettings(process.env);
 for (const w of [...oidcWarnings(process.env), ...accessWarnings(access, { otherSignIn: oidc !== null })]) console.warn(`WARNING: ${w}`);
 
+const version = process.env.VERSION || "dev";
 const app = createApp({
-  version: process.env.VERSION || "dev",
+  version,
+  latestRelease: startUpdateCheck(process.env, version),
   webRoot: resolve(process.env.WEB_ROOT || "dist/web"),
   database,
   baseUrl,

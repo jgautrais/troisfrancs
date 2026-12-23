@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { m } from "./paraglide/messages";
-  import { fetchAccounts, fetchMe, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type WorkspaceSummary } from "./lib/api";
+  import { fetchAccounts, fetchConfig, fetchMe, fetchNewerRelease, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "./lib/api";
   import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { fetchCategories } from "./lib/categories-api";
   import { fetchPayees } from "./lib/payees-api";
@@ -28,12 +28,15 @@
   import { dismissable } from "./actions/dismissable";
   import Logo from "./components/Logo.svelte";
   import AccountDialog from "./components/AccountDialog.svelte";
+  import VersionLine from "./components/VersionLine.svelte";
 
   const path = location.pathname;
   const route = parseRoute(path);
   const publicPage = path === "/login" ? "login" : path === "/setup" ? "setup" : path === "/signup" ? "signup" : null;
 
-  let version = $state("");
+  let installed = $state<InstalledVersion | null | undefined>(undefined);
+  /** A release newer than the installed one; only ever asked for a signed-in user. */
+  let newer = $state<Release | null>(null);
   let user = $state<CurrentUser | null>(null);
   let workspace = $state<WorkspaceSummary | null>(null);
   let workspaces = $state<WorkspaceSummary[]>([]);
@@ -55,18 +58,17 @@
   const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations";
 
   onMount(async () => {
-    try {
-      const res = await fetch("/api/health");
-      if (res.ok) version = (await res.json()).version;
-    } catch {
-      // The footer falls back to "unavailable".
-    }
+    // Not awaited: the page does not wait for the footer.
+    fetchConfig()
+      .then((config) => (installed = config))
+      .catch(() => (installed = null));
     if (!publicPage) {
       user = await fetchMe().catch(() => null);
       // The server already redirects pages; this covers a session that ended while the page was open.
       if (!user) location.assign("/login");
       // The saved choice wins over the browser language.
       else if (user.locale) applyLocale(user.locale);
+      if (user) fetchNewerRelease().then((release) => (newer = release)).catch(() => undefined);
       // A failed workspace request must not leave the page empty: show it without the workspace list.
       if (user) await openRoute().catch(() => undefined);
       ready = true;
@@ -163,7 +165,7 @@
     {:else if user && route.page === "profile"}
       <Profile />
     {:else if user && route.page === "settings"}
-      <Settings {user} />
+      <Settings {user} {installed} {newer} />
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
@@ -191,9 +193,7 @@
   </main>
 
   <footer class="border-t border-line-strong bg-band px-5 py-5">
-    <p class="font-mono text-xs uppercase tracking-[0.1em] text-ink-muted">
-      {version ? m.footer_version({ version }) : m.footer_version_unknown()}
-    </p>
+    <VersionLine {installed} {newer} />
   </footer>
 </div>
 {/key}

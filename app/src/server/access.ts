@@ -8,7 +8,8 @@ export interface AccessSettings {
 
 export const DEFAULT_ACCESS: AccessSettings = { allowSignup: false, passwordLogin: true };
 
-const flag = (value: string | undefined, fallback: boolean) => {
+/** A boolean environment setting: "true" or "false", anything else is the default. */
+export const flag = (value: string | undefined, fallback: boolean) => {
   const v = value?.trim().toLowerCase();
   return v === "true" ? true : v === "false" ? false : fallback;
 };
