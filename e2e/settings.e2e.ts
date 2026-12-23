@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { menuLink } from "./navigation";
 
 // Settings in sections, on a phone and on a computer. Runs after auth.e2e.ts: on `web-open`, sign-up is open and
 // grace@example.com was created by the identity provider, so she has no password.
@@ -38,7 +39,7 @@ test("on a phone, the list leads to one section at a time and back", async ({ br
     await fits(page, path);
     await page.reload();
     await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
-    // The list is hidden here, its mark stays on the entry (the workspace menu has a link to the same address).
+    // The list is hidden here, its mark stays on the entry.
     await expect(page.locator('.settings-list a[aria-current="page"]')).toHaveAttribute("href", `/settings/${path}`);
     if (path === "workspaces") {
       await page.getByRole("button", { name: /^Edit / }).click();
@@ -60,15 +61,11 @@ test("on a phone, the list leads to one section at a time and back", async ({ br
   await expect(back).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText(/0[1-3]/);
 
-  // The user menu has two entries; the workspace menu leads to the section.
-  const menus = page.locator("header nav details");
-  await menus.nth(1).locator("summary").click();
-  await expect(menus.nth(1).locator("a, button")).toHaveText(["Settings", "Sign out"]);
-  await menus.nth(0).locator("summary").click();
-  await menus.nth(0).getByRole("link", { name: "Workspaces" }).click();
+  // The side menu marks Settings on every section; the Workspaces section is not one of its entries.
+  await list.getByRole("link", { name: "Workspaces" }).click();
   await expect(page).toHaveURL(/\/settings\/workspaces$/);
-  await menus.nth(0).locator("summary").click();
-  await expect(menus.nth(0).getByRole("link", { name: "Workspaces" })).toHaveAttribute("aria-current", "page");
+  await expect(menuLink(page, "Settings")).toHaveAttribute("aria-current", "page");
+  await expect(menuLink(page, "Workspaces")).toHaveCount(0);
   await context.close();
 });
 

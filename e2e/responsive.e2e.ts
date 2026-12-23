@@ -60,7 +60,7 @@ test("on a 390 px screen the header and the main pages do not overflow sideways"
   await expect(page.getByRole("link", { name: /^Categories/ })).toBeVisible();
   await page.keyboard.press("Escape");
   const wide = await page.context().newPage();
-  await wide.setViewportSize({ width: 1280, height: 800 });
+  await wide.setViewportSize({ width: 1099, height: 800 });
   await wide.goto(home);
   expect((await wide.locator("header").boundingBox())!.height, "desktop header is a single row").toBeLessThan(headerHeight);
   await wide.close();
@@ -574,7 +574,7 @@ test("the floating add button replaces the header one on a phone, follows the pr
 
   // Wide screen with the preference on: header button only.
   expect((await page.request.patch("/api/me/preferences", { data: { addButton: true }, headers })).status()).toBe(200);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1099, height: 800 });
   await page.reload();
   await expect(header).toBeVisible();
   await expect(fab).toBeHidden();

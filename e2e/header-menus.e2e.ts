@@ -6,7 +6,7 @@ const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
 
 for (const [label, viewport, touch, address] of [
-  ["desktop", { width: 1280, height: 800 }, false, "198.51.100.210"],
+  ["1099 px", { width: 1099, height: 800 }, false, "198.51.100.210"],
   ["390 px", { width: 390, height: 844 }, true, "198.51.100.211"],
 ] as const) {
   test(`header menus: dismiss and mutual exclusion, ${label}`, async ({ browser }: { browser: Browser }) => {

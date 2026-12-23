@@ -4,6 +4,8 @@
   "app_tagline": "Un budget, simplement.",
   "nav_home": "Accueil",
   "nav_main_label": "Navigation principale",
+  "nav_collapse": "Replier le menu",
+  "nav_expand": "Déplier le menu",
   "footer_version_unknown": "Version indisponible",
   "version_available": "{version} disponible",
   "setup_title": "Créer le compte administrateur",

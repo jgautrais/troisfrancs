@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { sideMenu } from "./navigation";
 
 // The one add button of the application: the `n` key on every page, the Account preselected by the page, and the page
 // reading its data again without reloading. Runs after auth.e2e.ts (files run in name order), which creates the
@@ -196,7 +197,7 @@ test("the management pages show what was added, or created from the selectors", 
   try {
     const { zeta } = await seed(page, workspaceId);
     const home = `/w/${workspaceId}`;
-    const menu = page.locator("header nav details").first();
+    const menu = sideMenu(page);
 
     // Accounts: the selected account stays, its balance moves and its currency locks.
     await visit(page, `${home}/accounts?a=${zeta.id}`);

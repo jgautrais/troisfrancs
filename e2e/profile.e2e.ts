@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { menuLink, signOut } from "./navigation";
 
 // Runs after auth.e2e.ts, which created the account.
 const email = "ada@example.com";
@@ -20,17 +21,15 @@ test("the language choice is applied at once and survives signing in again", asy
   await expect(page.getByRole("heading", { name: `Hello ${name}` })).toBeVisible();
 
   // The language changes at once, without a reload.
-  await page.getByText(name, { exact: true }).click();
-  await page.getByRole("link", { name: "Settings" }).click();
+  await menuLink(page, "Settings").click();
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "Français" }).click();
   await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
   await page.getByRole("link", { name: "Accueil" }).click();
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  await page.getByText(name, { exact: true }).click();
 
   // It survives signing out and in again (the sign-in page itself follows the browser, which asks for English).
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
   await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
@@ -41,9 +40,8 @@ test("the Settings page keeps a preference after a reload, goes back when saving
   await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  // Reached from the user menu.
-  await page.getByText(name, { exact: true }).click();
-  await page.getByRole("link", { name: "Paramètres" }).click();
+  // Reached from the side menu.
+  await menuLink(page, "Paramètres").click();
   await expect(page).toHaveURL(/\/settings$/);
   const transfers = page.getByRole("switch", { name: /Compter les virements/ });
   const addButton = page.getByRole("switch", { name: /Bouton d'ajout flottant/ });
@@ -81,8 +79,7 @@ test("the password change refuses a wrong current password, then only the new on
   await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  await page.getByText(name, { exact: true }).click();
-  await page.getByRole("link", { name: "Paramètres" }).click();
+  await menuLink(page, "Paramètres").click();
   await page.getByRole("link", { name: "Sécurité" }).click();
   await expect(page).toHaveURL(/\/settings\/security$/);
   await page.getByLabel("Mot de passe actuel").fill("not the password");
@@ -95,8 +92,7 @@ test("the password change refuses a wrong current password, then only the new on
   await expect(page.getByRole("status")).toContainText("Mot de passe modifié");
 
   // Only the new password works now.
-  await page.getByText(name, { exact: true }).click();
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await signOut(page);
   await signIn(page, oldPassword);
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Password").fill(newPassword);

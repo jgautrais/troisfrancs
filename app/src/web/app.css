@@ -55,6 +55,13 @@
 }
 
 @layer components {
+  /* The frame: the paper, in the middle of the table. With the side menu (from 1100px, DESIGN.md "Side menu") the paper
+     grows by the menu's width, and what a folded menu gives back goes to the content. */
+  .shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; max-width: var(--paper-width); margin-inline: auto; border-inline: 1px solid var(--line); background: var(--bg-sunken); }
+  .shell.has-side { --side-width: 15rem; flex-direction: row; max-width: calc(var(--paper-width) + 15rem); }
+  .shell.side-folded { --side-width: 3.5rem; }
+  .shell-column { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+
   /* Page frame and panels (DESIGN.md, "Panels"): the shell is tinted, the content of a page is laid in panels (a light surface, a 1px rule,
      no shadow). On a phone the panels run edge to edge. */
   .shell-main { --shell-pad: var(--space-5); padding: var(--space-6) var(--shell-pad); }
@@ -801,11 +808,15 @@
     .acct-card .amount-large, .acct-ticker .amount-large { font-size: var(--text-lg); }
   }
 
-  /* The home page: one column, then (from 1100px) two columns, accounts and budgets on the left, the two lists on the right. The Summary stays below, full width. */
+  /* The home page: one column, then two columns, accounts and budgets on the left, the two lists on the right. The Summary stays
+     below, full width. Two columns from 1340px with the side menu open, from 1160px with it folded. */
   .home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
   .home-col { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-  @media (min-width: 1100px) {
+  @media (min-width: 1340px) {
     .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1160px) {
+    .side-folded .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .home-sechead { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line-strong); }
   .home-tail { display: flex; align-items: baseline; gap: var(--space-3); }
@@ -860,8 +871,11 @@
   /* The amount column is as wide as the widest amount (never narrower: text that overflows a right-aligned cell spills to the right, off the edge of the others). */
   .op-amt { text-align: right; white-space: nowrap; font-size: var(--text-sm); }
   /* In half-width panels the label and the category are closer, the amount still on the right. */
-  @media (min-width: 1100px) {
-    .op-row { grid-template-columns: 2.75rem minmax(0, 17rem) minmax(0, 9rem) minmax(max-content, 1fr); }
+  @media (min-width: 1340px) {
+    .home-grid .op-row { grid-template-columns: 2.75rem minmax(0, 17rem) minmax(0, 9rem) minmax(max-content, 1fr); }
+  }
+  @media (min-width: 1160px) {
+    .side-folded .home-grid .op-row { grid-template-columns: 2.75rem minmax(0, 17rem) minmax(0, 9rem) minmax(max-content, 1fr); }
   }
   .op-none { padding: var(--space-4) 0; color: var(--ink-muted); }
 

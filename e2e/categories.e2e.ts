@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
+import { menuLink } from "./navigation";
 
 // Categories and subcategories: the management page, the selector of the transaction dialog (search on both levels,
 // creation on the fly), the mark and the filters of the lists, deletions and their counters, the undo of a deletion
@@ -67,9 +68,7 @@ async function openNew(page: Page, amount: string, description: string) {
 }
 
 async function goToCategories(page: Page) {
-  // The header has no link to the page: it is in the workspace menu, under its Manage group.
-  await page.locator("header nav details").first().locator("summary").click();
-  await page.locator("header nav details").first().getByRole("link", { name: /^Categories/ }).click();
+  await menuLink(page, /^Categories/).click();
   await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible();
 }
 
@@ -127,7 +126,7 @@ test.describe.serial("categories of a workspace", () => {
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(markOf(page, "Supermarket")).toHaveAttribute("title", "Courses");
-    // The counter of the workspace menu follows a creation made from the selector (Santé and Courses).
+    // The counter of the side menu follows a creation made from the selector (Santé and Courses).
     await expect(page.getByLabel("2 categories", { exact: true })).toHaveCount(1);
   });
 

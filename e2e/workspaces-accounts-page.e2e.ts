@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
+import { sideMenu } from "./navigation";
 
 // The accounts management page (`/w/<id>/accounts`): master/detail like the categories, selection in the address (`?a=`),
 // creation from the name alone, the sections of the detail, the limit. Runs after auth.e2e.ts (files run in name order),
@@ -49,8 +50,8 @@ test.describe.serial("the accounts page", () => {
 
   test("the menu lists Accounts first, with the number of accounts", async () => {
     await page.goto(`/w/${workspaceId}`);
-    await page.locator("header nav details summary").first().click();
-    const first = page.locator("header nav details").first().locator("a.menu-link").first();
+    // The first entry of the "Manage" group.
+    const first = sideMenu(page).getByRole("list", { name: "Manage" }).getByRole("link").first();
     await expect(first).toContainText("Accounts");
     await expect(first.locator("svg.menu-icon")).toHaveCount(1);
     await expect(first.getByLabel("2 accounts")).toBeVisible();
@@ -175,7 +176,6 @@ test.describe.serial("the accounts page", () => {
     // Another account is selected (the next one, else the previous one).
     await expect(page).toHaveURL(/\?a=/);
     await expect(detail(page).locator("h2")).toBeVisible();
-    await page.locator("header nav details summary").first().click();
     await expect(page.getByLabel("2 accounts")).toBeVisible();
   });
 

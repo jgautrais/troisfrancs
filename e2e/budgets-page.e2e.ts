@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { menuLink } from "./navigation";
 
 // The Budgets page: menu link, empty state, creation, closed and open rows, revision, turning off, deletion with its
 // confirmation, the warning of a category deletion, a foreign workspace and the 390 px layout. Runs after auth.e2e.ts (name order).
@@ -62,8 +63,7 @@ test("empty page, creation, closed and open row, revision, turning off and delet
   const { context, page, workspaceId } = await signUp(browser, "Bea Budget", "bea-budget@example.com");
   try {
     const { w, category } = await seed(page, workspaceId);
-    await page.locator("header nav details summary").first().click();
-    await page.getByRole("link", { name: /^Budgets/ }).click();
+    await menuLink(page, /^Budgets/).click();
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/budgets$`));
     await expect(page.getByRole("heading", { name: "Budgets", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "No Budgets" })).toBeVisible();

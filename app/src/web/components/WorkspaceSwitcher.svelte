@@ -4,42 +4,17 @@
   import { accountsPath, budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, settingsPath, workspacePath } from "../lib/routes";
   import MenuIcon from "./MenuIcon.svelte";
   import { dismissable } from "../actions/dismissable";
-  import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
+  import { menuKeys } from "../actions/menu-keys";
+  import { sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
   /** `current` is null outside a workspace (Settings): nothing is marked. */
   let { workspaces, current, accountCount = null, categoryCount = null, payeeCount = null, recurrenceCount = null, budgetCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; accountCount?: number | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; budgetCount?: number | null; page?: string } = $props();
 
-  let details = $state<HTMLDetailsElement>();
   const sorted = $derived(sortWorkspaces(workspaces));
-
-  const items = () => [...(details?.querySelectorAll<HTMLElement>("[data-item]") ?? [])];
-
-  function onKeydown(event: KeyboardEvent) {
-    if (!details?.open) return;
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      event.preventDefault();
-      const list = items();
-      const index = nextIndex(list.indexOf(document.activeElement as HTMLElement), event.key, list.length);
-      list[index]?.focus();
-    }
-  }
-
-  /** Opening with the arrow keys lands on the current page, else the current workspace, else the first entry. */
-  function onSummaryKeydown(event: KeyboardEvent) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    if (details) details.open = true;
-    queueMicrotask(() => {
-      const list = items();
-      (list.find((el) => el.getAttribute("aria-current") === "page") ?? list.find((el) => el.getAttribute("aria-current")) ?? list[0])?.focus();
-    });
-  }
-
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- keys bubble up from the menu entries inside -->
-<details bind:this={details} class="group relative flex min-w-0 flex-1" use:dismissable onkeydown={onKeydown}>
-  <summary class="cell w-full min-w-0 cursor-pointer select-none list-none gap-2" onkeydown={onSummaryKeydown}>
+<details class="group relative flex min-w-0 flex-1" use:dismissable use:menuKeys>
+  <summary class="cell w-full min-w-0 cursor-pointer select-none list-none gap-2">
     {#if current}
       <span class="dot" style:background-color={swatchColor(current.color)} aria-hidden="true"></span>
       <!-- On a phone the label sits above the name, which is cut with an ellipsis, so the header stays on one line. -->

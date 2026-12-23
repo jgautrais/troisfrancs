@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseWorkspace, workspaceList, workspaceSelector } from "./navigation";
 
 // Runs after profile.e2e.ts: the account exists, its password changed and its language is French.
 const email = "ada@example.com";
@@ -60,22 +61,20 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   // Let the page save this workspace as the last used one before leaving it.
   await page.waitForLoadState("networkidle");
 
-  // Switch with the header selector: the address and the name shown change.
+  // Switch with the selector of the side menu: the address and the name shown change.
   const archivesUrl = page.url();
-  const selector = page.locator("summary", { hasText: "Portefeuille" }).first();
+  const selector = workspaceSelector(page);
   await expect(selector).toContainText("Archives");
-  await selector.click();
-  await page.getByRole("list", { name: "Portefeuilles" }).getByRole("link", { name: "Personnel" }).click();
+  await chooseWorkspace(page, "Personnel");
   await expect(page).toHaveURL(defaultUrl);
   await expect(selector).toContainText("Personnel");
   await page.waitForLoadState("networkidle");
-  await selector.click();
-  await page.getByRole("list", { name: "Portefeuilles" }).getByRole("link", { name: "Archives" }).click();
+  await chooseWorkspace(page, "Archives");
   await expect(page).toHaveURL(archivesUrl);
   await expect(selector).toContainText("Archives");
   await page.waitForLoadState("networkidle");
 
-  // Rename: the list and the header selector follow without a reload.
+  // Rename: the list and the selector follow without a reload.
   await page.goto("/settings/workspaces");
   await shoot(page, "list");
   await page.getByRole("button", { name: "Modifier Association" }).click();
@@ -86,8 +85,8 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await page.getByLabel("Nom").first().fill("Asso");
   await page.getByRole("button", { name: "Renommer" }).click();
   await expect(page.locator('[data-workspace="Asso"]')).toBeVisible();
-  await page.getByText("Portefeuille", { exact: true }).first().click();
-  await expect(page.getByRole("list", { name: "Portefeuilles" }).getByText("Asso")).toBeVisible();
+  await workspaceSelector(page).click();
+  await expect(workspaceList(page).getByText("Asso")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Recolour with the keyboard: the radio group moves with the arrows.
@@ -167,8 +166,8 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
   }
   expect(ids.every(Boolean)).toBe(true);
   await a.page.goto(`/w/${ids[0]}`);
-  await a.page.getByText("Workspace", { exact: true }).first().click();
-  await expect(a.page.getByRole("list", { name: "Workspaces" })).toContainText(secrets[0]);
+  await workspaceSelector(a.page).click();
+  await expect(workspaceList(a.page)).toContainText(secrets[0]);
 
   const b = await signUp("Bob Other", "bob@example.com");
   // Another user's address: the same "not found" page as an address that does not exist.
@@ -180,8 +179,8 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
   }
   // Nothing of A in B's selector, nor in the list the API gives B.
   await b.page.goto("/settings/workspaces");
-  await b.page.getByText("Workspace", { exact: true }).first().click();
-  const menu = await b.page.getByRole("list", { name: "Workspaces" }).innerText();
+  await workspaceSelector(b.page).click();
+  const menu = await workspaceList(b.page).innerText();
   const html = await b.page.content();
   for (const name of secrets) {
     expect(menu).not.toContain(name);

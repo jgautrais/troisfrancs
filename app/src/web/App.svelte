@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { m } from "./paraglide/messages";
   import { fetchAccounts, fetchConfig, fetchMe, fetchNewerRelease, fetchWorkspaces, saveLastWorkspace, signOut, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "./lib/api";
   import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
@@ -23,6 +24,11 @@
   import Setup from "./pages/Setup.svelte";
   import WorkspaceNotFound from "./pages/WorkspaceNotFound.svelte";
   import WorkspaceSwitcher from "./components/WorkspaceSwitcher.svelte";
+  import SideMenu from "./components/SideMenu.svelte";
+  import Toast from "./components/Toast.svelte";
+  import { noCounts, type NavCounts } from "./lib/nav";
+  import { readFlag, SIDE_MENU_FOLDED, writeFlag } from "./lib/device-state";
+  import { plainToast, type ToastData } from "./lib/toast";
   import { swatchColor } from "./lib/workspace-menu";
   import { dismissable } from "./actions/dismissable";
   import Logo from "./components/Logo.svelte";
@@ -44,23 +50,33 @@
   let lastWorkspaceId = $state<string | null>(null);
   /** The account creation dialog (the empty home page). */
   let accountDialog = $state(false);
-  /** Number of accounts of the current workspace, shown in the workspace menu; null until known. */
-  let accountCount = $state<number | null>(null);
-  /** Number of categories of the current workspace, shown in the workspace menu; null until known. */
-  let categoryCount = $state<number | null>(null);
-  /** Number of payees of the current workspace, shown in the workspace menu; null until known. */
-  let payeeCount = $state<number | null>(null);
-  /** Number of recurrences (Schedules) of the current workspace, shown in the workspace menu; null until known. */
-  let recurrenceCount = $state<number | null>(null);
-  /** Number of Budgets of the current workspace, shown in the workspace menu; null until known. */
-  let budgetCount = $state<number | null>(null);
+  /** How many accounts, categories... the navigation's workspace holds. */
+  let counts = $state<NavCounts>(noCounts());
+  let toast = $state<ToastData | null>(null);
+  /** From 1100px a side menu replaces the header for a signed-in user (DESIGN.md, "Side menu"). */
+  const wide = new MediaQuery("min-width: 1100px");
+  const side = $derived(wide.current && publicPage === null);
+  // Read before the first render: the menu has its width at once.
+  let folded = $state(readFlag(SIDE_MENU_FOLDED));
   let ready = $state(publicPage !== null);
-  const inWorkspace = route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations";
-  /** Where a transaction is added: the workspace of the address, else (settings) the last used one. */
+  const inWorkspace = "workspaceId" in route;
+  /** The workspace the navigation leads to and adds into: of the address, else (settings) the last used one. */
   const addWorkspace = $derived(inWorkspace ? workspace : homeWorkspace({ workspaces, lastWorkspaceId }));
 
-  // The counters of the workspace menu follow what is added from any page.
-  onMount(() => onDataChanged(() => workspace && loadCounts(workspace.id)));
+  // The counts follow the workspace of the navigation, which changes without a page load on Settings.
+  let countsFor: string | null = null;
+  $effect(() => {
+    const id = addWorkspace?.id ?? null;
+    if (id === countsFor) return;
+    untrack(() => {
+      if (countsFor) counts = noCounts();
+      countsFor = id;
+      if (id) loadCounts(id);
+    });
+  });
+
+  // They follow what is added from any page.
+  onMount(() => onDataChanged(() => countsFor && loadCounts(countsFor)));
 
   onMount(async () => {
     // Not awaited: the page does not wait for the footer.
@@ -86,36 +102,47 @@
     if (!list) return;
     workspaces = list.workspaces;
     lastWorkspaceId = list.lastWorkspaceId;
-    // Settings are outside any workspace: they keep the selector but show no current workspace.
+    // Settings are outside any workspace: they keep the last used one.
     if (route.page === "settings") return;
-    if (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations") {
+    if ("workspaceId" in route) {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
       if (opened.remember) await saveLastWorkspace(route.workspaceId).catch(() => undefined);
-      if (workspace) loadCounts(workspace.id);
       return;
     }
     const home = homeWorkspace(list);
     if (home) location.replace(workspacePath(home.id));
   }
 
-  /** The counts of the workspace menu that the page on screen does not report itself. */
+  /** The counts of the navigation that the page on screen does not report itself. */
   function loadCounts(id: string) {
+    // An answer for a workspace left meanwhile is dropped.
+    const set = (key: keyof NavCounts, count: number | null) => countsFor === id && (counts[key] = count);
     // The accounts page loads the accounts anyway and reports the count (and its changes); the others ask once.
-    if (route.page !== "accounts") refreshAccountCount(id);
-    // The categories and account pages load the tree anyway and report the count (and its changes); the others ask once.
+    if (route.page !== "accounts") fetchAccounts(id).then((list) => set("accounts", list?.length ?? null)).catch(() => undefined);
+    // The categories and account pages load the tree anyway and report the count (and its changes).
     // The Operations page does report it, but only once its accounts are loaded: a failure there must not leave the menu without it.
-    if (route.page === "workspace" || route.page === "operations") fetchCategories(id).then((tree) => (categoryCount = tree?.categories.length ?? null)).catch(() => undefined);
+    if (route.page !== "categories" && route.page !== "account") fetchCategories(id).then((tree) => set("categories", tree?.categories.length ?? null)).catch(() => undefined);
     // The payees and account pages load the payees anyway and report the count (and its changes); the others ask once
     // (the Operations page too, for the same reason as the categories).
-    if (route.page !== "payees" && route.page !== "account") fetchPayees(id).then((list) => (payeeCount = list?.length ?? null)).catch(() => undefined);
+    if (route.page !== "payees" && route.page !== "account") fetchPayees(id).then((list) => set("payees", list?.length ?? null)).catch(() => undefined);
     // The recurrences page loads its list anyway and reports the count (and its changes); the others ask once.
-    if (route.page !== "recurrences") fetchScheduleCount(id).then((count) => (recurrenceCount = count)).catch(() => undefined);
+    if (route.page !== "recurrences") fetchScheduleCount(id).then((count) => set("recurrences", count)).catch(() => undefined);
     // The Budgets page loads its list anyway and reports the count (and its changes); the others ask once.
-    if (route.page !== "budgets") fetchBudgets(id).then((list) => (budgetCount = list?.length ?? null)).catch(() => undefined);
+    if (route.page !== "budgets") fetchBudgets(id).then((list) => set("budgets", list?.length ?? null)).catch(() => undefined);
   }
 
-  const refreshAccountCount = (workspaceId: string) => fetchAccounts(workspaceId).then((list) => (accountCount = list?.length ?? null)).catch(() => undefined);
+  /** A Workspace chosen on Settings: the page stays, the choice becomes the last used one. */
+  async function switchHere(next: WorkspaceSummary) {
+    const saved = await saveLastWorkspace(next.id).catch(() => false);
+    if (saved) lastWorkspaceId = next.id;
+    else toast = plainToast(m.settings_save_failed());
+  }
+
+  function fold(next: boolean) {
+    folded = next;
+    writeFlag(SIDE_MENU_FOLDED, next);
+  }
 
   async function logout() {
     await signOut();
@@ -124,78 +151,91 @@
 </script>
 
 {#key currentLocale.value}
-<div class="mx-auto flex min-h-screen w-full max-w-(--paper-width) flex-col border-x border-line bg-sunken">
-  <header class="flex flex-wrap items-stretch bg-paper border-b border-line-strong {workspace ? 'border-t-[3px]' : ''}"
-    style:border-top-color={workspace ? swatchColor(workspace.color) : undefined}>
-    <a href="/" class="flex items-center gap-3 px-5 py-3 text-ink no-underline" aria-label={m.app_name()}>
-      <Logo />
-      <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
-    </a>
-    {#if user}
-      <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
-        <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {accountCount} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page === "settings" && route.section === "workspaces" ? "workspace-settings" : route.page} />
-        <details class="relative ml-auto flex min-w-0" use:dismissable>
-          <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
-            aria-current={route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
-          <div class="absolute right-0 top-full z-10 w-64 border border-line-strong bg-card">
-            <a href="/settings" class="menu-item menu-link">
-              <MenuIcon name="settings" />
-              <span class="flex-1">{m.user_settings()}</span>
-            </a>
-            <button type="button" onclick={logout} class="menu-item menu-link w-full border-t border-line text-left">
-              <MenuIcon name="sign-out" />
-              <span class="flex-1">{m.user_sign_out()}</span>
-            </button>
-          </div>
-        </details>
-      </nav>
-    {/if}
-  </header>
-
-  <main class="shell-main w-full flex-1 focus:outline-none" tabindex="-1">
-    {#if !ready}
-      <p class="text-ink-muted">{m.loading()}</p>
-    {:else if publicPage === "setup"}
-      <Setup />
-    {:else if publicPage === "signup"}
-      <Signup />
-    {:else if publicPage === "login"}
-      <Login />
-    {:else if user && route.page === "settings"}
-      <Settings {user} section={route.section} {installed} {newer} {workspaces} {lastWorkspaceId} onworkspaces={(list) => (workspaces = list)} />
-    {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} addButton={user.preferences.addButton} onpayees={(count) => (payeeCount = count)} oncategories={(count) => (categoryCount = count)} onbudgets={(count) => (budgetCount = count)} oncreate={() => (accountDialog = true)} />
-      {#if accountDialog}
-        <AccountDialog workspaceId={workspace.id} onsaved={() => dataChanged()} onclose={() => (accountDialog = false)} />
-      {/if}
-    {:else if user && route.page === "account" && workspace}
-      <AccountPage {workspace} accountId={route.accountId} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
-    {:else if user && route.page === "accounts" && workspace}
-      <Accounts {workspace} oncount={(count) => (accountCount = count)} />
-    {:else if user && route.page === "categories" && workspace}
-      <Categories {workspace} oncount={(count) => (categoryCount = count)} />
-    {:else if user && route.page === "payees" && workspace}
-      <Payees {workspace} oncount={(count) => (payeeCount = count)} />
-    {:else if user && route.page === "recurrences" && workspace}
-      <Recurrences {workspace} oncount={(count) => (recurrenceCount = count)} />
-    {:else if user && route.page === "budgets" && workspace}
-      <Budgets {workspace} oncount={(count) => (budgetCount = count)} />
-    {:else if user && route.page === "operations" && workspace}
-      <Operations {workspace} addButton={user.preferences.addButton} oncount={(count) => (categoryCount = count)} onpayees={(count) => (payeeCount = count)} />
-    {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations")}
-      <WorkspaceNotFound />
-    {/if}
-  </main>
-
-  {#if user && ready && addWorkspace}
-    {#key addWorkspace.id}
-      <GlobalAdd workspace={addWorkspace} {route} />
-    {/key}
+<div class="shell" class:has-side={side} class:side-folded={side && folded}>
+  {#if side}
+    <SideMenu signedIn={!!user} {route} {workspaces} workspace={ready ? addWorkspace : null} {counts} {folded} onfold={fold} onswitch={switchHere} onlogout={logout} />
   {/if}
+  <div class="shell-column">
+    {#if !side}
+      <header class="flex flex-wrap items-stretch bg-paper border-b border-line-strong {workspace ? 'border-t-[3px]' : ''}"
+        style:border-top-color={workspace ? swatchColor(workspace.color) : undefined}>
+        <a href="/" class="flex items-center gap-3 px-5 py-3 text-ink no-underline" aria-label={m.app_name()}>
+          <Logo />
+          <span class="font-display text-xl font-semibold tracking-[-0.03em]">troisfrancs</span>
+        </a>
+        {#if user}
+          <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
+            <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
+            <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} accountCount={counts.accounts} categoryCount={counts.categories} payeeCount={counts.payees} recurrenceCount={counts.recurrences} budgetCount={counts.budgets} page={route.page === "settings" && route.section === "workspaces" ? "workspace-settings" : route.page} />
+            <details class="relative ml-auto flex min-w-0" use:dismissable>
+              <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
+                aria-current={route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
+              <div class="absolute right-0 top-full z-10 w-64 border border-line-strong bg-card">
+                <a href="/settings" class="menu-item menu-link">
+                  <MenuIcon name="settings" />
+                  <span class="flex-1">{m.user_settings()}</span>
+                </a>
+                <button type="button" onclick={logout} class="menu-item menu-link w-full border-t border-line text-left">
+                  <MenuIcon name="sign-out" />
+                  <span class="flex-1">{m.user_sign_out()}</span>
+                </button>
+              </div>
+            </details>
+          </nav>
+        {/if}
+      </header>
+    {/if}
 
-  <footer class="border-t border-line-strong bg-band px-5 py-5">
-    <VersionLine {installed} {newer} />
-  </footer>
+    <main class="shell-main w-full flex-1 focus:outline-none" tabindex="-1">
+      {#if !ready}
+        <p class="text-ink-muted">{m.loading()}</p>
+      {:else if publicPage === "setup"}
+        <Setup />
+      {:else if publicPage === "signup"}
+        <Signup />
+      {:else if publicPage === "login"}
+        <Login />
+      {:else if user && route.page === "settings"}
+        <Settings {user} section={route.section} {installed} {newer} {workspaces} {lastWorkspaceId} onworkspaces={(list) => (workspaces = list)} />
+      {:else if user && route.page === "workspace" && workspace}
+        <Home {user} {workspace} addButton={user.preferences.addButton} onpayees={(count) => (counts.payees = count)} oncategories={(count) => (counts.categories = count)} onbudgets={(count) => (counts.budgets = count)} oncreate={() => (accountDialog = true)} />
+        {#if accountDialog}
+          <AccountDialog workspaceId={workspace.id} onsaved={() => dataChanged()} onclose={() => (accountDialog = false)} />
+        {/if}
+      {:else if user && route.page === "account" && workspace}
+        <AccountPage {workspace} accountId={route.accountId} addButton={user.preferences.addButton} oncount={(count) => (counts.categories = count)} onpayees={(count) => (counts.payees = count)} />
+      {:else if user && route.page === "accounts" && workspace}
+        <Accounts {workspace} oncount={(count) => (counts.accounts = count)} />
+      {:else if user && route.page === "categories" && workspace}
+        <Categories {workspace} oncount={(count) => (counts.categories = count)} />
+      {:else if user && route.page === "payees" && workspace}
+        <Payees {workspace} oncount={(count) => (counts.payees = count)} />
+      {:else if user && route.page === "recurrences" && workspace}
+        <Recurrences {workspace} oncount={(count) => (counts.recurrences = count)} />
+      {:else if user && route.page === "budgets" && workspace}
+        <Budgets {workspace} oncount={(count) => (counts.budgets = count)} />
+      {:else if user && route.page === "operations" && workspace}
+        <Operations {workspace} addButton={user.preferences.addButton} oncount={(count) => (counts.categories = count)} onpayees={(count) => (counts.payees = count)} />
+      {:else if user && (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations")}
+        <WorkspaceNotFound />
+      {/if}
+    </main>
+
+    <footer class="border-t border-line-strong bg-band px-5 py-5">
+      <VersionLine {installed} {newer} />
+    </footer>
+  </div>
 </div>
+
+{#if user && ready && addWorkspace}
+  {#key addWorkspace.id}
+    <GlobalAdd workspace={addWorkspace} {route} />
+  {/key}
+{/if}
+
+{#if toast}
+  {#key toast.id}
+    <Toast message={toast.message} duration={toast.duration} onclose={() => (toast = null)} />
+  {/key}
+{/if}
 {/key}

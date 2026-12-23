@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { signOut } from "./navigation";
 
 const admin = { name: "Ada Lovelace", email: "ada@example.com", password: "correct horse battery" };
 
@@ -35,8 +36,7 @@ test("setup, sign in, home, sign out", async ({ page }) => {
   await expect(page.getByRole("heading", { name: `Hello ${admin.name}` })).toBeVisible();
 
   // Sign out: back to the sign-in page, and the home page is protected again.
-  await page.getByText(admin.name, { exact: true }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
@@ -84,8 +84,7 @@ test("with sign-up open, a new user creates an account and signs in", async ({ p
   await expect(page.getByRole("heading", { name: "Hello Linus Local" })).toBeVisible();
 
   // Signing in again works with the same password.
-  await page.getByText("Linus Local", { exact: true }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("linus@example.com");
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

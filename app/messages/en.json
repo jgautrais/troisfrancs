@@ -4,6 +4,8 @@
   "app_tagline": "Budgeting, simply.",
   "nav_home": "Home",
   "nav_main_label": "Main navigation",
+  "nav_collapse": "Collapse the menu",
+  "nav_expand": "Expand the menu",
   "footer_version_unknown": "Version unavailable",
   "version_available": "{version} available",
   "setup_title": "Create the administrator account",

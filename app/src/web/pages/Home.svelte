@@ -462,8 +462,7 @@
 <section class="flex flex-col gap-5" data-workspace={workspace.id}>
   <div class="flex flex-wrap items-end gap-3">
     <div class="min-w-0">
-      <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
-      <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
+      <h1 class="text-3xl">{m.home_greeting({ name: user.name })}</h1>
     </div>
     {#if accounts.length > 0}<AddOperationButton floating={addButton} />{/if}
   </div>

@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { menuLink } from "./navigation";
 
 // The Operations page of a workspace (`/w/<id>/operations`): the transactions of every account, opened from the
 // workspace menu, with an Account column, an Account filter and a Currency filter kept in the address. Runs after
@@ -59,36 +60,27 @@ async function seedPortfolio(page: Page, workspaceId: string) {
 
 const descriptions = (page: Page) => page.locator("[data-op] .jr-link").allInnerTexts();
 
-test("the Operations page opens from the workspace menu and lists every account, with filters kept in the address", async ({ browser }) => {
+test("the Operations page opens from the side menu and lists every account, with filters kept in the address", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Opale", "opale-ops@example.com");
   const { courant } = await seedPortfolio(page, workspaceId);
   await page.reload();
   await page.waitForLoadState("networkidle");
 
-  // Through the menu, with the keyboard: the entry is a link of the arrow-key order like the others.
-  await page.locator("header nav details summary").first().focus();
-  await page.keyboard.press("Enter");
-  const entry = page.getByRole("link", { name: /^Operations/ });
-  await expect(entry).toBeVisible();
-  await expect(entry).toHaveAttribute("data-item", "");
-  await entry.focus();
+  // Through the menu, with the keyboard.
+  await menuLink(page, "Operations").focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/operations$`));
   await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
   // The menu marks the current page: Operations here, Accounts on the page of one account.
-  const menu = page.locator("header nav details").first();
-  await menu.locator("summary").click();
-  await expect(menu.getByRole("link", { name: /^Operations/ })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: /^Accounts/ })).not.toHaveAttribute("aria-current", /.*/);
-  await page.keyboard.press("Escape");
+  await expect(menuLink(page, "Operations")).toHaveAttribute("aria-current", "page");
+  await expect(menuLink(page, /^Accounts/)).not.toHaveAttribute("aria-current", /.*/);
   await page.goto(`/w/${workspaceId}/accounts/${courant.id}`);
   await page.waitForLoadState("networkidle");
-  await menu.locator("summary").click();
-  await expect(menu.getByRole("link", { name: /^Accounts/ })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: /^Operations/ })).not.toHaveAttribute("aria-current", /.*/);
+  await expect(menuLink(page, /^Accounts/)).toHaveAttribute("aria-current", "page");
+  await expect(menuLink(page, "Operations")).not.toHaveAttribute("aria-current", /.*/);
   await page.goto(`/w/${workspaceId}/operations`);
   await page.waitForLoadState("networkidle");
 
@@ -227,7 +219,6 @@ test("the workspace menu counts categories and payees on the Operations page eve
   await page.goto(`/w/${workspaceId}/operations`);
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("alert")).toBeVisible();
-  await page.locator("header nav details summary").first().click();
   await expect(page.getByLabel("1 categories")).toBeVisible();
   await expect(page.getByLabel("1 payees")).toBeVisible();
   await context.close();

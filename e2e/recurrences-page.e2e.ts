@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { menuLink } from "./navigation";
 
 // The Recurrences page: the list, the rule editor, stop and delete with their inline confirmation, the empty state, the
 // link of the menu and of the occurrence's banner, and the 390 px layout. Runs after auth.e2e.ts (name order).
@@ -59,8 +60,7 @@ test("the empty page, the menu link, and a recurrence added from the page", asyn
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Eve Empty", "eve-empty@example.com");
   try {
-    await page.locator("header nav details summary").first().click();
-    await page.getByRole("link", { name: /^Recurrences/ }).click();
+    await menuLink(page, /^Recurrences/).click();
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/recurrences$`));
     await expect(page.getByRole("heading", { name: "Recurrences", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "No recurrences" })).toBeVisible();
@@ -142,8 +142,7 @@ test("edit cuts before the first upcoming occurrence; stop and delete ask first,
     await expect(page.locator("tr.rule", { hasText: "Rent" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "No recurrences" })).toBeVisible();
     expect((await operations(page, workspaceId)).length).toBe(3);
-    await page.locator("header nav details summary").first().click();
-    await expect(page.getByRole("link", { name: /^Recurrences/ })).toHaveAttribute("aria-current", "page");
+    await expect(menuLink(page, /^Recurrences/)).toHaveAttribute("aria-current", "page");
   } finally {
     await context.close();
   }
