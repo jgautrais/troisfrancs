@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchAccountList, fetchOperations, setCleared, type CurrentUser, type WorkspaceSummary } from "../lib/api";
   import { sortAccounts, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
@@ -46,7 +46,8 @@
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
   import AddOperationButton from "../components/AddOperationButton.svelte";
-  import { shortcutAllowed } from "../lib/shortcut-guard";
+  import { offerRecentRows, onAddRequested, onDataChanged } from "../lib/app-events";
+  import { flowTexts } from "../components/flow-texts";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
   import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
@@ -59,13 +60,11 @@
   import type { ToastData } from "../lib/toast";
 
   /** `oncreate` opens the account creation dialog (the empty state): it is given by the page that hosts the dialog, and does nothing until it exists. */
-  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onpayees = () => {}, oncategories = () => {}, onbudgets = () => {} }: {
+  let { user, workspace, addButton = true, oncreate = () => {}, onpayees = () => {}, oncategories = () => {}, onbudgets = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
     /** The `addButton` preference: a floating add button on a phone. */
     addButton?: boolean;
-    /** Changes whenever the accounts were modified elsewhere: the lists are fetched again, without the loading state. */
-    reload?: number;
     oncreate?: () => void;
     /** How many payees there are (also after one is created from the selector): the header menu shows it. */
     onpayees?: (count: number) => void;
@@ -131,7 +130,6 @@
   $effect(() => {
     const id = workspace.id;
     const day = today;
-    void reload;
     if (shownWorkspace !== id) {
       loaded = null;
       sections = null;
@@ -294,27 +292,7 @@
 
   const flow = operationFlow(
     { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
-    () => ({
-      saved: m.operation_saved(),
-      deleted: m.operation_deleted(),
-      undo: m.toast_undo(),
-      deleteError: m.operation_delete_error(),
-      restored: m.operation_restored(),
-      restoredNoCategory: m.operation_restored_no_category(),
-      restoredNoSubcategory: m.operation_restored_no_subcategory(),
-      restoredNoPayee: m.operation_restored_no_payee(),
-      restoredNoPayeeNamed: m.operation_restored_no_payee_named(),
-      restoredNoPayeeCategory: m.operation_restored_no_payee_category(),
-      restoredNoPayeeSubcategory: m.operation_restored_no_payee_subcategory(),
-      restoredNoPayeeNamedCategory: m.operation_restored_no_payee_named_category(),
-      restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
-      restoreError: m.operation_restore_error(),
-      transferSaved: m.transfer_saved(),
-      repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
-      transferDeleted: m.transfer_deleted(),
-      seeRecurrences: m.recur_see_all(),
-      occurrencesDeleted: (count: number) => (count === 1 ? m.recur_toast_deleted_one() : m.recur_toast_deleted_many({ count })),
-    }),
+    flowTexts,
   );
 
   async function loadCategories() {
@@ -351,19 +329,21 @@
     dialog = row.transfer ? { transfer: transferFromRow({ ...row, transfer: row.transfer }) } : { operation: row };
   }
 
-  /** The new transaction dialog opens on the first account as listed; with no account there is nothing to add to. */
-  function add() {
-    if (!accounts.length || dialog) return;
-    if (held) flushHold();
-    dialogRowId = null;
-    dialog = {};
-  }
-
-  function onkeydown(event: KeyboardEvent) {
-    if (event.key !== "n" || !shortcutAllowed(event)) return;
-    event.preventDefault();
-    add();
-  }
+  onMount(() => {
+    const stops = [
+      // A pointing still in its hold ends as if the hold were over before the new transaction dialog opens.
+      onAddRequested(() => held && flushHold()),
+      onDataChanged(({ flash: id }) => {
+        if (id) flash(id);
+        // The edit dialog reads them again: a category or a payee may be new.
+        categories = null;
+        payees = null;
+        refresh();
+      }),
+      offerRecentRows(() => ({ filings: [], payees: sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [] })),
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
 
   /** The row of a click anywhere outside its controls opens the dialog like its description button. */
   function openRow(event: MouseEvent, row: HomeOperation) {
@@ -389,7 +369,7 @@
   };
 </script>
 
-<svelte:window onfocus={refreshOnFocus} {onkeydown} onpopstate={() => (summaryNav = parseSummaryNav(location.search))} />
+<svelte:window onfocus={refreshOnFocus} onpopstate={() => (summaryNav = parseSummaryNav(location.search))} />
 
 {#snippet operationList(section: Section, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
@@ -485,11 +465,11 @@
       <p class="label flex items-center gap-3"><span class="section-no">01</span>{m.app_name()}</p>
       <h1 class="mt-4 text-3xl">{m.home_greeting({ name: user.name })}</h1>
     </div>
-    {#if accounts.length > 0}<AddOperationButton onclick={add} floating={addButton} />{/if}
+    {#if accounts.length > 0}<AddOperationButton floating={addButton} />{/if}
   </div>
 
   {#if accounts.length > 0}
-    <DashboardBalance workspaceId={workspace.id} {accounts} {today} refreshKey={reload + summaryTick} />
+    <DashboardBalance workspaceId={workspace.id} {accounts} {today} refreshKey={summaryTick} />
   {/if}
 
   <div class="home-grid">
@@ -556,7 +536,7 @@
     {/if}
   </section>
 
-  <BudgetsDashboard workspaceId={workspace.id} {today} reload={reload + summaryTick} accounts={loaded === null || loaded === "error" ? loaded : loaded.accounts}
+  <BudgetsDashboard workspaceId={workspace.id} {today} reload={summaryTick} accounts={loaded === null || loaded === "error" ? loaded : loaded.accounts}
     onretry={() => loadAccounts(workspace.id, today)} oncount={onbudgets} oncreated={budgetCreated} onformclosed={budgetFormClosed} />
 
   </div>
@@ -570,7 +550,7 @@
   </div>
 
   {#if accounts.length > 0}
-    <SummaryTable workspaceId={workspace.id} nav={summaryNav} accounts={loaded && loaded !== "error" ? loaded.accounts : null} onnav={goSummary} {today} refreshKey={reload + summaryTick} />
+    <SummaryTable workspaceId={workspace.id} nav={summaryNav} accounts={loaded && loaded !== "error" ? loaded.accounts : null} onnav={goSummary} {today} refreshKey={summaryTick} />
   {/if}
 
   <p class="sr-only" role="status" aria-live="polite">{announcement}</p>
@@ -578,7 +558,7 @@
 
 {#if dialog && loaded && loaded !== "error"}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? accounts[0].id} {today}
+    <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? ""} {today}
       bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={closeDialog} />
   {/key}
 {/if}

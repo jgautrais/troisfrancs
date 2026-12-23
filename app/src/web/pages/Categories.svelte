@@ -28,6 +28,8 @@
   import { operationsFilterHref } from "../lib/operations-link";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
+  import { onDataChanged } from "../lib/app-events";
+  import { latestOnly } from "../lib/latest";
   import { swatchColor } from "../lib/workspace-menu";
   import CategoryDeleteDialog from "../components/CategoryDeleteDialog.svelte";
   import CategoryDetail from "../components/CategoryDetail.svelte";
@@ -93,8 +95,17 @@
     history.replaceState(null, "", categoriesPath(id) + selectionSearch(param));
   }
 
+  const nextRefresh = latestOnly();
+  /** Reads the tree again (counts, a new category), keeping the selection. */
+  async function refresh() {
+    const isLatest = nextRefresh();
+    const result = await api.fetchCategories(id).catch(() => null);
+    if (result && isLatest()) tree = result;
+  }
+
   onMount(() => {
     load();
+    return onDataChanged(() => void (tree ? refresh() : load()));
   });
 
   function select(next: string | null, replace = false) {

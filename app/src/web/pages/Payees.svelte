@@ -20,6 +20,8 @@
   import { payeesPath } from "../lib/routes";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
+  import { onDataChanged } from "../lib/app-events";
+  import { latestOnly } from "../lib/latest";
   import PayeeDeleteDialog from "../components/PayeeDeleteDialog.svelte";
   import PayeeDetail from "../components/PayeeDetail.svelte";
   import MasterDetail from "../components/MasterDetail.svelte";
@@ -83,8 +85,17 @@
 
   const onpopstate = () => (param = parseSelectionParam(location.search, SELECTION_KEYS.payees));
 
+  const nextRefresh = latestOnly();
+  /** Reads the list again (counts, a new payee), keeping the selection and the search. */
+  async function refresh() {
+    const isLatest = nextRefresh();
+    const result = await api.fetchPayees(id).catch(() => null);
+    if (result && isLatest()) payees = result;
+  }
+
   onMount(() => {
     load();
+    return onDataChanged(() => void (payees ? refresh() : load()));
   });
 
   const say = (message: string) => (toast = plainToast(message));

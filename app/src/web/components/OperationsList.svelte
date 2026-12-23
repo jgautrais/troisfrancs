@@ -31,10 +31,12 @@
     type View,
   } from "../lib/account-view";
   import { accountFilterOptions, accountFilterTokens } from "../lib/account-filter";
-  import { clearAccounts, toggleAccount, chooseCurrency, currenciesOf, defaultNewAccountId, reconcileScopeFilters } from "../lib/operations-scope";
+  import { clearAccounts, toggleAccount, chooseCurrency, currenciesOf, reconcileScopeFilters } from "../lib/operations-scope";
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays, shownDayTotal } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
+  import { offerRecentRows, onDataChanged, requestAdd } from "../lib/app-events";
+  import { flowTexts } from "./flow-texts";
   import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
@@ -68,7 +70,6 @@
   import RecurMark from "../components/RecurMark.svelte";
   import CategoryMark from "../components/CategoryMark.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
-  import AddOperationButton from "../components/AddOperationButton.svelte";
   import { shortcutAllowed } from "../lib/shortcut-guard";
   import PointingBox from "../components/PointingBox.svelte";
   import BudgetMark from "../components/BudgetMark.svelte";
@@ -106,11 +107,6 @@
 
   const portfolio = $derived(accountId === undefined);
   const currencies = $derived(currenciesOf(accounts));
-
-  /** Opens the dialog to add an operation (the button of the page header). */
-  export function add() {
-    dialog = {};
-  }
 
   const today = localToday();
   const text = (key: string, params?: Record<string, string | number>) =>
@@ -229,14 +225,18 @@
     if (fixed !== view) go(fixed, true);
   });
 
+  // Booleans of their own: reading the tree and the payees again must not ask for the list a second time.
+  const categoriesKnown = $derived(categories !== null || categoriesFailed);
+  const payeesKnown = $derived(payees !== null || payeesFailed);
+
   $effect(() => {
     const id = workspace.id;
     const query = apiQuery(accountId, view, today);
     void listVersion;
     // A category filter waits for the tree: an id the tree does not know is dropped before the first request.
-    if (view.category !== "" && view.category !== NO_CATEGORY && !categories && !categoriesFailed) return;
+    if (view.category !== "" && view.category !== NO_CATEGORY && !categoriesKnown) return;
     // The same for a payee filter: an unknown id is dropped before the first request.
-    if (view.payee !== "" && view.payee !== NO_PAYEE && !payees && !payeesFailed) return;
+    if (view.payee !== "" && view.payee !== NO_PAYEE && !payeesKnown) return;
     const isLatest = nextList();
     listBusy = true;
     fetchOperationPage(id, query)
@@ -266,8 +266,6 @@
   const empty = $derived(total === 0 && (!filtered || noOperationsAtAll));
   const grouped = $derived(groupsByDay(view));
   const hasBalance = $derived(!portfolio && list && list !== "error" ? list.hasRunningBalance && showsRunningBalance(view) : false);
-  /** The account of a new operation: the one of the page, else the one filtered on, else the first of the chosen currency. */
-  const newOperationAccountId = $derived(accountId ?? defaultNewAccountId(view, accounts));
   /** An estimated row is on the page: the legend explains the italics. */
   const hasEstimated = $derived(rows.some((r) => r.estimated === true));
   /** The "Budget remaining" lines of the page, placed among the rows. */
@@ -299,27 +297,7 @@
 
   const flow = operationFlow(
     { workspaceId: () => workspace.id, toast: (t) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
-    () => ({
-      saved: m.operation_saved(),
-      deleted: m.operation_deleted(),
-      undo: m.toast_undo(),
-      deleteError: m.operation_delete_error(),
-      restored: m.operation_restored(),
-      restoredNoCategory: m.operation_restored_no_category(),
-      restoredNoSubcategory: m.operation_restored_no_subcategory(),
-      restoredNoPayee: m.operation_restored_no_payee(),
-      restoredNoPayeeNamed: m.operation_restored_no_payee_named(),
-      restoredNoPayeeCategory: m.operation_restored_no_payee_category(),
-      restoredNoPayeeSubcategory: m.operation_restored_no_payee_subcategory(),
-      restoredNoPayeeNamedCategory: m.operation_restored_no_payee_named_category(),
-      restoredNoPayeeNamedSubcategory: m.operation_restored_no_payee_named_subcategory(),
-      restoreError: m.operation_restore_error(),
-      transferSaved: m.transfer_saved(),
-      repeatCreated: (count: number) => (count === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count })),
-      transferDeleted: m.transfer_deleted(),
-      seeRecurrences: m.recur_see_all(),
-      occurrencesDeleted: (count: number) => (count === 1 ? m.recur_toast_deleted_one() : m.recur_toast_deleted_many({ count })),
-    }),
+    flowTexts,
   );
   const { saved, remove } = flow;
   const transferFlow = transferListFlow(
@@ -504,10 +482,6 @@
           next?.focus();
         }
         return;
-      case "n":
-        event.preventDefault();
-        dialog = {};
-        return;
       case "/":
         event.preventDefault();
         searchInput?.focus();
@@ -518,7 +492,20 @@
   onMount(() => {
     void loadCategories();
     void loadPayees();
-    return () => clearTimeout(searchTimer);
+    const stops = [
+      // Something was added from the application: the list is read again, with the view it has.
+      onDataChanged(({ flash: id }) => {
+        if (id) flash(id);
+        listVersion++;
+        void loadCategories();
+        void loadPayees();
+      }),
+      offerRecentRows(() => ({ filings: rows, payees: rows })),
+    ];
+    return () => {
+      clearTimeout(searchTimer);
+      stops.forEach((stop) => stop());
+    };
   });
 
   const sortOptions: { value: string; label: () => string }[] = [
@@ -646,7 +633,7 @@
     <div class="mt-4 flex flex-col items-center gap-3 py-12 text-center" data-empty="operations">
       <p class="m-0 font-display text-lg font-medium text-ink">{portfolio ? m.operations_all_empty_title() : m.operations_empty_title()}</p>
       <p class="m-0 text-ink-muted">{portfolio ? m.operations_all_empty_help() : m.operations_empty_help()}</p>
-      {#if accounts.length > 0}<button type="button" class="btn btn-primary" onclick={() => (dialog = {})}>{m.operation_add()}</button>{/if}
+      {#if accounts.length > 0}<button type="button" class="btn btn-primary" onclick={(e) => requestAdd(e.currentTarget)}>{m.operation_add()}</button>{/if}
     </div>
   {:else if total === 0}
     <div class="mt-4 flex flex-col items-center gap-3 py-12 text-center" data-empty="filtered">
@@ -796,7 +783,7 @@
 
 {#if dialog}
   {#key dialog}
-    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} startStep={dialog.startStep} transfer={dialog.transfer} transferSourceId={accountId ?? ""} accountId={newOperationAccountId} {today}
+    <OperationDialog workspaceId={workspace.id} {accounts} operation={dialog.operation} startStep={dialog.startStep} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? ""} {today}
       bind:categories recent={recentFilings(rows, categories ?? [], { categoryId: null, subcategoryId: null }, 4)}
       bind:payees recentPayees={recentPayeeIds(rows, payees ?? [])}
       onsaved={saved} ondelete={remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={() => (dialog = null)} />

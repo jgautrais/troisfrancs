@@ -20,6 +20,8 @@
     type ScheduleItem,
   } from "../lib/recurrence-page";
   import { plainToast, type ToastData } from "../lib/toast";
+  import { onDataChanged } from "../lib/app-events";
+  import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
   import { swatchColor } from "../lib/workspace-menu";
   import { ruleTexts } from "../components/rule-texts";
@@ -55,12 +57,16 @@
   const countText = (n: number) => (n === 1 ? m.recur_page_count_one() : m.recur_page_count_many({ count: n }));
   const nameOf = (s: ScheduleItem) => scheduleLabel(s, s.targetAccountId ? m.xfer_row_label() : "");
 
-  async function load() {
+  const nextLoad = latestOnly();
+  /** `quiet`: a read again of a list on screen, which stays as it is if the request fails. */
+  async function load(quiet = false) {
     failed = false;
     today = localToday();
+    const isLatest = nextLoad();
     const [list, accountList] = await Promise.all([fetchScheduleItems(id, today).catch(() => null), fetchAccountList(id).catch(() => null)]);
+    if (!isLatest()) return;
     if (!list || !accountList) {
-      failed = true;
+      if (!quiet) failed = true;
       return;
     }
     accounts = accountList.accounts;
@@ -70,6 +76,12 @@
 
   onMount(() => {
     void load();
+    return onDataChanged(() => {
+      // The dialog of this page reads them again: a category or a payee may be new.
+      categories = null;
+      payees = null;
+      void load(items !== null);
+    });
   });
 
   const say = (message: string) => (toast = plainToast(message));
@@ -150,7 +162,7 @@
   {#if failed}
     <div class="state">
       <p class="alert alert-danger" role="alert">{m.recur_page_load_error()}</p>
-      <button type="button" class="btn btn-secondary mt-3" onclick={load}>{m.recur_page_retry()}</button>
+      <button type="button" class="btn btn-secondary mt-3" onclick={() => load()}>{m.recur_page_retry()}</button>
     </div>
   {:else if !items}
     <p class="state muted" role="status">{m.recur_page_loading()}</p>

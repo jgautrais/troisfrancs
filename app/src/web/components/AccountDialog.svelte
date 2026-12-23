@@ -9,11 +9,13 @@
 
   /**
    * Creates an account (name, colour, currency, opening balance), in a modal dialog that is a bottom sheet on a phone. It is the
-   * way to the first account, from the empty home page; later accounts are managed on the accounts page. `onsaved` is called
+   * way to the first account, from the empty home page or from a request to add a transaction; later accounts are managed on the accounts page. `onsaved` is called
    * after the creation, `onclose` when the dialog goes away.
    */
-  let { workspaceId, onsaved, onclose }: {
+  let { workspaceId, note, onsaved, onclose }: {
     workspaceId: string;
+    /** Why the dialog is there, when something else was asked for. */
+    note?: string;
     onsaved: () => void;
     onclose: () => void;
   } = $props();
@@ -81,6 +83,7 @@
 <dialog bind:this={dialog} class="dialog dialog-sheet" aria-labelledby="account-dialog-title" {onclose}>
   <form class="flex flex-col gap-5" onsubmit={save} novalidate>
     <h2 id="account-dialog-title" class="text-xl">{m.account_dialog_create_title()}</h2>
+    {#if note}<p class="m-0 text-ink-muted">{note}</p>{/if}
     {#if loadFailed}
       <p role="alert" class="alert alert-danger">{m.accounts_error()}</p>
     {:else if !list}

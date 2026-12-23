@@ -131,6 +131,7 @@
   "account_delete_confirm_label": "Pour confirmer, retapez",
   "account_delete_submit": "Supprimer définitivement",
   "account_dialog_loading": "Chargement…",
+  "account_dialog_add_note": "Une transaction s'ajoute sur un compte. Créez d'abord un compte.",
   "account_error_empty": "Saisissez un nom.",
   "account_error_too_long": "Le nom doit faire 40 caractères au plus.",
   "account_error_taken": "Vous avez déjà un compte de ce nom dans ce portefeuille (la casse est ignorée).",

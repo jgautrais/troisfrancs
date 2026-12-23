@@ -4,6 +4,7 @@
   import { fetchOperations } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import { validateAccountName } from "../lib/account-form";
+  import { onDataChanged } from "../lib/app-events";
   import { accountPath } from "../lib/routes";
   import { swatchColor } from "../lib/workspace-menu";
   import AmountInput from "./AmountInput.svelte";
@@ -31,8 +32,13 @@
   let operations = $state<number | null | undefined>(undefined);
   const locked = $derived(operations === undefined || (operations ?? 0) > 0);
 
-  onMount(() => {
+  const count = () =>
     fetchOperations(workspaceId, `accountId=${encodeURIComponent(account.id)}&page=1&pageSize=1`).then((section) => (operations = section ? section.total : null));
+
+  onMount(() => {
+    void count();
+    // A transaction added to the account locks its currency.
+    return onDataChanged(() => void count());
   });
 
   // The pane is remounted for each account (`{#key}`): the opening balance is read once.

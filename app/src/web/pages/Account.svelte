@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { m } from "../paraglide/messages";
   import SelectMenu from "../components/SelectMenu.svelte";
   import { fetchAccountList, type AccountList, type WorkspaceSummary } from "../lib/api";
@@ -6,6 +7,7 @@
   import { DEFAULT_PROJECTION, PROJECTIONS, projectedIsApproximate, projectionDate, projectionStart, type Projection } from "../lib/account-balances";
   import { formatDayShort } from "../lib/day-format";
   import { latestOnly } from "../lib/latest";
+  import { onDataChanged } from "../lib/app-events";
   import { localToday } from "../lib/today";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { swatchColor } from "../lib/workspace-menu";
@@ -34,7 +36,7 @@
   let listModified = $state(false);
   let balancesVersion = $state(0);
   let accounts = $state<AccountList | "error" | null>(null);
-  let operations = $state<{ add: () => void; reset: () => void }>();
+  let operations = $state<{ reset: () => void }>();
   const nextBalances = latestOnly();
 
   const account = $derived<AccountWithBalances | undefined>(accounts && accounts !== "error" ? accounts.accounts.find((a) => a.id === accountId) : undefined);
@@ -62,6 +64,9 @@
       });
   });
 
+  // The balances and the chart; the list reads itself again.
+  onMount(() => onDataChanged(() => balancesVersion++));
+
   const locale = $derived(currentLocale.value);
 </script>
 
@@ -80,7 +85,7 @@
         <span class="dot" style:background-color={swatchColor(account.color)} aria-hidden="true"></span>
         <h1 class="m-0 min-w-0 text-2xl">{account.name}</h1>
         <span class="font-mono text-xs tracking-[0.1em] text-ink-muted">{account.currency}</span>
-        <AddOperationButton onclick={() => operations?.add()} floating={addButton} />
+        <AddOperationButton floating={addButton} />
       </div>
 
       <div class="panel flex flex-col gap-5">

@@ -131,6 +131,7 @@
   "account_delete_confirm_label": "To confirm, retype",
   "account_delete_submit": "Delete permanently",
   "account_dialog_loading": "Loading…",
+  "account_dialog_add_note": "A transaction is added to an account. Create an account first.",
   "account_error_empty": "Enter a name.",
   "account_error_too_long": "The name must be 40 characters or fewer.",
   "account_error_taken": "You already have an account with this name in this workspace (case is ignored).",

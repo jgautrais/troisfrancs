@@ -7,6 +7,8 @@
   import { SELECTION_KEYS, parseSelectionParam, resolveSelection, selectionAfterDelete, selectionSearchParam } from "../lib/master-detail";
   import { accountsPath } from "../lib/routes";
   import { plainToast, type ToastData } from "../lib/toast";
+  import { onDataChanged } from "../lib/app-events";
+  import { latestOnly } from "../lib/latest";
   import { swatchColor } from "../lib/workspace-menu";
   import AccountDeleteDialog from "../components/AccountDeleteDialog.svelte";
   import AccountDetail from "../components/AccountDetail.svelte";
@@ -56,13 +58,16 @@
   }
 
   /** Reads the list again after a change (balances move with the opening balance), keeping the selection. */
+  const nextRefresh = latestOnly();
   async function refresh() {
+    const isLatest = nextRefresh();
     const result = await fetchAccountList(id);
-    if (result) loaded = result;
+    if (result && isLatest()) loaded = result;
   }
 
   onMount(() => {
     load();
+    return onDataChanged(() => void (loaded ? refresh() : load()));
   });
 
   function select(next: string | null, replace = false) {

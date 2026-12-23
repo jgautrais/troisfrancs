@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** Closes the toast on screen: each part of the page owns its own, and there is only ever one. */
+  let closeShown: (() => void) | null = null;
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import { m } from "../paraglide/messages";
@@ -5,7 +10,7 @@
   /**
    * The single toast of the page (DESIGN.md, "Toasts"): a message, an optional action and a close button.
    * A polite live region that never takes the focus. It closes itself after `duration` milliseconds;
-   * the parent shows one toast at a time and replaces it with `{#key}`.
+   * the parent replaces it with `{#key}`, and a toast shown elsewhere closes it.
    */
   let { message, action, duration = 3500, onclose }: {
     message: string;
@@ -15,8 +20,14 @@
   } = $props();
 
   onMount(() => {
+    closeShown?.();
+    const close = () => onclose();
+    closeShown = close;
     const timer = setTimeout(onclose, duration);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (closeShown === close) closeShown = null;
+    };
   });
 </script>
 

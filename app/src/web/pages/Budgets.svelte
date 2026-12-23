@@ -9,6 +9,8 @@
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { plainToast, type ToastData } from "../lib/toast";
+  import { onDataChanged } from "../lib/app-events";
+  import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
   import BudgetDeleteDialog from "../components/BudgetDeleteDialog.svelte";
   import BudgetDialog from "../components/BudgetDialog.svelte";
@@ -49,17 +51,23 @@
   const say = (message: string) => (toast = plainToast(message));
   const text = (key: string) => (m as unknown as Record<string, () => string>)[key]();
 
-  async function load() {
+  const nextLoad = latestOnly();
+  /** `quiet`: a read again of the Budgets on screen, which stay as they are if a request fails. */
+  async function load(quiet = false) {
     failed = false;
     today = localToday();
+    const isLatest = nextLoad();
+    const asked = year;
     const [list, tree, accountList, tracked] = await Promise.all([
       fetchBudgets(id).catch(() => null),
       fetchCategories(id).catch(() => null),
       fetchAccountList(id).catch(() => null),
-      fetchTracking(id, year, today).catch(() => null),
+      fetchTracking(id, asked, today).catch(() => null),
     ]);
+    // Another year chosen meanwhile has its own tracking.
+    if (!isLatest() || asked !== year) return;
     if (!list || !tree || !accountList || !tracked) {
-      failed = true;
+      if (!quiet) failed = true;
       return;
     }
     categories = tree.categories;
@@ -84,6 +92,7 @@
 
   onMount(() => {
     void load();
+    return onDataChanged(() => void load(budgets !== null));
   });
 
   function toggle(budgetId: string) {
@@ -164,7 +173,7 @@
   {#if failed}
     <div class="state">
       <p class="alert alert-danger" role="alert">{m.budget_page_load_error()}</p>
-      <button type="button" class="btn btn-secondary mt-3" onclick={load}>{m.budget_page_retry()}</button>
+      <button type="button" class="btn btn-secondary mt-3" onclick={() => load()}>{m.budget_page_retry()}</button>
     </div>
   {:else if !budgets}
     <p class="state muted" role="status">{m.budget_page_loading()}</p>

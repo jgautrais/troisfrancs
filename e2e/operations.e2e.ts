@@ -426,10 +426,12 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
   test.setTimeout(60_000 * slow);
   const { context, page } = await signUp(browser, "Nora Newkey", "nora-newkey@example.com");
   try {
-    // No account, no button and no shortcut.
+    // No account: no button, and the shortcut offers to create the account first.
     await expect(page.locator('[data-empty="accounts"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     await page.keyboard.press("n");
+    await expect(page.getByRole("dialog", { name: "New account" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await addAccount(page, "Zeta");
