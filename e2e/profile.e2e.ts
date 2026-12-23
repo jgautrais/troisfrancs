@@ -64,11 +64,15 @@ test("the Settings page keeps a preference after a reload, goes back when saving
   await expect(page.getByRole("switch", { name: /Bouton d'ajout flottant/ })).toBeChecked();
   await page.unroute("**/api/me/preferences");
 
-  // The language changes on the page itself.
+  // The language changes on the page itself, and the switches keep what was saved.
   await page.getByRole("group", { name: "Langue" }).getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: /Count transfers/ })).toBeChecked();
+  await page.getByTestId("pref-transfersInNet").click();
+  await expect(page.locator(".toast")).toContainText("Preference saved");
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "Français" }).click();
   await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: /Compter les virements/ })).not.toBeChecked();
 });
 
 // Last: it changes the password of the account the other tests sign in with.

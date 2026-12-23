@@ -44,6 +44,8 @@
     preferences = { ...preferences, [key]: value };
     const out = await changePreference(previous, key, value, savePreferences);
     preferences = out.preferences;
+    // A change of language draws the page again, from the user.
+    user.preferences = out.preferences;
     toast = plainToast(out.saved ? m.settings_saved() : m.settings_save_failed());
   }
 
