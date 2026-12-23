@@ -7,7 +7,7 @@
   import { SELECTION_KEYS, parseSelectionParam, resolveSelection, selectionAfterDelete, selectionSearchParam } from "../lib/master-detail";
   import { accountsPath } from "../lib/routes";
   import { plainToast, type ToastData } from "../lib/toast";
-  import { onDataChanged } from "../lib/app-events";
+  import { onDataChanged, wrote } from "../lib/app-events";
   import { latestOnly } from "../lib/latest";
   import { swatchColor } from "../lib/workspace-menu";
   import AccountDeleteDialog from "../components/AccountDeleteDialog.svelte";
@@ -89,6 +89,7 @@
     if (!loaded) return null;
     const out = await createAccount(id, accountPayload(newAccountFields(name, loaded.accounts, loaded.lastCurrency)));
     if ("code" in out) return accountErrorKey(out.code);
+    wrote();
     await refresh();
     // On a phone the list stays in view, ready for the next name.
     if (!isNarrow()) select(out.account.id);
@@ -99,6 +100,7 @@
   async function change(account: AccountWithBalances, changes: Parameters<typeof updateAccount>[2]): Promise<string | null> {
     const out = await updateAccount(id, account.id, changes);
     if ("code" in out) return accountErrorKey(out.code);
+    wrote();
     await refresh();
     return null;
   }
@@ -131,6 +133,7 @@
     const { account } = confirming;
     const code = await deleteAccount(id, account.id, typed);
     if (code) return accountErrorKey(code);
+    wrote();
     const next = selectionAfterDelete(accounts, account.id);
     loaded = { ...loaded, accounts: loaded.accounts.filter((a) => a.id !== account.id) };
     confirming = null;

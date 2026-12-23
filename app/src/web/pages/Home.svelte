@@ -45,7 +45,7 @@
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
-  import { offerRecentRows, onAddRequested, onDataChanged } from "../lib/app-events";
+  import { offerRecentRows, onAddRequested, onDataChanged, wrote } from "../lib/app-events";
   import { flowTexts } from "../components/flow-texts";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
@@ -219,6 +219,7 @@
     held = { op, destination: destinationOf(op) };
     announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
     loadAccounts(id, today);
+    wrote();
     holdTimer = setTimeout(flushHold, HOLD_MS);
   }
 
@@ -270,6 +271,7 @@
       return;
     }
     announcement = m.home_cleared_undone({ description: rowText(op) });
+    wrote();
     loadAccounts(id, today);
     loadSections(id, today);
   }
@@ -288,7 +290,7 @@
   }
 
   const flow = operationFlow(
-    { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh, categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
+    { workspaceId: () => workspace.id, toast: (t: ToastData) => (toast = t), flash, refresh: () => (wrote(), refresh()), categoriesChanged: () => void loadCategories(), payeesChanged: () => void loadPayees() },
     flowTexts,
   );
 

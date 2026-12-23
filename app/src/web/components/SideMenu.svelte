@@ -2,13 +2,14 @@
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
   import { requestAdd } from "../lib/app-events";
-  import { currentNavKey, MANAGE_KEYS, navPath, type NavCounts } from "../lib/nav";
+  import { currentNavKey, MANAGE_KEYS, navPath, type ManageKey, type NavCounts } from "../lib/nav";
   import type { Route } from "../lib/routes";
   import { swatchColor } from "../lib/workspace-menu";
   import { dismissable } from "../actions/dismissable";
   import { menuKeys } from "../actions/menu-keys";
   import Logo from "./Logo.svelte";
   import MenuIcon from "./MenuIcon.svelte";
+  import SideAccounts from "./SideAccounts.svelte";
   import WorkspaceList from "./WorkspaceList.svelte";
   import { countLabel, navLabel } from "./nav-texts";
 
@@ -53,6 +54,15 @@
 </script>
 
 <svelte:window onkeydown={(event) => event.key === "Escape" && hideTip()} />
+
+<!-- `marked`: false when the page is marked elsewhere (the row of the account on screen). -->
+{#snippet entry(key: ManageKey, workspaceId: string, marked: boolean)}
+  {@const count = counts[key]}
+  <a class="line" href={navPath(key, workspaceId)} aria-current={marked && current === key ? "page" : undefined} data-tip={navLabel(key)}>
+    <MenuIcon name={key} /><span class="text">{navLabel(key)}</span>
+    {#if count !== null}<span class="count text" aria-label={countLabel(key, count)}>{count}</span>{/if}
+  </a>
+{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -- the names follow the pointer and the focus over the icons -->
 <nav class="side" class:folded id="side-menu" aria-label={m.nav_main_label()} style:--ws={workspace ? swatchColor(workspace.color) : undefined}
@@ -99,16 +109,15 @@
         {/each}
       </ul>
       <div class="group" id="side-manage"><span class="text">{m.nav_manage()}</span></div>
-      <ul aria-labelledby="side-manage">
+      <ul class="manage" aria-labelledby="side-manage">
         {#each MANAGE_KEYS as key (key)}
-          {@const count = counts[key]}
-          <!-- The list of accounts goes in this item, under its link. -->
-          <li>
-            <a class="line" href={navPath(key, workspace.id)} aria-current={current === key ? "page" : undefined} data-tip={navLabel(key)}>
-              <MenuIcon name={key} /><span class="text">{navLabel(key)}</span>
-              {#if count !== null}<span class="count text" aria-label={countLabel(key, count)}>{count}</span>{/if}
-            </a>
-          </li>
+          {#if key === "accounts"}
+            <SideAccounts workspaceId={workspace.id} {route} {folded}>
+              {#snippet link(marked: boolean)}{@render entry(key, workspace!.id, marked)}{/snippet}
+            </SideAccounts>
+          {:else}
+            <li>{@render entry(key, workspace.id, true)}</li>
+          {/if}
         {/each}
       </ul>
     {/if}
@@ -155,7 +164,11 @@
   kbd { padding: 0 var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.4; border: 1px solid currentColor; border-radius: var(--radius); }
 
   /* Only the pages scroll: the workspace, the add button and the bottom lines stay in reach. */
-  .pages { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+  .pages { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+  .pages > * { flex: none; }
+  /* The list of accounts shrinks to what the other four entries leave, never under its own floor. */
+  .pages > .manage { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; }
+  .manage > li { flex: none; }
   .line { display: flex; width: 100%; min-height: 2.75rem; align-items: center; gap: var(--space-3); padding: 0 var(--space-4); color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; text-decoration: none; cursor: pointer; background: transparent; border: 0; border-bottom: 1px solid var(--line); }
   .line:hover { --mark-ground: var(--bg-active); background: var(--bg-active); }
   .line[aria-current] { font-weight: var(--weight-semibold); background: var(--bg-active); box-shadow: inset 3px 0 0 var(--accent); }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dataChanged, offerRecentRows, onAddRequested, onDataChanged, recentRows, requestAdd, type DataChange } from "./app-events";
+import { dataChanged, offerRecentRows, onAddRequested, onDataChanged, onWrote, recentRows, requestAdd, wrote, type DataChange } from "./app-events";
 
 describe("data changed", () => {
   test("every listener is told, until it stops listening", () => {
@@ -43,5 +43,16 @@ describe("recent rows", () => {
     expect(recentRows()).toEqual(rows);
     stop();
     expect(recentRows()).toEqual({ filings: [], payees: [] });
+  });
+});
+
+describe("a page's own write", () => {
+  test("is told to what is outside the page, not to the pages' listeners", () => {
+    const calls: string[] = [];
+    const stops = [onDataChanged(() => calls.push("page")), onWrote(() => calls.push("menu"))];
+    wrote();
+    stops.forEach((stop) => stop());
+    wrote();
+    expect(calls).toEqual(["menu"]);
   });
 });

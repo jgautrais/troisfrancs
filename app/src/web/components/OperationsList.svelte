@@ -35,7 +35,7 @@
   import { formatDayLong, formatDayShort } from "../lib/day-format";
   import { dayTag, groupByDay, lateDays, shownDayTotal } from "../lib/operation-groups";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
-  import { offerRecentRows, onDataChanged, requestAdd } from "../lib/app-events";
+  import { offerRecentRows, onDataChanged, requestAdd, wrote } from "../lib/app-events";
   import { flowTexts } from "./flow-texts";
   import { transferErrorKey, transferFromRow, type TransferValues } from "../lib/transfer-form";
   import { fetchCategories } from "../lib/categories-api";
@@ -285,7 +285,9 @@
   let filtersOpen = $state(false);
   let searchInput = $state<HTMLInputElement>();
 
+  /** After a write of this list (never for a change it was told of). */
   function refresh() {
+    wrote();
     listVersion++;
     onchanged();
   }
@@ -363,6 +365,7 @@
       return;
     }
     announce = next ? m.operation_pointed({ description: rowText(row) }) : m.operation_unpointed({ description: rowText(row) });
+    wrote();
     onchanged();
   }
 

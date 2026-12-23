@@ -43,7 +43,7 @@ test("the side menu: order, folding kept by the device, workspace changes that k
   await expect(page.locator("header")).toHaveCount(0);
   const menu = sideMenu(page);
   await expect(menu.locator("a, button, summary").filter({ visible: true })).toHaveText(
-    [/troisfrancs/, "", /Workspace ?Personnel/, /Add a transaction/, "Home", "Operations", /^Accounts/, /^Recurrences/, /^Budgets/, /^Categories/, /^Payees/, "Settings", "Sign out"],
+    [/troisfrancs/, "", /Workspace ?Personnel/, /Add a transaction/, "Home", "Operations", /^Accounts/, "", /Main/, /^Recurrences/, /^Budgets/, /^Categories/, /^Payees/, "Settings", "Sign out"],
   );
   await expect(page.locator("main .section-no")).toHaveCount(0);
   await expect(menuLink(page, "Home")).toHaveAttribute("aria-current", "page");

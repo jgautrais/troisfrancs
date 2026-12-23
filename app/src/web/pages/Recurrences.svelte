@@ -20,7 +20,7 @@
     type ScheduleItem,
   } from "../lib/recurrence-page";
   import { plainToast, type ToastData } from "../lib/toast";
-  import { onDataChanged } from "../lib/app-events";
+  import { onDataChanged, wrote } from "../lib/app-events";
   import { latestOnly } from "../lib/latest";
   import { localToday } from "../lib/today";
   import { swatchColor } from "../lib/workspace-menu";
@@ -129,6 +129,7 @@
       return;
     }
     confirming = null;
+    wrote();
     const n = out.deleted;
     say(kind === "stop" ? (n === 1 ? m.recur_toast_stopped_one() : m.recur_toast_stopped_many({ count: n })) : n === 1 ? m.recur_toast_removed_one() : m.recur_toast_removed_many({ count: n }));
     await load();
@@ -143,10 +144,12 @@
 
   const created = (_operation: unknown, _created: boolean, occurrenceCount?: number) => {
     say(occurrenceCount === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count: occurrenceCount ?? 0 }));
+    wrote();
     void load();
   };
   const ruleSaved = (message: string) => {
     say(message);
+    wrote();
     void load();
   };
 </script>
