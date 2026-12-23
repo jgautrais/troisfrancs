@@ -52,6 +52,14 @@ A list or a panel with nothing in it says so: a title (Space Grotesk `--text-lg`
 - **A list not loaded or in error is not an empty one**: it shows its loading line or its error, never the empty state.
 - French texts of these states keep the colon on its word (no-break space).
 
+## Version
+
+- **Footer**, on every page: `v0.9.2 · ■ v0.9.3 available`, in mono `--text-xs`, normal case (no capitals, no wide tracking: a version number is read as it is written). The installed version is an underlined `--ink-muted` link to its release notes; a development build is the plain word `dev`.
+- The second part exists only when a newer release exists and the User is signed in: a middle dot, the square dot of the charter, then the link, both in `--ink`. No "up to date" wording otherwise.
+- **Settings**: a panel section "Version", title only, with the same two elements in `--text-sm`, the installed version on the left and the newer one on the right; they wrap on a narrow screen. One component draws both places.
+- `--ink`, not the accent nor red: the accent is kept for main actions, the current navigation item and section numbers, red for money below zero, lateness and errors. A newer release is news, not a problem and not an action on this page.
+- Links are 44px high to the finger without making the line taller.
+
 ## Ink and rules
 
 - One ink, in opacities: `--ink` (titles, strong values), `--ink-body` (text, about 80%), `--ink-muted` (secondary text, labels, about 65%), `--ink-faint` (decoration only, never informative text).
