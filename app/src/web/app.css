@@ -414,6 +414,29 @@
   /* Header row of the "Manage" group of the workspace menu. */
   .menu-group { padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink-muted); background: var(--bg-sunken); border-top: 1px solid var(--line); }
 
+  /* Settings (DESIGN.md, "Settings"): the list of sections beside the section; on a phone, the list at `/settings` and one section at its own address. */
+  .settings { display: grid; grid-template-columns: 13rem minmax(0, 40rem); justify-content: center; align-items: start; gap: var(--space-5); }
+  .settings-title { margin-bottom: var(--space-5); font-size: var(--text-3xl); }
+  /* The two titles share one line height, so that the list and the first panel start level. */
+  .settings-title, .settings-section > h2 { display: flex; min-height: 2.75rem; align-items: center; }
+  .panel.settings-list { display: flex; flex-direction: column; padding: 0; }
+  .settings-link { display: flex; min-height: 3.25rem; align-items: center; gap: var(--space-3); padding: 0 var(--space-4); color: var(--ink); text-decoration: none; border-left: 3px solid transparent; }
+  .settings-link + .settings-link { border-top: 1px solid var(--line); }
+  .settings-link:hover, .settings-link[aria-current] { --mark-ground: var(--bg-active); }
+  .settings-link:hover { background: var(--bg-active); }
+  .settings-link[aria-current] { font-weight: var(--weight-semibold); background: var(--bg-active); border-left-color: var(--accent); }
+  .settings-section { display: flex; min-width: 0; flex-direction: column; gap: var(--space-5); }
+  .settings-back { display: none; }
+  @media (max-width: 760px) {
+    .settings { grid-template-columns: minmax(0, 1fr); }
+    .settings-link { padding-inline: var(--space-3); }
+    /* On the page of a section the back link stands for the title and the list. */
+    .settings:not(.settings-index) { row-gap: 0; }
+    .settings:not(.settings-index) .settings-title { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .settings:not(.settings-index) .settings-list { display: none; }
+    .settings-back { display: inline-flex; min-height: 2.75rem; align-items: center; align-self: flex-start; gap: var(--space-2); margin-block: calc(-1 * var(--space-3)); color: var(--ink); text-decoration: none; }
+  }
+
   /* Section number: mono, accent, in a box with a rule. */
   .section-no {
     padding-right: var(--space-3);

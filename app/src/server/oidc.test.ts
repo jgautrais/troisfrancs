@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createApp } from "./app";
+import { runResetPassword } from "./cli/reset-password";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
 import { account, user, workspace, workspaceMember } from "./db/schema";
@@ -117,6 +118,7 @@ async function fresh(options: { access?: Partial<AccessSettings>; oidc?: boolean
     return {
       location: done.headers.get("location") ?? "",
       sessionCookie: (done.headers.getSetCookie?.() ?? []).some((c) => c.includes("session_token")),
+      cookie: (done.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; "),
     };
   }
   return { database, request, post, idp, signInWithProvider, setupToken };
@@ -224,4 +226,14 @@ test("a user created by the identity provider gets exactly one Default workspace
     .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
     .where(eq(workspaceMember.userId, row.id));
   expect(rows).toEqual([{ name: "Personnel", color: "blue", role: "owner" }]);
+});
+
+test("a user of the identity provider has no password until the command line gives one", async () => {
+  const { signInWithProvider, database, request } = await fresh({ access: { allowSignup: true } });
+  const me = async (cookie: string) => (await (await request("/api/me", { headers: { cookie } })).json()).user;
+  expect((await me((await signInWithProvider()).cookie)).hasPassword).toBe(false);
+
+  expect((await runResetPassword(database, "grace@example.com", "a brand new password")).ok).toBe(true);
+  // The reset signed the user out everywhere.
+  expect((await me((await signInWithProvider()).cookie)).hasPassword).toBe(true);
 });

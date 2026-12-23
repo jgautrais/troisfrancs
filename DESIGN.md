@@ -30,7 +30,7 @@ Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`, 
 
 - **The paper** is `--paper-width` (90rem), centred, with a 1px side border and `--space-5` of padding on each side (`--space-3` on a phone). The column is tinted `--bg-sunken`; the header keeps `--bg-paper`. It is wide enough for two columns on the home page and for the Summary table: the names column, twelve months, Total and Average, with a five-digit negative amount ("−€12,480"), fit in the content width without sideways scrolling from a 1280px screen up.
 - **Pages with a table** (home page, an account, the Operations page, Budgets) use the whole content width of the paper: one shared width, no narrower cap on any of them.
-- **Configuration pages** (Categories, Payees) keep a centred reading column of 60rem inside the paper, so that lines do not stretch on a wide screen. Settings and the list of workspaces keep their narrow column; the sign-in pages keep their own card.
+- **Configuration pages** (Categories, Payees) keep a centred reading column of 60rem inside the paper, so that lines do not stretch on a wide screen. Settings are a list of sections beside the section ("Settings"), the two centred; the sign-in pages keep their own card.
 - Below the width the Summary needs (a tablet, a narrow window) the table scrolls sideways inside its box, with the names column pinned. The cut is shown without shadow or gradient: a 3px `--ink` rule on the right edge while more months lie beyond it, a rule on the right of the names column once the months moved, and a mono `--text-xs` hint line under the table ("Faire défiler le tableau pour voir la suite").
 
 ### Panels
@@ -38,7 +38,7 @@ Also `--bg-card` (cards, sign-in card), `--bg-input`, `--bg-code`, `--bg-note`, 
 Every section of a page is a **panel**, the `.panel` class (`app.css`), laid on the tinted column: `--bg-card`, a 1px `--line-strong` rule, `--radius-card`, padding `--space-4` above and `--panel-pad` (`--space-5`) on the other sides. No shadow, no gradient: the panel is told apart from the column by the surface step and the rule. The gap between two panels is `--space-5`. The title of the page stays on the tint, above its panels. Never restyle a section page by page: give it the class.
 
 - A panel never nests another panel: what it holds (account cells, tables, filters) uses rules and `--bg-sunken` heads.
-- A page made of one block is one panel (Budgets, Payees, Recurrences, Settings). An account and the Operations page put their balances (the account only) and the table in one panel. Categories has two panels side by side, the list and the detail.
+- A page made of one block is one panel (Budgets, Payees, Recurrences, a section of Settings such as Preferences or About). An account and the Operations page put their balances (the account only) and the table in one panel. Categories has two panels side by side, the list and the detail.
 - Mobile (760px and under): the panels run edge to edge (no side rule, no radius), the side padding is `--space-3`, and the gap between panels stays.
 - Dark theme: `--bg-card` (#1b1b1b) lies on `--bg-sunken` (#0e0e0e); the step is visible and the rule reinforces it. Check both themes when a surface changes.
 
@@ -52,11 +52,21 @@ A list or a panel with nothing in it says so: a title (Space Grotesk `--text-lg`
 - **A list not loaded or in error is not an empty one**: it shows its loading line or its error, never the empty state.
 - French texts of these states keep the colon on its word (no-break space).
 
+## Settings
+
+One page for what belongs to the User, in four sections, each at its own address: `/settings/preferences` (language and Preferences), `/settings/workspaces`, `/settings/security` (email and password) and `/settings/about` (version). `/profile` and `/workspaces` redirect to their section.
+
+- **List**: a `nav` named after the page, one link per section with its drawn mark, rows split by 1px rules in one panel. The current section has `aria-current="page"`, a 3px `--accent` rule on the left, `--bg-active` and semibold.
+- **From 761px**: the title and the list on the left (13rem), the section on the right (40rem at most), both centred. `/settings` shows Preferences.
+- **760px and under**: `/settings` is the list alone, with no section marked. A section has its own screen, without the list: a "‹ Settings" link (44px high) comes first and stands for the title.
+- Each section has its title (`h2`) above its panels; a panel title inside it is a `.label`. No section numbers.
+- **Security** of a User without a password (single sign-on only): the email and one sentence, no form and no password field.
+
 ## Version
 
 - **Footer**, on every page: `v0.9.2 · ■ v0.9.3 available`, in mono `--text-xs`, normal case (no capitals, no wide tracking: a version number is read as it is written). The installed version is an underlined `--ink-muted` link to its release notes; a development build is the plain word `dev`.
 - The second part exists only when a newer release exists and the User is signed in: a middle dot, the square dot of the charter, then the link, both in `--ink`. No "up to date" wording otherwise.
-- **Settings**: a panel section "Version", title only, with the same two elements in `--text-sm`, the installed version on the left and the newer one on the right; they wrap on a narrow screen. One component draws both places.
+- **Settings**: the "About" section, a panel with the same two elements in `--text-sm`, the installed version on the left and the newer one on the right; they wrap on a narrow screen. One component draws both places.
 - `--ink`, not the accent nor red: the accent is kept for main actions, the current navigation item and section numbers, red for money below zero, lateness and errors. A newer release is news, not a problem and not an action on this page.
 - Links are 44px high to the finger without making the line taller.
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { accountPath, accountsPath, categoriesPath, operationsPath, homeWorkspace, openWorkspace, parseRoute, payeesPath, recurrencesPath, budgetsPath, workspacePath } from "./routes";
+import { accountPath, accountsPath, categoriesPath, operationsPath, homeWorkspace, openWorkspace, parseRoute, payeesPath, recurrencesPath, budgetsPath, settingsPath, workspacePath } from "./routes";
 
 const list = (lastWorkspaceId: string | null) => ({
   workspaces: [
@@ -10,16 +10,24 @@ const list = (lastWorkspaceId: string | null) => ({
 });
 
 test("addresses map to pages", () => {
-  expect(parseRoute("/profile")).toEqual({ page: "profile" });
-  expect(parseRoute("/settings")).toEqual({ page: "settings" });
-  expect(parseRoute("/settings/")).toEqual({ page: "settings" });
-  expect(parseRoute("/workspaces/")).toEqual({ page: "workspaces" });
   expect(parseRoute("/w/abc123")).toEqual({ page: "workspace", workspaceId: "abc123" });
   expect(parseRoute("/w/abc123/")).toEqual({ page: "workspace", workspaceId: "abc123" });
   expect(parseRoute("/")).toEqual({ page: "root" });
   expect(parseRoute("/nowhere")).toEqual({ page: "root" });
   expect(parseRoute("/w/")).toEqual({ page: "root" });
   expect(workspacePath("abc")).toBe("/w/abc");
+});
+
+test("Settings have one address per section, and one without", () => {
+  expect(parseRoute("/settings")).toEqual({ page: "settings", section: null });
+  expect(parseRoute("/settings/")).toEqual({ page: "settings", section: null });
+  for (const section of ["preferences", "workspaces", "security", "about"] as const) {
+    expect(parseRoute(`/settings/${section}`)).toEqual({ page: "settings", section });
+    expect(parseRoute(`/settings/${section}/`)).toEqual({ page: "settings", section });
+    expect(settingsPath(section)).toBe(`/settings/${section}`);
+  }
+  // An unknown section is an unknown address; the former pages are redirected by the server.
+  for (const path of ["/settings/foo", "/settings/about/x", "/profile", "/workspaces"]) expect(parseRoute(path)).toEqual({ page: "root" });
 });
 
 test("the root leads to the last used workspace, else the first alphabetically without case", () => {

@@ -1,14 +1,39 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { m } from "../paraglide/messages";
-  import { savePreferences, saveLocale, type CurrentUser, type InstalledVersion, type Release } from "../lib/api";
+  import { savePreferences, saveLocale, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "../lib/api";
   import { changeLocale, changePreference, type Preferences } from "../lib/preferences";
   import { applyLocale, currentLocale } from "../lib/current-locale.svelte";
+  import { SETTINGS_SECTIONS, settingsPath, type SettingsSection } from "../lib/routes";
   import { plainToast, type ToastData } from "../lib/toast";
+  import MenuIcon from "../components/MenuIcon.svelte";
   import Toast from "../components/Toast.svelte";
   import VersionLine from "../components/VersionLine.svelte";
+  import Security from "./Security.svelte";
+  import Workspaces from "./Workspaces.svelte";
 
-  let { user, installed, newer }: { user: CurrentUser; installed: InstalledVersion | null | undefined; newer: Release | null } = $props();
+  let { user, section, installed, newer, workspaces, lastWorkspaceId, onworkspaces }: {
+    user: CurrentUser;
+    /** Null at `/settings`. */
+    section: SettingsSection | null;
+    installed: InstalledVersion | null | undefined;
+    newer: Release | null;
+    workspaces: WorkspaceSummary[];
+    lastWorkspaceId: string | null;
+    onworkspaces: (list: WorkspaceSummary[]) => void;
+  } = $props();
+
+  /** On a phone `/settings` is the list alone; on a wider screen the preferences sit beside it. */
+  const phone = new MediaQuery("max-width: 760px");
+  const shown = $derived(section ?? (phone.current ? null : "preferences"));
+
+  const titles: Record<SettingsSection, () => string> = {
+    preferences: () => m.settings_preferences(),
+    workspaces: () => m.nav_workspaces(),
+    security: () => m.settings_security(),
+    about: () => m.settings_about(),
+  };
 
   let preferences = $state<Preferences>(untrack(() => ({ ...user.preferences })));
   let toast = $state<ToastData | null>(null);
@@ -39,39 +64,61 @@
   ] as const;
 </script>
 
-<div class="panel mx-auto flex w-full max-w-md flex-col gap-8">
-  <h1 class="text-3xl">{m.settings_title()}</h1>
-
-  <section class="flex flex-col gap-3" aria-labelledby="settings-language">
-    <h2 id="settings-language" class="flex items-center gap-3 text-xl"><span class="section-no">01</span>{m.settings_language()}</h2>
-    <div class="flex flex-wrap gap-2" role="group" aria-labelledby="settings-language">
-      {#each ["fr", "en"] as const as code}
-        <button type="button" onclick={() => chooseLocale(code)} aria-pressed={currentLocale.value === code}
-          class="btn min-w-0 flex-1 {currentLocale.value === code ? 'btn-primary' : 'btn-secondary'}">{code === "fr" ? "Français" : "English"}</button>
+<div class="settings" class:settings-index={section === null}>
+  <div class="settings-side">
+    <h1 class="settings-title">{m.settings_title()}</h1>
+    <nav class="panel settings-list" aria-label={m.settings_title()}>
+      {#each SETTINGS_SECTIONS as key (key)}
+        <a class="settings-link" href={settingsPath(key)} aria-current={shown === key ? "page" : undefined}>
+          <MenuIcon name={key} />
+          <span>{titles[key]()}</span>
+        </a>
       {/each}
-    </div>
-  </section>
+    </nav>
+  </div>
 
-  <section class="flex flex-col gap-4" aria-labelledby="settings-preferences">
-    <h2 id="settings-preferences" class="flex items-center gap-3 text-xl"><span class="section-no">02</span>{m.settings_preferences()}</h2>
-    {#each switches as item (item.key)}
-      <label class="repeat-switch items-start" data-testid="pref-{item.key}">
-        <input type="checkbox" role="switch" class="sr-only" checked={preferences[item.key]}
-          aria-describedby={item.help ? `pref-${item.key}-help` : undefined}
-          onchange={(event) => change(item.key, event.currentTarget.checked)} />
-        <span class="repeat-track" aria-hidden="true"><span class="repeat-thumb"></span></span>
-        <span class="repeat-text min-w-0 pt-[2px]">
-          <span class="repeat-name">{item.label()}</span>
-          {#if item.help}<span id="pref-{item.key}-help" class="repeat-state">{item.help()}</span>{/if}
-        </span>
-      </label>
-    {/each}
-  </section>
+  {#if shown}
+    <section class="settings-section" aria-labelledby="settings-section-title">
+      {#if section}
+        <a class="settings-back" href="/settings"><span aria-hidden="true">‹</span> {m.settings_title()}</a>
+      {/if}
+      <h2 id="settings-section-title" class="text-2xl">{titles[shown]()}</h2>
 
-  <section class="flex flex-col gap-3" aria-labelledby="settings-version">
-    <h2 id="settings-version" class="flex items-center gap-3 text-xl"><span class="section-no">03</span>{m.version_title()}</h2>
-    <VersionLine {installed} {newer} spread />
-  </section>
+      {#if shown === "preferences"}
+        <div class="panel flex flex-col gap-8">
+          <div class="flex flex-col gap-3">
+            <h3 id="settings-language" class="label">{m.settings_language()}</h3>
+            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="settings-language">
+              {#each ["fr", "en"] as const as code}
+                <button type="button" onclick={() => chooseLocale(code)} aria-pressed={currentLocale.value === code}
+                  class="btn min-w-0 flex-1 {currentLocale.value === code ? 'btn-primary' : 'btn-secondary'}">{code === "fr" ? "Français" : "English"}</button>
+              {/each}
+            </div>
+          </div>
+          <div class="flex flex-col gap-4 border-t border-line pt-4">
+            {#each switches as item (item.key)}
+              <label class="repeat-switch items-start" data-testid="pref-{item.key}">
+                <input type="checkbox" role="switch" class="sr-only" checked={preferences[item.key]}
+                  aria-describedby={item.help ? `pref-${item.key}-help` : undefined}
+                  onchange={(event) => change(item.key, event.currentTarget.checked)} />
+                <span class="repeat-track" aria-hidden="true"><span class="repeat-thumb"></span></span>
+                <span class="repeat-text min-w-0 pt-[2px]">
+                  <span class="repeat-name">{item.label()}</span>
+                  {#if item.help}<span id="pref-{item.key}-help" class="repeat-state">{item.help()}</span>{/if}
+                </span>
+              </label>
+            {/each}
+          </div>
+        </div>
+      {:else if shown === "workspaces"}
+        <Workspaces {workspaces} {lastWorkspaceId} onchange={onworkspaces} />
+      {:else if shown === "security"}
+        <Security {user} />
+      {:else}
+        <div class="panel"><VersionLine {installed} {newer} spread /></div>
+      {/if}
+    </section>
+  {/if}
 </div>
 
 {#if toast}

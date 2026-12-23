@@ -37,8 +37,8 @@ for (const [label, viewport, touch, address] of [
 
     // Escape closes it and puts the focus back on the name.
     await user.locator("summary").click();
-    await expect(user.getByRole("link", { name: "Profile" })).toBeVisible();
-    await user.getByRole("link", { name: "Profile" }).focus();
+    await expect(user.getByRole("link", { name: "Settings" })).toBeVisible();
+    await user.getByRole("link", { name: "Settings" }).focus();
     await page.keyboard.press("Escape");
     await expect(user).toHaveJSProperty("open", false);
     await expect(user.locator("summary")).toBeFocused();

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import type { WorkspaceSummary } from "../lib/api";
-  import { accountsPath, budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, workspacePath } from "../lib/routes";
+  import { accountsPath, budgetsPath, categoriesPath, operationsPath, payeesPath, recurrencesPath, settingsPath, workspacePath } from "../lib/routes";
   import MenuIcon from "./MenuIcon.svelte";
   import { dismissable } from "../actions/dismissable";
   import { nextIndex, sortWorkspaces, swatchColor } from "../lib/workspace-menu";
 
-  /** `current` is null outside a workspace (profile, management page): nothing is marked. */
+  /** `current` is null outside a workspace (Settings): nothing is marked. */
   let { workspaces, current, accountCount = null, categoryCount = null, payeeCount = null, recurrenceCount = null, budgetCount = null, page = "" }: { workspaces: WorkspaceSummary[]; current: WorkspaceSummary | null; accountCount?: number | null; categoryCount?: number | null; payeeCount?: number | null; recurrenceCount?: number | null; budgetCount?: number | null; page?: string } = $props();
 
   let details = $state<HTMLDetailsElement>();
@@ -99,7 +99,7 @@
         {#if budgetCount !== null}<span class="font-mono text-xs text-ink-muted" aria-label={m.budget_menu_count_label({ count: budgetCount })}>{budgetCount}</span>{/if}
       </a>
     {/if}
-    <a href="/workspaces" data-item class="menu-item menu-link border-t border-line" aria-current={page === "workspaces" ? "page" : undefined}>
+    <a href={settingsPath("workspaces")} data-item class="menu-item menu-link border-t border-line" aria-current={page === "workspace-settings" ? "page" : undefined}>
       <MenuIcon name="workspaces" />
       <span class="flex-1">{m.nav_workspaces()}</span>
     </a>

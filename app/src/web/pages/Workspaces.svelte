@@ -107,69 +107,64 @@
   }
 </script>
 
-<div class="mx-auto flex w-full max-w-2xl flex-col gap-10">
-  <div>
-    <h1 class="text-3xl">{m.workspaces_title()}</h1>
-    <p class="mt-3 text-ink-muted">{m.workspaces_intro()}</p>
-  </div>
+<p class="m-0 text-ink-muted">{m.workspaces_intro()}</p>
 
-  <section aria-labelledby="ws-list" class="panel flex flex-col">
-    <h2 id="ws-list" class="label mb-3">{m.workspaces_list_label()}</h2>
-    <ul class="m-0 list-none border-t border-line p-0">
-      {#each sorted as w (w.id)}
-        <li class="border-b border-line" data-workspace={w.name}>
-          <div class="flex items-center gap-3 py-3">
-            <span class="dot" style:background-color={swatchColor(w.color)} aria-hidden="true"></span>
-            <a href={workspacePath(w.id)} class="flex-1 text-ink">{w.name}</a>
-            <button type="button" class="btn btn-secondary text-sm" aria-expanded={editing === w.id}
-              aria-label={m.workspace_edit_aria({ name: w.name })} onclick={() => edit(w)}>
-              {editing === w.id ? m.workspace_close() : m.workspace_edit()}
-            </button>
-          </div>
-          {#if editing === w.id}
-            <div class="flex flex-col gap-5 border-t border-line bg-band p-4">
-              <form class="flex flex-col gap-2" onsubmit={(e) => rename(e, w)} novalidate>
-                <label class="label flex flex-col gap-2">{m.workspace_name_label()}
-                  <input name="rename" class="input" bind:value={renameValue} aria-invalid={renameError ? "true" : undefined} autocomplete="off" />
-                </label>
-                {#if renameError}<p role="alert" class="alert alert-danger">{text(renameError)}</p>{/if}
-                <button type="submit" class="btn btn-primary self-start">{m.workspace_rename_submit()}</button>
-              </form>
-              {#key pickerEpoch}
-                <SwatchPicker name={`color-${w.id}`} legend={m.workspace_color_label()} value={w.color} onchoose={(key) => recolor(w, key)} />
-              {/key}
-              {#if colorError}<p role="alert" class="alert alert-danger">{text(colorError)}</p>{/if}
-              <div class="flex flex-col gap-2 border-t border-line pt-4">
-                <button type="button" class="btn btn-secondary self-start" disabled={isLast} aria-describedby={isLast ? `last-${w.id}` : undefined}
-                  onclick={() => askDelete(w)}>{m.workspace_delete()}</button>
-                {#if isLast}<p id="last-{w.id}" class="text-sm text-ink-muted">{m.workspace_delete_last()}</p>{/if}
-              </div>
+<section aria-labelledby="ws-list" class="panel flex flex-col">
+  <h3 id="ws-list" class="label mb-3">{m.workspaces_list_label()}</h3>
+  <ul class="m-0 list-none border-t border-line p-0">
+    {#each sorted as w (w.id)}
+      <li class="border-b border-line" data-workspace={w.name}>
+        <div class="flex items-center gap-3 py-3">
+          <span class="dot" style:background-color={swatchColor(w.color)} aria-hidden="true"></span>
+          <a href={workspacePath(w.id)} class="min-w-0 flex-1 wrap-anywhere text-ink">{w.name}</a>
+          <button type="button" class="btn btn-secondary text-sm" aria-expanded={editing === w.id}
+            aria-label={m.workspace_edit_aria({ name: w.name })} onclick={() => edit(w)}>
+            {editing === w.id ? m.workspace_close() : m.workspace_edit()}
+          </button>
+        </div>
+        {#if editing === w.id}
+          <div class="flex flex-col gap-5 border-t border-line bg-band p-4">
+            <form class="flex flex-col gap-2" onsubmit={(e) => rename(e, w)} novalidate>
+              <label class="label flex flex-col gap-2">{m.workspace_name_label()}
+                <input name="rename" class="input" bind:value={renameValue} aria-invalid={renameError ? "true" : undefined} autocomplete="off" />
+              </label>
+              {#if renameError}<p role="alert" class="alert alert-danger">{text(renameError)}</p>{/if}
+              <button type="submit" class="btn btn-primary self-start">{m.workspace_rename_submit()}</button>
+            </form>
+            {#key pickerEpoch}
+              <SwatchPicker name={`color-${w.id}`} legend={m.workspace_color_label()} value={w.color} onchoose={(key) => recolor(w, key)} />
+            {/key}
+            {#if colorError}<p role="alert" class="alert alert-danger">{text(colorError)}</p>{/if}
+            <div class="flex flex-col gap-2 border-t border-line pt-4">
+              <button type="button" class="btn btn-secondary self-start" disabled={isLast} aria-describedby={isLast ? `last-${w.id}` : undefined}
+                onclick={() => askDelete(w)}>{m.workspace_delete()}</button>
+              {#if isLast}<p id="last-{w.id}" class="text-sm text-ink-muted">{m.workspace_delete_last()}</p>{/if}
             </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  </section>
+          </div>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+</section>
 
-  <section aria-labelledby="ws-new" class="panel">
-    <h2 id="ws-new" class="label mb-3">{m.workspaces_create_title()}</h2>
-    <form class="flex flex-col gap-5" onsubmit={create} novalidate>
-      <label class="label flex flex-col gap-2">{m.workspace_name_label()}
-        <input name="name" class="input" bind:value={newName} aria-invalid={createError ? "true" : undefined} autocomplete="off" />
-      </label>
-      <SwatchPicker name="new-color" legend={m.workspace_color_label()} value={shownColor} onchoose={(key) => (newColor = key)} />
-      {#if createError}<p role="alert" class="alert alert-danger">{text(createError)}</p>{/if}
-      <button type="submit" class="btn btn-primary self-start" disabled={creating}>{m.workspace_create_submit()}</button>
-    </form>
-  </section>
-</div>
+<section aria-labelledby="ws-new" class="panel">
+  <h3 id="ws-new" class="label mb-3">{m.workspaces_create_title()}</h3>
+  <form class="flex flex-col gap-5" onsubmit={create} novalidate>
+    <label class="label flex flex-col gap-2">{m.workspace_name_label()}
+      <input name="name" class="input" bind:value={newName} aria-invalid={createError ? "true" : undefined} autocomplete="off" />
+    </label>
+    <SwatchPicker name="new-color" legend={m.workspace_color_label()} value={shownColor} onchoose={(key) => (newColor = key)} />
+    {#if createError}<p role="alert" class="alert alert-danger">{text(createError)}</p>{/if}
+    <button type="submit" class="btn btn-primary self-start" disabled={creating}>{m.workspace_create_submit()}</button>
+  </form>
+</section>
 
 <dialog bind:this={dialog} class="dialog" aria-labelledby="ws-del-title" onclose={() => (target = null)}>
   {#if target}
     <form class="flex flex-col gap-4" onsubmit={confirmDelete}>
-      <h2 id="ws-del-title" class="text-xl">{m.workspace_delete_title({ name: target.name })}</h2>
+      <h2 id="ws-del-title" class="text-xl wrap-anywhere">{m.workspace_delete_title({ name: target.name })}</h2>
       <p class="alert alert-danger">{m.workspace_delete_warning()}</p>
-      <label class="label flex flex-col gap-2"><span>{m.workspace_delete_confirm_label()} <span class="typed-name">{target.name}</span></span>
+      <label class="label flex flex-col gap-2"><span>{m.workspace_delete_confirm_label()} <span class="typed-name wrap-anywhere">{target.name}</span></span>
         <input name="confirm" class="input" bind:value={typed} autocomplete="off" />
       </label>
       {#if deleteError}<p role="alert" class="alert alert-danger">{text(deleteError)}</p>{/if}

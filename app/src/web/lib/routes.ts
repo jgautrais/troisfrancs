@@ -1,10 +1,8 @@
 import type { WorkspaceList, WorkspaceSummary } from "./api";
 
 export type Route =
-  | { page: "profile" }
-  | { page: "settings" }
-  /** Workspace management (page built separately): outside any workspace. */
-  | { page: "workspaces" }
+  /** Outside any workspace. `section` is null at `/settings`: the list of sections, with the preferences beside it on a wide screen. */
+  | { page: "settings"; section: SettingsSection | null }
   /** `/`, and any address the app does not know: leads to a workspace. */
   | { page: "root" }
   | { page: "workspace"; workspaceId: string }
@@ -18,6 +16,9 @@ export type Route =
   /** All the operations of the workspace, every account. */
   | { page: "operations"; workspaceId: string };
 
+export const SETTINGS_SECTIONS = ["preferences", "workspaces", "security", "about"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
 /** A malformed escape (`%E0`) cannot name a workspace: keep the raw text, which matches none, so the page says not found. */
 function decodeId(raw: string): string {
   try {
@@ -30,9 +31,9 @@ function decodeId(raw: string): string {
 /** The page an address shows. Matching ignores a trailing slash, like the server. */
 export function parseRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, "");
-  if (path === "/profile") return { page: "profile" };
-  if (path === "/settings") return { page: "settings" };
-  if (path === "/workspaces") return { page: "workspaces" };
+  if (path === "/settings") return { page: "settings", section: null };
+  const section = SETTINGS_SECTIONS.find((key) => path === settingsPath(key));
+  if (section) return { page: "settings", section };
   const workspace = /^\/w\/([^/]+)$/.exec(path);
   if (workspace) return { page: "workspace", workspaceId: decodeId(workspace[1]) };
   const account = /^\/w\/([^/]+)\/accounts\/([^/]+)$/.exec(path);
@@ -51,6 +52,8 @@ export function parseRoute(pathname: string): Route {
   if (operations) return { page: "operations", workspaceId: decodeId(operations[1]) };
   return { page: "root" };
 }
+
+export const settingsPath = (section: SettingsSection) => `/settings/${section}`;
 
 export const workspacePath = (id: string) => `/w/${encodeURIComponent(id)}`;
 

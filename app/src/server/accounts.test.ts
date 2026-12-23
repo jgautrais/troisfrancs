@@ -168,6 +168,31 @@ test("pages redirect to sign-in without a session, and setup is closed once an a
   expect((await f.request("/login", { headers: { cookie } })).headers.get("location")).toMatch(/^\/w\/[0-9A-Za-z]{12}$/);
 });
 
+test("the former Profile and Workspaces pages redirect to their Settings section", async () => {
+  const f = await fresh();
+  for (const path of ["/profile", "/workspaces"]) expect((await f.request(path)).headers.get("location")).toBe("/setup");
+  const cookie = await setupAndLogin(f);
+  for (const [from, to] of [["/profile", "/settings/security"], ["/workspaces", "/settings/workspaces"]]) {
+    for (const path of [from, `${from}/`]) {
+      const signedIn = await f.request(path, { headers: { cookie } });
+      expect(signedIn.status).toBe(302);
+      expect(signedIn.headers.get("location")).toBe(to);
+      const visitor = await f.request(path);
+      expect(visitor.status).toBe(302);
+      expect(visitor.headers.get("location")).toBe("/login");
+    }
+  }
+  expect((await f.request("/settings/security", { headers: { cookie } })).status).toBe(200);
+});
+
+test("the current user of a password account is told to have a password, and nothing about it", async () => {
+  const f = await fresh();
+  const cookie = await setupAndLogin(f);
+  const { user: me } = await (await f.request("/api/me", { headers: { cookie } })).json();
+  expect(me.hasPassword).toBe(true);
+  expect(Object.keys(me).sort()).toEqual(["email", "hasPassword", "id", "locale", "name", "preferences", "role"]);
+});
+
 test("sessions last 30 days and are extended with use", async () => {
   const f = await fresh();
   const cookie = await setupAndLogin(f);

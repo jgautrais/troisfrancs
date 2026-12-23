@@ -60,6 +60,8 @@ export interface CurrentUser {
   locale: "fr" | "en" | null;
   /** Complete Preferences, defaults included. */
   preferences: Preferences;
+  /** False for a user who only signs in through the identity provider: there is no password to change. */
+  hasPassword: boolean;
 }
 
 async function send(path: string, body: unknown) {

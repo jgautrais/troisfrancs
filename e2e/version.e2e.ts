@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-// The version in the footer and on the Settings page. Runs after auth.e2e.ts (sign-up is open on `web-open`).
+// The version in the footer and in the About section of Settings. Runs after auth.e2e.ts (sign-up is open on `web-open`).
 // The browser's answers are faked: the image under test is not a release and never asks GitHub.
 const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
@@ -47,8 +47,8 @@ test("a signed-in user sees the newer release, a visitor does not", async ({ bro
   await expectLink(footer, "v0.9.3 available", `${releases}/tag/v0.9.3`);
   await expectFits("home");
 
-  await page.goto("/settings");
-  const section = page.getByRole("region", { name: "Version" });
+  await page.goto("/settings/about");
+  const section = page.getByRole("region", { name: "About" });
   await expectLink(section, "v0.9.2", `${releases}/tag/v0.9.2`);
   await expectLink(section, "v0.9.3 available", `${releases}/tag/v0.9.3`);
   await expectLink(footer, "v0.9.3 available", `${releases}/tag/v0.9.3`);

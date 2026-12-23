@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNotNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
@@ -8,7 +8,7 @@ import type { OidcSettings } from "./oidc";
 import { installedReleaseUrl, isReleaseVersion, newerRelease, type LatestRelease } from "./latest-release";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
-import { user } from "./db/schema";
+import { account, user } from "./db/schema";
 import { mergePreferences, parsePatch, userPreferences } from "./preferences";
 import { isAuthPath, normalizePath, originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
@@ -43,6 +43,12 @@ export interface AppOptions {
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
 
+/** Former pages, now sections of Settings. */
+const MOVED_PAGES: Record<string, string> = {
+  "/profile": "/settings/security",
+  "/workspaces": "/settings/workspaces",
+};
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createApp(options: AppOptions) {
@@ -68,6 +74,16 @@ export function createApp(options: AppOptions) {
   const hasAccount = async () => {
     const [row] = await database.db.select({ n: count() }).from(user);
     return row.n > 0;
+  };
+
+  /** Whether the user can sign in with a password: the row a password change needs (a provider sign-in has none). */
+  const hasPassword = async (userId: string) => {
+    const rows = await database.db
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential"), isNotNull(account.password)))
+      .limit(1);
+    return rows.length > 0;
   };
 
   // Every write route under /api, now and later; /api/auth/* is covered by Better Auth itself.
@@ -155,7 +171,9 @@ export function createApp(options: AppOptions) {
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const { id, name, email } = current.user;
     const { role, locale } = current.user as { role?: string; locale?: string | null };
-    return c.json({ user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id) } });
+    return c.json({
+      user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id), hasPassword: await hasPassword(id) },
+    });
   });
 
   app.get("/api/me/newer-release", async (c) => {
@@ -196,7 +214,9 @@ export function createApp(options: AppOptions) {
     if (normalizePath(path) === "") return signedIn ? home() : c.redirect("/login");
     if (path === "/login") return signedIn ? home() : next();
     if (path === "/signup") return signedIn ? home() : isSignupAllowed(access) ? next() : c.redirect("/login");
-    return signedIn ? next() : c.redirect("/login");
+    if (!signedIn) return c.redirect("/login");
+    const moved = MOVED_PAGES[normalizePath(path)];
+    return moved ? c.redirect(moved) : next();
   });
 
   app.use("*", serveStatic({ root: webRoot }));

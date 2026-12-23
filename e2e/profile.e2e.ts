@@ -21,10 +21,12 @@ test("the language choice is applied at once and survives signing in again", asy
 
   // The language changes at once, without a reload.
   await page.getByText(name, { exact: true }).click();
-  await page.getByRole("button", { name: "Français" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "Français" }).click();
+  await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+  await page.getByRole("link", { name: "Accueil" }).click();
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  // The menu closes when the page re-renders; open it again.
   await page.getByText(name, { exact: true }).click();
 
   // It survives signing out and in again (the sign-in page itself follows the browser, which asks for English).
@@ -39,7 +41,7 @@ test("the Settings page keeps a preference after a reload, goes back when saving
   await signIn(page, oldPassword);
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
-  // Reached from the user menu, next to the Profile link.
+  // Reached from the user menu.
   await page.getByText(name, { exact: true }).click();
   await page.getByRole("link", { name: "Paramètres" }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -62,11 +64,10 @@ test("the Settings page keeps a preference after a reload, goes back when saving
   await expect(page.getByRole("switch", { name: /Bouton d'ajout flottant/ })).toBeChecked();
   await page.unroute("**/api/me/preferences");
 
-  // The language changes on the page itself; the menu shortcut still works.
+  // The language changes on the page itself.
   await page.getByRole("group", { name: "Langue" }).getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await page.getByText(name, { exact: true }).click();
-  await page.getByRole("group", { name: "Language" }).first().getByRole("button", { name: "Français" }).click();
+  await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "Français" }).click();
   await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
 });
 
@@ -77,8 +78,9 @@ test("the password change refuses a wrong current password, then only the new on
   await expect(page.getByRole("heading", { name: `Bonjour ${name}` })).toBeVisible();
 
   await page.getByText(name, { exact: true }).click();
-  await page.getByRole("link", { name: "Profil" }).click();
-  await expect(page).toHaveURL(/\/profile$/);
+  await page.getByRole("link", { name: "Paramètres" }).click();
+  await page.getByRole("link", { name: "Sécurité" }).click();
+  await expect(page).toHaveURL(/\/settings\/security$/);
   await page.getByLabel("Mot de passe actuel").fill("not the password");
   await page.getByLabel("Nouveau mot de passe").fill(newPassword);
   await page.getByRole("button", { name: "Changer le mot de passe" }).click();

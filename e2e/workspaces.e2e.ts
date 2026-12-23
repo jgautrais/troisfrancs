@@ -27,8 +27,10 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/);
   const defaultUrl = page.url();
 
+  // The former address leads to the section.
   await page.goto("/workspaces");
-  await expect(page.getByRole("heading", { name: "Portefeuilles", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/workspaces$/);
+  await expect(page.getByRole("heading", { name: "Portefeuilles", level: 2 })).toBeVisible();
   await expect(page.locator("[data-workspace]")).toHaveCount(1);
 
   // Empty name, then a name of 41 characters: an error, nothing created.
@@ -47,7 +49,7 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   expect(page.url()).not.toBe(defaultUrl);
 
   // A duplicate, whatever the case.
-  await page.goto("/workspaces");
+  await page.goto("/settings/workspaces");
   await page.getByLabel("Nom").fill("association");
   await page.getByRole("button", { name: "Créer le portefeuille" }).click();
   await expect(page.getByRole("alert")).toContainText("déjà un portefeuille");
@@ -74,7 +76,7 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await page.waitForLoadState("networkidle");
 
   // Rename: the list and the header selector follow without a reload.
-  await page.goto("/workspaces");
+  await page.goto("/settings/workspaces");
   await shoot(page, "list");
   await page.getByRole("button", { name: "Modifier Association" }).click();
   await shoot(page, "edit");
@@ -124,7 +126,7 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
   await page.getByRole("dialog").getByLabel(/retapez/).fill("Archives");
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer définitivement" }).click();
   await expect(page).toHaveURL(defaultUrl);
-  await page.goto("/workspaces");
+  await page.goto("/settings/workspaces");
   // The last workspace cannot be deleted: the interface and the API both refuse.
   await expect(page.locator("[data-workspace]")).toHaveCount(1);
   await page.getByRole("button", { name: /Modifier/ }).click();
@@ -177,7 +179,7 @@ test("a user cannot see or open the workspaces of another", async ({ browser }) 
     for (const name of secrets) expect(html).not.toContain(name);
   }
   // Nothing of A in B's selector, nor in the list the API gives B.
-  await b.page.goto("/workspaces");
+  await b.page.goto("/settings/workspaces");
   await b.page.getByText("Workspace", { exact: true }).first().click();
   const menu = await b.page.getByRole("list", { name: "Workspaces" }).innerText();
   const html = await b.page.content();

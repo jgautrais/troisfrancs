@@ -1,15 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { m } from "./paraglide/messages";
-  import { fetchAccounts, fetchConfig, fetchMe, fetchNewerRelease, fetchWorkspaces, saveLastWorkspace, saveLocale, signOut, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "./lib/api";
+  import { fetchAccounts, fetchConfig, fetchMe, fetchNewerRelease, fetchWorkspaces, saveLastWorkspace, signOut, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "./lib/api";
   import { homeWorkspace, openWorkspace, parseRoute, workspacePath } from "./lib/routes";
   import { fetchCategories } from "./lib/categories-api";
   import { fetchPayees } from "./lib/payees-api";
   import { fetchScheduleCount } from "./lib/operations-api";
   import { fetchBudgets } from "./lib/budgets-api";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
-  import Workspaces from "./pages/Workspaces.svelte";
-  import Profile from "./pages/Profile.svelte";
   import Settings from "./pages/Settings.svelte";
   import Home from "./pages/Home.svelte";
   import AccountPage from "./pages/Account.svelte";
@@ -28,6 +26,7 @@
   import { dismissable } from "./actions/dismissable";
   import Logo from "./components/Logo.svelte";
   import AccountDialog from "./components/AccountDialog.svelte";
+  import MenuIcon from "./components/MenuIcon.svelte";
   import VersionLine from "./components/VersionLine.svelte";
 
   const path = location.pathname;
@@ -81,8 +80,8 @@
     if (!list) return;
     workspaces = list.workspaces;
     lastWorkspaceId = list.lastWorkspaceId;
-    // Pages outside a workspace (profile, management) keep the selector but show no current workspace.
-    if (route.page === "profile" || route.page === "settings" || route.page === "workspaces") return;
+    // Settings are outside any workspace: they keep the selector but show no current workspace.
+    if (route.page === "settings") return;
     if (route.page === "workspace" || route.page === "account" || route.page === "accounts" || route.page === "categories" || route.page === "payees" || route.page === "recurrences" || route.page === "budgets" || route.page === "operations") {
       const opened = openWorkspace(list, route.workspaceId);
       workspace = opened.workspace;
@@ -107,13 +106,6 @@
 
   const refreshAccountCount = (workspaceId: string) => fetchAccounts(workspaceId).then((list) => (accountCount = list?.length ?? null)).catch(() => undefined);
 
-  async function chooseLocale(locale: "fr" | "en") {
-    if (!user) return;
-    applyLocale(locale);
-    user.locale = locale;
-    await saveLocale(locale);
-  }
-
   async function logout() {
     await signOut();
     location.assign("/login");
@@ -131,22 +123,19 @@
     {#if user}
       <nav aria-label={m.nav_main_label()} class="relative flex min-w-0 flex-1 flex-wrap items-stretch max-[760px]:basis-full max-[760px]:flex-nowrap max-[760px]:border-t max-[760px]:border-line">
         <a href="/" class="cell max-[760px]:shrink-0" aria-current={route.page === "workspace" || route.page === "account" ? "page" : undefined}>{m.nav_home()}</a>
-        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {accountCount} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page} />
+        <WorkspaceSwitcher {workspaces} current={inWorkspace ? workspace : null} {accountCount} {categoryCount} {payeeCount} {recurrenceCount} {budgetCount} page={route.page === "settings" && route.section === "workspaces" ? "workspace-settings" : route.page} />
         <details class="relative ml-auto flex min-w-0" use:dismissable>
           <summary class="cell max-w-full cursor-pointer select-none list-none" aria-label={m.user_menu_label()}
-            aria-current={route.page === "profile" || route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
-          <div class="absolute right-0 z-10 w-64 border border-line-strong bg-card p-4">
-            <p class="mb-3 break-all text-sm text-ink-muted">{m.user_signed_in_as({ email: user.email })}</p>
-            <a href="/profile" class="btn btn-secondary mb-3 w-full no-underline">{m.user_profile()}</a>
-            <a href="/settings" class="btn btn-secondary mb-3 w-full no-underline">{m.user_settings()}</a>
-            <div class="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={m.user_language()}>
-              <span class="label w-full">{m.user_language()}</span>
-              {#each ["fr", "en"] as const as code}
-                <button type="button" onclick={() => chooseLocale(code)} aria-pressed={currentLocale.value === code}
-                  class="btn flex-1 text-sm {currentLocale.value === code ? 'btn-primary' : 'btn-secondary'}">{code === "fr" ? "Français" : "English"}</button>
-              {/each}
-            </div>
-            <button type="button" onclick={logout} class="btn btn-secondary w-full">{m.user_sign_out()}</button>
+            aria-current={route.page === "settings" ? "page" : undefined}><span class="truncate">{user.name}</span></summary>
+          <div class="absolute right-0 top-full z-10 w-64 border border-line-strong bg-card">
+            <a href="/settings" class="menu-item menu-link">
+              <MenuIcon name="settings" />
+              <span class="flex-1">{m.user_settings()}</span>
+            </a>
+            <button type="button" onclick={logout} class="menu-item menu-link w-full border-t border-line text-left">
+              <MenuIcon name="sign-out" />
+              <span class="flex-1">{m.user_sign_out()}</span>
+            </button>
           </div>
         </details>
       </nav>
@@ -162,12 +151,8 @@
       <Signup />
     {:else if publicPage === "login"}
       <Login />
-    {:else if user && route.page === "profile"}
-      <Profile />
     {:else if user && route.page === "settings"}
-      <Settings {user} {installed} {newer} />
-    {:else if user && route.page === "workspaces"}
-      <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
+      <Settings {user} section={route.section} {installed} {newer} {workspaces} {lastWorkspaceId} onworkspaces={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
       <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncategories={(count) => (categoryCount = count)} onbudgets={(count) => (budgetCount = count)} oncreate={() => (accountDialog = true)} />
       {#if accountDialog}
