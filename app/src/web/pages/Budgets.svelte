@@ -4,16 +4,18 @@
   import { fetchAccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import { deleteBudget, fetchBudgets, fetchTracking, reviseBudget } from "../lib/budgets-api";
+  import { budgetsState } from "../lib/budgets-empty";
   import { budgetErrorKey, budgetRows, monthOf, nestedBudgetIds, targetOf, targetText, type Budget, type TrackingYear } from "../lib/budgets-page";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
-  import { categoriesPath } from "../lib/routes";
   import { plainToast, type ToastData } from "../lib/toast";
   import { localToday } from "../lib/today";
   import BudgetDeleteDialog from "../components/BudgetDeleteDialog.svelte";
   import BudgetDialog from "../components/BudgetDialog.svelte";
   import BudgetRow from "../components/BudgetRow.svelte";
   import BudgetTable from "../components/BudgetTable.svelte";
+  import BudgetsEmptyText from "../components/BudgetsEmptyText.svelte";
+  import EmptyMark from "../components/EmptyMark.svelte";
   import Toast from "../components/Toast.svelte";
 
   /** `oncount` tells the header menu how many Budgets there are, so it never counts them again. */
@@ -38,6 +40,7 @@
   let dialog = $state<{ budget?: Budget; opener: HTMLElement | null } | null>(null);
   let deleting = $state<{ budget: Budget; opener: HTMLElement | null } | null>(null);
 
+  const emptyState = $derived(budgetsState({ shown: 0, budgets: 0, accounts: accounts.length, categories: categories.length }) as "no-account" | "no-category" | "ready");
   const rows = $derived(budgets ? budgetRows(budgets, categories, tracking, { year, today }) : []);
   const active = $derived(rows.filter((r) => !r.inactive));
   const inactive = $derived(rows.filter((r) => r.inactive));
@@ -167,14 +170,9 @@
     <p class="state muted" role="status">{m.budget_page_loading()}</p>
   {:else if budgets.length === 0}
     <div class="empty" data-testid="budgets-empty">
-      <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+      <EmptyMark name="budgets" />
       <h2 class="empty-title">{m.budget_page_empty_title()}</h2>
-      <p class="muted">{m.budget_page_help()}</p>
-      {#if categories.length > 0}
-        <button type="button" class="btn btn-primary" data-testid="add-budget" onclick={(e) => (dialog = { opener: e.currentTarget })}>{m.budget_page_create()}</button>
-      {:else}
-        <p class="muted">{m.budget_page_need_category()} <a href={categoriesPath(id)}>{m.budget_page_need_category_link()}</a></p>
-      {/if}
+      <BudgetsEmptyText workspaceId={id} state={emptyState} place="page" oncreate={(opener) => (dialog = { opener })} />
     </div>
   {:else}
     <p class="help">{m.budget_page_help()} <span class="total">{count(budgets.length)}</span></p>
@@ -230,7 +228,14 @@
   .muted { color: var(--ink-muted); }
   .empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; color: var(--ink-faint); }
   .empty-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--ink); }
-  .empty .muted { margin: 0 0 var(--space-3); max-width: 32rem; font-size: var(--text-sm); }
+  .empty { container-type: inline-size; font-size: var(--text-sm); }
+  .empty :global(p) { margin: 0; max-width: 32rem; color: var(--ink-muted); text-wrap: pretty; }
+  .empty :global(ol) { max-width: 32rem; }
+  .empty :global(.btn) { margin-top: var(--space-3); }
+  /* The text of the steps is centred, their numbers hang on its left: the right padding is the width of a number. */
+  @container (min-width: 24rem) {
+    .empty :global(ol) { padding-right: 1.8rem; }
+  }
 
   .register { min-width: 0; }
   .group { margin: var(--space-5) 0 var(--space-2); font: var(--weight-medium) var(--text-xs) var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-muted); }

@@ -14,6 +14,7 @@
   import MasterDetail from "../components/MasterDetail.svelte";
   import NameForm from "../components/NameForm.svelte";
   import Toast from "../components/Toast.svelte";
+  import EmptyMark from "../components/EmptyMark.svelte";
 
   /** `oncount` tells the header menu how many accounts there are, so it never counts them again. */
   let { workspace, oncount }: { workspace: WorkspaceSummary; oncount: (count: number) => void } = $props();
@@ -168,7 +169,7 @@
 
       {#if accounts.length === 0}
         <div class="empty">
-          <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+          <EmptyMark name="accounts" />
           <h2 class="empty-title">{m.account_empty_title()}</h2>
           <p class="muted">{m.account_empty_text()}</p>
         </div>

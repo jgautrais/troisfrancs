@@ -26,6 +26,7 @@
   import Amount from "../components/Amount.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
   import Toast from "../components/Toast.svelte";
+  import EmptyMark from "../components/EmptyMark.svelte";
 
   /** `oncount` tells the header menu how many recurrences there are, so it never counts them again. */
   let { workspace, oncount }: { workspace: WorkspaceSummary; oncount: (count: number) => void } = $props();
@@ -155,7 +156,7 @@
     <p class="state muted" role="status">{m.recur_page_loading()}</p>
   {:else if items.length === 0}
     <div class="empty" data-testid="recurrences-empty">
-      <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+      <EmptyMark name="recurrences" />
       <h2 class="empty-title">{m.recur_page_empty_title()}</h2>
       <p class="muted">{m.recur_page_empty_text()}</p>
       {#if accounts.length > 0}

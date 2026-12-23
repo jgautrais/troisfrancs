@@ -52,7 +52,7 @@ test.describe.serial("accounts of a workspace", () => {
   });
 
   test("an empty workspace offers to create an account, which then appears", async () => {
-    await expect(page.locator('[data-empty="accounts"]')).toContainText("no account yet");
+    await expect(page.locator('[data-empty="accounts"]')).toContainText("No account");
     await expect(page.locator("[data-totals]")).toHaveCount(0);
 
     const dialog = await openCreate(page);

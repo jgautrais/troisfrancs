@@ -110,14 +110,15 @@ test("a projected Budget from creation to deletion: page, list line, projected b
     await expect.poll(async () => ((await (await page.request.get(`${w}/budgets`)).json()).budgets[0].revisions as { amount: number }[]).map((r) => r.amount)).toEqual([50000, 60000]);
     await expect(row.locator(".br-result")).toHaveText("€380.00 left");
 
-    // Turned off: the home section goes, the Budget stays at the end of the page.
+    // Turned off: the home section says none is active, the Budget stays at the end of the page.
     await row.getByRole("button", { name: "Edit the Budget Groceries" }).click();
     await sheet(page).getByRole("button", { name: "Delete" }).click();
     await page.getByRole("dialog", { name: /Delete the Budget/ }).getByRole("button", { name: "Turn off" }).click();
     await expect(page.getByRole("heading", { name: /^Inactive/ })).toBeVisible();
     await page.goto(`/w/${workspaceId}`);
     await page.waitForLoadState("networkidle");
-    await expect(page.locator('[data-section="budgets"]')).toHaveCount(0);
+    await expect(page.locator('[data-section="budgets"]')).toContainText("No active Budgets");
+    await expect(page.locator('[data-section="budgets"] li.bitem')).toHaveCount(0);
 
     // Deleted for good, after the confirmation.
     await page.goto(`/w/${workspaceId}/budgets`);

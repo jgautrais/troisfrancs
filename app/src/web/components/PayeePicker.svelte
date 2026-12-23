@@ -297,7 +297,7 @@
   {:else if panel.note === "exists"}
     <p class="cpick-note m-0">{m.payee_exists_note()}</p>
   {:else if panel.note === "no-payees"}
-    <p class="cpick-note m-0"><span class="text-ink">{m.payee_empty_title()}</span> <span class="text-ink-muted">{m.payee_empty_help()}</span></p>
+    <p class="cpick-note m-0"><span class="text-ink">{m.payee_picker_empty()}</span> <span class="text-ink-muted">{m.payee_empty_help()}</span></p>
   {/if}
   {#if createError}<p class="cpick-note m-0 text-danger" role="alert">{createError}</p>{/if}
   <div class="cpick-foot">

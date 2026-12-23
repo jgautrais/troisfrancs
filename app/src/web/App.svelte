@@ -167,7 +167,7 @@
     {:else if user && route.page === "workspaces"}
       <Workspaces {workspaces} {lastWorkspaceId} onchange={(list) => (workspaces = list)} />
     {:else if user && route.page === "workspace" && workspace}
-      <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncreate={() => (accountDialog = true)} />
+      <Home {user} {workspace} addButton={user.preferences.addButton} reload={accountsVersion} onpayees={(count) => (payeeCount = count)} oncategories={(count) => (categoryCount = count)} onbudgets={(count) => (budgetCount = count)} oncreate={() => (accountDialog = true)} />
       {#if accountDialog}
         <AccountDialog workspaceId={workspace.id} onsaved={() => { accountsVersion++; refreshAccountCount(workspace!.id); }} onclose={() => (accountDialog = false)} />
       {/if}

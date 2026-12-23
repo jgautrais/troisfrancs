@@ -1,7 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { addAccount } from "./accounts";
 
-// The Budgets section of the home page: absent without an active Budget, after "Accounts", grouped by currency, closed and
-// open card (the name cell toggles it), the link to the Budgets page, no overflow at 390 px. Runs after auth.e2e.ts (name order).
+// The Budgets section of the home page, after "Accounts": without any Budget, what is missing then the creation of the first
+// one in place; with none active, a sentence; else the cards grouped by currency, closed and open (the name cell toggles),
+// the link to the Budgets page. No overflow at 390 px. Runs after auth.e2e.ts (name order).
 const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
 const fromApp = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -32,7 +34,145 @@ async function post(page: Page, path: string, data: unknown) {
   return res.json();
 }
 
-test("the section is absent without an active Budget, then groups the cards by currency and links to the page", async ({ browser }) => {
+const sheet = (page: Page) => page.locator("dialog.sheet");
+const nextMonth = () => {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test("a new workspace: the section says what is missing, then creates the first Budget in place", async ({ browser }) => {
+  test.setTimeout(240_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Dash Empty", "dash-empty@example.com");
+  try {
+    const w = `/api/workspaces/${workspaceId}`;
+    const section = page.locator('[data-section="budgets"]');
+    const menuCount = page.locator(`a.menu-link[href="/w/${workspaceId}/budgets"] span.font-mono`);
+    const create = section.getByRole("button", { name: "Create a Budget" });
+
+    // No account: a sentence alone, the button is the one of the accounts.
+    await expect(section.getByRole("heading", { name: "No Budgets" })).toBeVisible();
+    await expect(section).toContainText("create an account first");
+    await expect(section.getByRole("button")).toHaveCount(0);
+    await expect(section.getByRole("link")).toHaveText(["Manage"]);
+    await expect(section.locator("ol")).toHaveCount(0);
+    await expect(page.locator('[data-empty="accounts"]').getByRole("heading", { name: "No account" })).toBeVisible();
+
+    // The first account, created from the home page: the section moves on by itself.
+    await addAccount(page, "Main");
+    await expect(section).toContainText("A Budget is based on a category");
+    await expect(section.getByRole("link", { name: "Open the categories" })).toHaveAttribute("href", `/w/${workspaceId}/categories`);
+    await expect(create).toHaveCount(0);
+
+    await post(page, `${w}/categories`, { name: "Groceries" });
+    // A transaction, so that the Summary has a table to follow.
+    const [main] = (await (await page.request.get(`${w}/accounts?today=${today()}`)).json()).accounts;
+    await post(page, `${w}/operations`, { accountId: main.id, amount: -1000, date: today(), description: "Bread" });
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await expect(section.locator("ol > li")).toHaveText(["Choose a category, Groceries for example.", "Set an amount, per month or per year.", "Follow what you have left here."]);
+    await expect(menuCount).toHaveText("0");
+
+    // A category created in the form, then the form cancelled: nothing is lost, the focus is back on the button.
+    await create.click();
+    await sheet(page).getByRole("combobox", { name: "Category" }).fill("Leisure");
+    await page.getByRole("option", { name: "Create “Leisure”" }).click();
+    await expect(sheet(page)).toContainText("Leisure");
+    await sheet(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(create).toBeFocused();
+    await expect(page.locator(`a.menu-link[href="/w/${workspaceId}/categories"] span.font-mono`)).toHaveText("2");
+
+    // Creation in place, on a category made in the form, counted in the projected balance.
+    await create.click();
+    await sheet(page).getByRole("combobox", { name: "Category" }).fill("Travel");
+    await page.getByRole("option", { name: "Create “Travel”" }).click();
+    const amount = sheet(page).locator("#budget-amount");
+    await amount.click();
+    await amount.pressSequentially("50000");
+    await sheet(page).getByText("Include in projected balance").click();
+    await sheet(page).getByRole("button", { name: "Save" }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.locator(".toast")).toContainText("Budget created: Travel.");
+    await expect(section.locator("li.bitem", { hasText: "Travel" })).toContainText("500.00");
+    await expect(section.getByRole("link", { name: "Manage the Budgets" })).toBeFocused();
+    await expect(menuCount).toHaveText("1");
+    // What depends on the Budgets follows: the projected balance of the account and the Summary.
+    await expect(page.locator('li[data-account="Main"] .acct-proj').first()).toContainText("490.00");
+    await expect(page.locator('[data-section="summary"] td[data-budget]').first()).toBeVisible();
+    expect(page.url()).toMatch(new RegExp(`/w/${workspaceId}$`));
+  } finally {
+    await context.close();
+  }
+});
+
+test("390 px: the empty states of the section and of the Budgets page, up to a Budget that has not started", async ({ browser }) => {
+  test.setTimeout(240_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Dash Later", "dash-later@example.com", { width: 390, height: 800 });
+  try {
+    const w = `/api/workspaces/${workspaceId}`;
+    const section = page.locator('[data-section="budgets"]');
+    const emptyPage = page.getByTestId("budgets-empty");
+    const visit = async (path: string) => {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+    };
+    const home = () => visit(`/w/${workspaceId}`);
+    const budgetsPage = () => visit(`/w/${workspaceId}/budgets`);
+
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await budgetsPage();
+    await expect(emptyPage.getByRole("link", { name: "Open the accounts" })).toHaveAttribute("href", `/w/${workspaceId}/accounts`);
+    await expect(emptyPage.getByRole("button")).toHaveCount(0);
+
+    await post(page, `${w}/accounts`, { name: "Main", currency: "EUR", openingBalance: 100000 });
+    await budgetsPage();
+    await expect(emptyPage.getByRole("link", { name: "Open the categories" })).toBeVisible();
+    await expect(emptyPage.getByRole("button")).toHaveCount(0);
+
+    const cat = await post(page, `${w}/categories`, { name: "Groceries" });
+    await budgetsPage();
+    await expect(emptyPage.locator("ol > li")).toHaveText(["Choose a category, Groceries for example.", "Set an amount, per month or per year.", "Follow what you have left, here and on the home page."]);
+    await expect(emptyPage.getByRole("button", { name: "Create a Budget" })).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await home();
+    await expect(section.getByRole("button", { name: "Create a Budget" })).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+    // A Budget that starts next month: there is one, none to show.
+    await post(page, `${w}/budgets`, { categoryId: cat.id, currency: "EUR", period: "month", amount: 10000, startMonth: nextMonth(), today: today() });
+    await home();
+    await expect(section).toContainText("No active Budgets");
+    await expect(section).toContainText("Inactive and upcoming Budgets are on the Budgets page.");
+    await expect(section.getByRole("link", { name: "Manage the Budgets" })).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await section.getByRole("link", { name: "Budgets page" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/budgets$`));
+  } finally {
+    await context.close();
+  }
+});
+
+test("a list in error never passes for an empty one", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page } = await signUp(browser, "Dash Error", "dash-error@example.com");
+  try {
+    const section = page.locator('[data-section="budgets"]');
+    await page.route(/\/accounts\?/, (route) => route.fulfill({ status: 500, body: "" }));
+    await page.reload();
+    await expect(section.getByRole("alert")).toHaveText("The Budgets could not be loaded.");
+    await expect(section.getByRole("heading", { name: "No Budgets" })).toHaveCount(0);
+    await page.unroute(/\/accounts\?/);
+    await section.getByRole("button", { name: "Try again" }).click();
+    await expect(section).toContainText("create an account first");
+  } finally {
+    await context.close();
+  }
+});
+
+test("without an active Budget the section stays, then groups the cards by currency and links to the page", async ({ browser }) => {
   test.setTimeout(120_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Dash Budget", "dash-budget@example.com");
   try {
@@ -45,7 +185,7 @@ test("the section is absent without an active Budget, then groups the cards by c
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: "Accounts", level: 2 })).toBeVisible();
-    await expect(page.locator('[data-section="budgets"]')).toHaveCount(0);
+    await expect(page.locator('[data-section="budgets"]').getByRole("button", { name: "Create a Budget" })).toBeVisible();
 
     await post(page, `${w}/budgets`, { categoryId: cat.id, currency: "EUR", period: "month", amount: 10000, today: today() });
     const off = await post(page, `${w}/budgets`, { categoryId: fun.id, currency: "EUR", period: "month", amount: 5000, today: today() });

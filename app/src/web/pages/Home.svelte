@@ -32,6 +32,7 @@
   import { projectedIsApproximate, projectionStart } from "../lib/account-balances";
   import BudgetsDashboard from "../components/BudgetsDashboard.svelte";
   import DashboardBalance from "../components/DashboardBalance.svelte";
+  import EmptyBox from "../components/EmptyBox.svelte";
   import SummaryTable from "../components/SummaryTable.svelte";
   import { parseSummaryNav, summaryNavSearch, type SummaryNav } from "../lib/summary-nav";
   import CategoryMark from "../components/CategoryMark.svelte";
@@ -58,7 +59,7 @@
   import type { ToastData } from "../lib/toast";
 
   /** `oncreate` opens the account creation dialog (the empty state): it is given by the page that hosts the dialog, and does nothing until it exists. */
-  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onpayees = () => {} }: {
+  let { user, workspace, addButton = true, reload = 0, oncreate = () => {}, onpayees = () => {}, oncategories = () => {}, onbudgets = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
     /** The `addButton` preference: a floating add button on a phone. */
@@ -68,6 +69,10 @@
     oncreate?: () => void;
     /** How many payees there are (also after one is created from the selector): the header menu shows it. */
     onpayees?: (count: number) => void;
+    /** How many categories there are, after the Budget form may have created one. */
+    oncategories?: (count: number) => void;
+    /** How many Budgets there are: the header menu shows it. */
+    onbudgets?: (count: number) => void;
   } = $props();
 
   /** How long a pointed row stays in its section, with its annotation, before it moves. */
@@ -317,6 +322,18 @@
     if (tree) categories = tree;
   }
 
+  function budgetCreated(name: string) {
+    toast = { message: m.budget_toast_created({ name }) };
+    refresh();
+    budgetFormClosed();
+  }
+
+  /** The Budget form can create a category: the transaction form and the menu are told. */
+  function budgetFormClosed() {
+    categories = null;
+    fetchCategories(workspace.id).then((tree) => tree && oncategories(tree.categories.length)).catch(() => undefined);
+  }
+
   $effect(() => {
     if (payees) onpayees(payees.length);
   });
@@ -487,9 +504,11 @@
     {:else if loaded === "error"}
       <p role="alert" class="alert alert-danger">{m.accounts_error()}</p>
     {:else if accounts.length === 0}
-      <div class="flex flex-col items-start gap-4 border border-line-strong bg-band p-6 rounded-field" data-empty="accounts">
-        <p class="text-ink-muted">{m.accounts_empty()}</p>
-        <button type="button" class="btn btn-primary" onclick={oncreate}>{m.accounts_create()}</button>
+      <div data-empty="accounts">
+        <EmptyBox mark="accounts" title={m.account_empty_title()}>
+          <p>{m.account_empty_text()}</p>
+          <button type="button" class="btn btn-primary" onclick={oncreate}>{m.accounts_create()}</button>
+        </EmptyBox>
       </div>
     {:else}
       <div class="acct-wrap">
@@ -537,7 +556,8 @@
     {/if}
   </section>
 
-  <BudgetsDashboard workspaceId={workspace.id} {today} reload={reload + summaryTick} />
+  <BudgetsDashboard workspaceId={workspace.id} {today} reload={reload + summaryTick} accounts={loaded === null || loaded === "error" ? loaded : loaded.accounts}
+    onretry={() => loadAccounts(workspace.id, today)} oncount={onbudgets} oncreated={budgetCreated} onformclosed={budgetFormClosed} />
 
   </div>
   <div class="home-col">
