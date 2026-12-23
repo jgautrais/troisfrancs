@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomBelow } from "../actions/room-below";
   import { onMount, tick } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import { customCalendar, datePicker } from "../actions/date-picker";
@@ -63,7 +64,7 @@
     if (root && panel) {
       const box = root.getBoundingClientRect();
       const height = panel.getBoundingClientRect().height;
-      above = window.innerHeight - box.bottom < height + 8 && box.top > window.innerHeight - box.bottom;
+      above = roomBelow(box, root) < height + 8 && box.top > roomBelow(box, root);
       end = panel.getBoundingClientRect().right > window.innerWidth - 8;
     }
     if (focusIn) focusActive();

@@ -360,7 +360,7 @@
   .fd-sheet[open] { animation: fd-up 0.16s ease-out; }
   @keyframes fd-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .fd-sheet[open] { animation: fd-off 0.1s ease-out; } @keyframes fd-off { from { opacity: 0; } to { opacity: 1; } } }
-  .fd-sheet-body { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
+  .fd-sheet-body { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-4) + env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left, 0px)); }
   .fd-grip { justify-self: center; width: 2.5rem; height: 4px; border-radius: 2px; background: var(--line-strong); }
   .fd-sheet-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-weight: var(--weight-semibold); color: var(--ink); }
   .fd-sheet-amt { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); color: var(--ink); }

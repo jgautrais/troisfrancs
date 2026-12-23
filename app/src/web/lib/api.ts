@@ -155,8 +155,7 @@ export async function fetchWorkspaces(): Promise<WorkspaceList | null> {
   return res.ok ? res.json() : null;
 }
 
-/** Remembers the workspace as the last one used. */
-/** False when the server refused it. */
+/** Remembers the workspace as the last one used; false when the server refused it. */
 export const saveLastWorkspace = (id: string) =>
   fetch(`/api/workspaces/${encodeURIComponent(id)}/last-used`, { method: "POST" }).then((res) => res.ok);
 

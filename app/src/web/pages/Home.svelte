@@ -45,7 +45,6 @@
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
-  import AddOperationButton from "../components/AddOperationButton.svelte";
   import { offerRecentRows, onAddRequested, onDataChanged } from "../lib/app-events";
   import { flowTexts } from "../components/flow-texts";
   import Toast from "../components/Toast.svelte";
@@ -60,11 +59,9 @@
   import type { ToastData } from "../lib/toast";
 
   /** `oncreate` opens the account creation dialog (the empty state): it is given by the page that hosts the dialog, and does nothing until it exists. */
-  let { user, workspace, addButton = true, oncreate = () => {}, onpayees = () => {}, oncategories = () => {}, onbudgets = () => {} }: {
+  let { user, workspace, oncreate = () => {}, onpayees = () => {}, oncategories = () => {}, onbudgets = () => {} }: {
     user: CurrentUser;
     workspace: WorkspaceSummary;
-    /** The `addButton` preference: a floating add button on a phone. */
-    addButton?: boolean;
     oncreate?: () => void;
     /** How many payees there are (also after one is created from the selector): the header menu shows it. */
     onpayees?: (count: number) => void;
@@ -460,12 +457,7 @@
 {/snippet}
 
 <section class="flex flex-col gap-5" data-workspace={workspace.id}>
-  <div class="flex flex-wrap items-end gap-3">
-    <div class="min-w-0">
-      <h1 class="text-3xl">{m.home_greeting({ name: user.name })}</h1>
-    </div>
-    {#if accounts.length > 0}<AddOperationButton floating={addButton} />{/if}
-  </div>
+  <h1 class="min-w-0 text-3xl">{m.home_greeting({ name: user.name })}</h1>
 
   {#if accounts.length > 0}
     <DashboardBalance workspaceId={workspace.id} {accounts} {today} refreshKey={summaryTick} />

@@ -1,5 +1,6 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
+import { addTransaction } from "./navigation";
 
 // Payees: the management page (create, rename, delete with the announced counts), the payee in the lists and its
 // search, the restore of a deleted transaction whose payee is gone, and the isolation between users. The selector of
@@ -216,7 +217,7 @@ test("a user sees no payee of another user, in the page, the selector or the API
   noSecret(await b.page.content());
   await b.page.goto(`/w/${b.workspaceId}`);
   await b.page.locator('[data-account="Mine"] a').click();
-  await b.page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await addTransaction(b.page);
   const dialog = b.page.getByRole("dialog", { name: "New transaction" });
   await dialog.getByRole("combobox", { name: "Payee" }).click();
   await b.page.keyboard.type("zeta");

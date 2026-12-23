@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { addTransaction } from "./navigation";
 
 // The transfer mode of the transaction dialog: the switch on creation only, the source of an account page, the targets
 // of the same currency, the balances of both accounts, the edit and the delete of a transfer. Runs after auth.e2e.ts
@@ -48,7 +49,7 @@ test("a transfer is created from the Operations page and from an account page, e
     await page.waitForLoadState("networkidle");
 
     // From the Operations page: the switch is offered, no source is preset, the targets follow the source.
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = page.locator("dialog.sheet");
     // Transaction mode: the amount is signed (toggle and sign label).
     await expect(dialog.getByRole("button", { name: "Negative amount" })).toBeVisible();
@@ -102,7 +103,7 @@ test("a transfer is created from the Operations page and from an account page, e
     // From an account page: the source is the account of the page.
     await balance(page, "Savings").getByRole("link").first().click();
     await expect(page.getByRole("heading", { name: "Savings" })).toBeVisible();
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const sheet = page.locator("dialog.sheet");
     await sheet.locator(".mode-option", { hasText: "Transfer" }).click();
     await expect(sheet.locator(".apick-value").first()).toContainText("Savings");
@@ -157,7 +158,7 @@ test("the transfer mode shows an API refusal in words, and fits a 390 px screen"
     await addAccount(page, workspaceId, "Savings", 50000);
     await page.goto(`/w/${workspaceId}/operations`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = page.locator("dialog.sheet");
     await dialog.locator(".mode-option", { hasText: "Transfer" }).click();
     // The switch cells are at least 44 px high, and the sheet does not scroll sideways.
@@ -205,7 +206,7 @@ test("a transfer is repeated, its occurrences carry the icon, and 'this occurren
     await addAccount(page, workspaceId, "Savings", 50000);
     await page.goto(`/w/${workspaceId}/operations`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = page.locator("dialog.sheet");
     await dialog.locator(".mode-option", { hasText: "Transfer" }).click();
     await dialog.locator("#operation-amount").pressSequentially("5000");

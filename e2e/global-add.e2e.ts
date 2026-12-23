@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { sideMenu } from "./navigation";
+import { addButton, sideMenu } from "./navigation";
 
 // The one add button of the application: the `n` key on every page, the Account preselected by the page, and the page
 // reading its data again without reloading. Runs after auth.e2e.ts (files run in name order), which creates the
@@ -131,7 +131,7 @@ test("n opens one dialog on every page, on the account the page points to", asyn
     // The focus goes back to the button, and a failure to read the accounts is said.
     await page.goto(home);
     await page.waitForLoadState("networkidle");
-    const add = page.getByRole("button", { name: "Add", exact: true });
+    const add = addButton(page);
     await add.click();
     await expect(sheet(page)).toBeVisible();
     await page.keyboard.press("Escape");

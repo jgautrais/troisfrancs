@@ -62,7 +62,6 @@
 
   const switches = [
     { key: "transfersInNet", label: () => m.settings_transfers_in_net(), help: () => m.settings_transfers_in_net_help() },
-    { key: "addButton", label: () => m.settings_add_button(), help: null },
   ] as const;
 </script>
 
@@ -101,12 +100,12 @@
             {#each switches as item (item.key)}
               <label class="repeat-switch items-start" data-testid="pref-{item.key}">
                 <input type="checkbox" role="switch" class="sr-only" checked={preferences[item.key]}
-                  aria-describedby={item.help ? `pref-${item.key}-help` : undefined}
+                  aria-describedby="pref-{item.key}-help"
                   onchange={(event) => change(item.key, event.currentTarget.checked)} />
                 <span class="repeat-track" aria-hidden="true"><span class="repeat-thumb"></span></span>
                 <span class="repeat-text min-w-0 pt-[2px]">
                   <span class="repeat-name">{item.label()}</span>
-                  {#if item.help}<span id="pref-{item.key}-help" class="repeat-state">{item.help()}</span>{/if}
+                  <span id="pref-{item.key}-help" class="repeat-state">{item.help()}</span>
                 </span>
               </label>
             {/each}

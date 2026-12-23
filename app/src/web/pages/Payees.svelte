@@ -295,13 +295,15 @@
   .row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .count { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
-  .rail { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 8rem); overflow-y: auto; scrollbar-width: none; }
+  .rail { position: sticky; top: calc(var(--space-3) + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; max-height: calc(100dvh - 8rem - env(safe-area-inset-top, 0px) - var(--bottom-clear)); overflow-y: auto; scrollbar-width: none; }
   .rail::-webkit-scrollbar { display: none; }
   .rail button { min-width: 1.75rem; min-height: 1.75rem; padding: 0; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--ink-muted); cursor: pointer; background: none; border: 0; }
   .rail button:hover { color: var(--ink); background: var(--bg-active); }
   .rail button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
   @media (max-width: 47.5rem) {
+    /* The list scrolls with the page here (in its pane above): the letters stay below the status bar. */
+    .letter { top: env(safe-area-inset-top, 0px); }
     .input { font-size: max(1rem, var(--text-sm)); }
   }
 </style>

@@ -6,8 +6,6 @@ import { user } from "./db/schema";
 const DEFINITIONS = {
   /** Whether the Net counts the two sides of Transfers. */
   transfersInNet: false,
-  /** Whether a floating add button is shown on mobile. */
-  addButton: true,
 };
 
 export type Preferences = typeof DEFINITIONS;

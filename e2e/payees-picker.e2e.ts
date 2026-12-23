@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
+import { addTransaction } from "./navigation";
 
 // Payees: the selector of the transaction dialog (search, creation on the fly, the existing name offered instead of
 // "Create"), a payee without description, the rule "a payee or a description", and the payee filter in the address. Runs after auth.e2e.ts (files run in name order), which
@@ -54,7 +55,7 @@ test.describe.serial("payees on transactions", () => {
   });
 
   async function openNew(amount: string) {
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = newDialog(page);
     await dialog.locator("#operation-amount").pressSequentially(amount);
     return dialog;

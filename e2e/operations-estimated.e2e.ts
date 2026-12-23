@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { addTransaction } from "./navigation";
 
 // Estimated amounts: the box of the dialog (transaction and transfer), the italics and the spoken word in the lists,
 // the "Estimated" filter kept in the address, the "≈" of the projected balance, and the pointing that asks for the real
@@ -115,7 +116,7 @@ test("the dialog records an estimated transaction and an estimated transfer, and
   await page.waitForLoadState("networkidle");
 
   // A transaction with the box ticked.
-  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await addTransaction(page);
   const dialog = page.getByRole("dialog", { name: "New transaction" });
   await dialog.locator("#operation-amount").pressSequentially("4500");
   await dialog.getByLabel("Description").fill("Courses");
@@ -153,7 +154,7 @@ test("the dialog records an estimated transaction and an estimated transfer, and
     .toEqual([true, false]);
 
   // A transfer is estimated as a whole: both sides.
-  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await addTransaction(page);
   const transfer = page.getByRole("dialog");
   await transfer.getByText("Transfer", { exact: true }).click();
   await transfer.locator("#operation-amount").pressSequentially("20000");

@@ -40,7 +40,7 @@
 
 <style>
   .page { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: var(--space-5); align-items: start; max-width: 60rem; margin-inline: auto; }
-  .list-pane { position: sticky; top: var(--space-3); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; padding: 0; overflow-y: auto; }
+  .list-pane { position: sticky; top: calc(var(--space-3) + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - var(--bottom-clear)); min-height: 0; padding: 0; overflow-y: auto; }
   .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); }
   .title { margin: 0; font-size: var(--text-xl); }
   .total { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-muted); }

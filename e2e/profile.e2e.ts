@@ -44,9 +44,7 @@ test("the Settings page keeps a preference after a reload, goes back when saving
   await menuLink(page, "Paramètres").click();
   await expect(page).toHaveURL(/\/settings$/);
   const transfers = page.getByRole("switch", { name: /Compter les virements/ });
-  const addButton = page.getByRole("switch", { name: /Bouton d'ajout flottant/ });
   await expect(transfers).not.toBeChecked();
-  await expect(addButton).toBeChecked();
 
   // Saved at once, with a toast, and still there after a reload.
   await page.getByTestId("pref-transfersInNet").click();
@@ -57,9 +55,9 @@ test("the Settings page keeps a preference after a reload, goes back when saving
 
   // A refused save puts the switch back.
   await page.route("**/api/me/preferences", (route) => route.fulfill({ status: 500, json: { error: "boom" } }));
-  await page.getByTestId("pref-addButton").click();
+  await page.getByTestId("pref-transfersInNet").click();
   await expect(page.locator(".toast")).toContainText("Enregistrement impossible");
-  await expect(page.getByRole("switch", { name: /Bouton d'ajout flottant/ })).toBeChecked();
+  await expect(page.getByRole("switch", { name: /Compter les virements/ })).toBeChecked();
   await page.unroute("**/api/me/preferences");
 
   // The language changes on the page itself, and the switches keep what was saved.

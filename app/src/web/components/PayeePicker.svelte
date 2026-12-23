@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomBelow } from "../actions/room-below";
   import { onMount, tick, untrack } from "svelte";
   import { m } from "../paraglide/messages";
   import { createPayee, fetchPayees, type Payee } from "../lib/payees-api";
@@ -116,7 +117,7 @@
   function placePanel() {
     if (!root) return;
     const box = root.getBoundingClientRect();
-    above = window.innerHeight - box.bottom < 240 && box.top > window.innerHeight - box.bottom;
+    above = roomBelow(box, root) < 240 && box.top > roomBelow(box, root);
   }
 
   function hide(refocus = false) {

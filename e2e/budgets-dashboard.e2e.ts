@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
+import { menuLink } from "./navigation";
 
 // The Budgets section of the home page, after "Accounts": without any Budget, what is missing then the creation of the first
 // one in place; with none active, a sentence; else the cards grouped by currency, closed and open (the name cell toggles),
@@ -49,7 +50,7 @@ test("a new workspace: the section says what is missing, then creates the first 
   try {
     const w = `/api/workspaces/${workspaceId}`;
     const section = page.locator('[data-section="budgets"]');
-    const menuCount = page.locator(`a.menu-link[href="/w/${workspaceId}/budgets"] span.font-mono`);
+    const menuCount = menuLink(page, /^Budgets/).locator(".count");
     const create = section.getByRole("button", { name: "Create a Budget" });
 
     // No account: a sentence alone, the button is the one of the accounts.
@@ -83,7 +84,7 @@ test("a new workspace: the section says what is missing, then creates the first 
     await sheet(page).getByRole("button", { name: "Cancel" }).click();
     await expect(sheet(page)).toHaveCount(0);
     await expect(create).toBeFocused();
-    await expect(page.locator(`a.menu-link[href="/w/${workspaceId}/categories"] span.font-mono`)).toHaveText("2");
+    await expect(menuLink(page, /^Categories/).locator(".count")).toHaveText("2");
 
     // Creation in place, on a category made in the form, counted in the projected balance.
     await create.click();

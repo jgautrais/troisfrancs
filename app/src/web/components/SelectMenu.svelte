@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomBelow } from "../actions/room-below";
   import { onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { indexOfValue, moveActive, typeaheadMatch, type SelectOption } from "../lib/select-menu";
@@ -63,7 +64,7 @@
     await tick();
     if (!sheet && root) {
       const box = root.getBoundingClientRect();
-      above = window.innerHeight - box.bottom < 240 && box.top > window.innerHeight - box.bottom;
+      above = roomBelow(box, root) < 240 && box.top > roomBelow(box, root);
     }
     end = false;
     const panel = root?.querySelector(".sel-panel");

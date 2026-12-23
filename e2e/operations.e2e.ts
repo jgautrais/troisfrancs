@@ -1,6 +1,7 @@
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
 import { addAccount, chooseCurrency } from "./accounts";
+import { addButton, addTransaction } from "./navigation";
 
 // Transactions of an account (the "operations" of the code): add, edit, clear, delete with undo, the table of an
 // account, the lists of the home page, the locked currency, the deletion of an account and the isolation between
@@ -426,9 +427,8 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
   test.setTimeout(60_000 * slow);
   const { context, page } = await signUp(browser, "Nora Newkey", "nora-newkey@example.com");
   try {
-    // No account: no button, and the shortcut offers to create the account first.
+    // No account: the add button and the shortcut both offer to create the account first.
     await expect(page.locator('[data-empty="accounts"]')).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     await page.keyboard.press("n");
     await expect(page.getByRole("dialog", { name: "New account" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -438,7 +438,7 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
     await addAccount(page, "Alpha", { digits: "50000" });
     const dialog = page.getByRole("dialog", { name: "New transaction" });
     const balance = (name: string) => page.locator(`[data-account="${name}"]`);
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+    await expect(addButton(page)).toBeEnabled();
 
     // The shortcut opens the dialog on the first account as listed.
     await page.keyboard.press("n");
@@ -475,7 +475,7 @@ test("the home page adds a transaction with the Add button and the n shortcut", 
 
     // Typing "n" in a field does not open it; with a modifier neither.
     await expect(page.locator("dialog.sheet")).toHaveCount(0);
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await addTransaction(page);
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Description").fill("n");
     await page.keyboard.press("Escape");

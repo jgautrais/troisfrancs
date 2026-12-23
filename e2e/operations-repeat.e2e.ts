@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { addTransaction } from "./navigation";
 
 // The "Repeat" switch of the transaction dialog: the rule block, its sentence and errors, a new recurring transaction,
 // an existing one that becomes the first occurrence, and the icon of the occurrences in the list. Runs after auth.e2e.ts
@@ -40,7 +41,7 @@ test("the rule block shows the sentence, the hint and the errors", async ({ brow
     await addAccount(page, workspaceId, "Main");
     await page.goto(`/w/${workspaceId}/operations`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = page.locator("dialog.sheet");
     await dialog.getByLabel("Date", { exact: true }).fill("2026-03-31");
 
@@ -89,7 +90,7 @@ test("a new recurring transaction creates its occurrences, marked in the list", 
     await addAccount(page, workspaceId, "Main");
     await page.goto(`/w/${workspaceId}/operations`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(page);
     const dialog = page.locator("dialog.sheet");
     await dialog.locator("#operation-amount").pressSequentially("1250");
     await dialog.getByLabel("Description").fill("Rent");

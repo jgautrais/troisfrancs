@@ -32,7 +32,22 @@
   --radius-card: var(--radius-card);
 }
 
+/*
+ * What covers the edges of the screen (DESIGN.md, "Bottom bar and sheets"): the bottom bar where there is one, else the
+ * iOS safe area, which the bar includes.
+ */
+:root {
+  --bar-height: 3.75rem;
+  --bottom-clear: env(safe-area-inset-bottom, 0px);
+}
+:root:has(.bottom-bar) { --bottom-clear: calc(var(--bar-height) + 3px + env(safe-area-inset-bottom, 0px)); }
+
 @layer base {
+  /* An element that takes the focus is scrolled clear of the bar. */
+  html { scroll-padding: env(safe-area-inset-top, 0px) 0 var(--bottom-clear); }
+  /* Under the status bar (installed on the home screen), the page does not show through. */
+  body::before { content: ""; position: fixed; z-index: 30; inset: 0 0 auto 0; height: env(safe-area-inset-top, 0px); background: var(--bg-paper); }
+
   body {
     background-color: var(--bg-table);
     color: var(--ink-body);
@@ -60,7 +75,11 @@
   .shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; max-width: var(--paper-width); margin-inline: auto; border-inline: 1px solid var(--line); background: var(--bg-sunken); }
   .shell.has-side { --side-width: 15rem; flex-direction: row; max-width: calc(var(--paper-width) + 15rem); }
   .shell.side-folded { --side-width: 3.5rem; }
-  .shell-column { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .shell-column { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+  /* With the bar, the page ends above it; without, the footer keeps clear of the bottom edge by itself. */
+  :root:has(.bottom-bar) .shell-column { padding-bottom: var(--bottom-clear); }
+  :root:not(:has(.bottom-bar)) .shell-column > footer { padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); }
+  .shell > nav.side { padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
 
   /* Page frame and panels (DESIGN.md, "Panels"): the shell is tinted, the content of a page is laid in panels (a light surface, a 1px rule,
      no shadow). On a phone the panels run edge to edge. */
@@ -204,20 +223,6 @@
   .filters .btn[aria-pressed="true"] { background: var(--bg-active); font-weight: var(--weight-semibold); }
   .alert-ok { color: var(--alert-ok); background: var(--alert-ok-bg); border-color: var(--alert-ok); }
 
-  /* Header cell: a bordered tab; the current one is underlined with the accent. */
-  .cell {
-    display: flex;
-    align-items: center;
-    padding: var(--space-4);
-    font-size: var(--text-sm);
-    color: var(--ink-muted);
-    text-decoration: none;
-    border-left: 1px solid var(--line);
-    border-bottom: 2px solid transparent;
-  }
-  a.cell:hover, summary.cell:hover { color: var(--ink); background: var(--bg-active); }
-  .cell[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
-
   /* The disclosure arrow is drawn with borders, not a text glyph (a text glyph sits on the baseline, so its ink is off the dot's centre).
      Shared by the Summary and the Budgets. Its box is the triangle itself: right-pointing when closed, down-pointing when open (data-open), centred by its box (the mark of the Summary, the chevron box of a Budget) like the dot. */
   .disclosure { display: block; flex: none; width: 0; height: 0; border-style: solid; border-color: transparent; border-width: 0.25rem 0 0.25rem 0.4rem; border-left-color: currentColor; }
@@ -253,6 +258,7 @@
       margin: auto 0 0;
       border-width: 1px 0 0;
       border-radius: var(--radius-card) var(--radius-card) 0 0;
+      padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
     }
   }
 
@@ -402,7 +408,7 @@
   }
   .amount-tag[data-negative="true"] { color: var(--ink); border-color: var(--ink); }
 
-  /* Entry of the header menus. */
+  /* Entry of the list of workspaces (side menu, sheet of the bottom bar). */
   .menu-item {
     display: flex;
     align-items: center;
@@ -414,12 +420,6 @@
   }
   .menu-item:hover { background: var(--bg-active); }
   .menu-item[aria-current] { font-weight: var(--weight-semibold); }
-  /* A link to a page of the current workspace at the foot of the menu: 44px, shaded and bold on hover. */
-  .menu-link { min-height: 2.75rem; }
-  .menu-link:hover { background: var(--bg-sunken); font-weight: var(--weight-semibold); }
-
-  /* Header row of the "Manage" group of the workspace menu. */
-  .menu-group { padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--ink-muted); background: var(--bg-sunken); border-top: 1px solid var(--line); }
 
   /* Settings (DESIGN.md, "Settings"): the list of sections beside the section; on a phone, the list at `/settings` and one section at its own address. */
   .settings { display: grid; grid-template-columns: 13rem minmax(0, 40rem); justify-content: center; align-items: start; gap: var(--space-5); }
@@ -568,7 +568,6 @@
   /* One control height for the command bar: fields, token fields and buttons line up on it. */
   .field-small, .filters { --control-h: 2.5rem; }
   .filters .btn { min-height: var(--control-h); padding-block: 0; }
-  .kbd { padding: 0 var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs); border: 1px solid currentColor; border-radius: var(--radius); }
 
   .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
   .filters-button { display: none; }
@@ -597,7 +596,7 @@
   .jr-head button[data-sorted="desc"]::after { content: " ↓"; }
   .jr-day {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top, 0px);
     z-index: 2;
     min-height: 2rem;
     background: var(--bg-sunken);
@@ -703,8 +702,8 @@
   .toast {
     position: fixed;
     z-index: 60;
-    right: var(--space-4);
-    bottom: var(--space-4);
+    right: calc(var(--space-4) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--space-4) + var(--bottom-clear));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -733,33 +732,7 @@
   }
   .toast-close { margin-left: auto; border-color: transparent; font-size: var(--text-lg); }
   @media (max-width: 47.5rem) {
-    .toast { left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); max-width: none; }
-  }
-
-  /* Floating add button (DESIGN.md, "Floating add button"): phones only, in place of the header button, hidden while a dialog is open. */
-  .fab { display: none; }
-  @media (max-width: 760px) {
-    .fab {
-      position: fixed;
-      z-index: 50;
-      right: var(--space-4);
-      bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-      display: flex;
-      width: 3.5rem;
-      height: 3.5rem;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-      cursor: pointer;
-      border: 1px solid transparent;
-      border-radius: var(--radius);
-    }
-    .fab:hover { background: var(--accent-hover); }
-    body:has(dialog[open]) .fab { display: none; }
-    .add-header { display: none; }
-    /* Room under the last row, and the toast above the button. */
-    body:has(.fab):not(:has(dialog[open])) main { margin-bottom: calc(3.5rem + var(--space-4)); }
-    body:has(.fab):not(:has(dialog[open])) .toast { bottom: calc(3.5rem + var(--space-4) + var(--space-3) + env(safe-area-inset-bottom)); }
+    .toast { left: calc(var(--space-3) + env(safe-area-inset-left, 0px)); right: calc(var(--space-3) + env(safe-area-inset-right, 0px)); bottom: calc(var(--space-3) + var(--bottom-clear)); max-width: none; }
   }
 }
 
@@ -826,7 +799,7 @@
   .op-table { border-top: 1px solid var(--line-strong); }
   .op-day {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top, 0px);
     z-index: 1;
     display: flex;
     align-items: center;
@@ -1023,7 +996,7 @@
   @media (max-width: 760px) { .cpick-row { min-height: 3rem; } }
 
   .cpick-veil { position: fixed; inset: 0; z-index: 60; background: var(--overlay); }
-  .cpick-sheet { position: fixed; z-index: 61; inset-inline: 0; display: flex; max-height: 78dvh; flex-direction: column; background: var(--bg-card); border: 1px solid var(--ink); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .cpick-sheet { position: fixed; z-index: 61; inset-inline: 0; display: flex; max-height: 78dvh; flex-direction: column; background: var(--bg-card); border: 1px solid var(--ink); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   .cpick-sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 0 0 0 var(--space-4); border-bottom: 1px solid var(--line); }
   .cpick-sheet-search { flex: none; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
   .cpick-sheet-search .cpick-input { width: 100%; min-height: 2.75rem; padding: 0 var(--space-3); font-size: 16px; background: var(--bg-input); border: 1px solid var(--line-input); border-radius: var(--radius); }

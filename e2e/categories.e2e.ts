@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAccount } from "./accounts";
-import { menuLink } from "./navigation";
+import { addTransaction, menuLink } from "./navigation";
 
 // Categories and subcategories: the management page, the selector of the transaction dialog (search on both levels,
 // creation on the fly), the mark and the filters of the lists, deletions and their counters, the undo of a deletion
@@ -60,7 +60,7 @@ const newDialog = (page: Page) => page.getByRole("dialog", { name: "New transact
 const picker = (dialog: ReturnType<Page["getByRole"]>) => dialog.getByRole("combobox", { name: "Category" });
 
 async function openNew(page: Page, amount: string, description: string) {
-  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await addTransaction(page);
   const dialog = newDialog(page);
   await dialog.locator("#operation-amount").pressSequentially(amount);
   await dialog.getByLabel("Description").fill(description);
@@ -369,7 +369,7 @@ test("a user sees nothing of the categories of another, in the pages or in the A
     await expect(b.page.locator("body")).not.toContainText("Secret");
     await b.page.goto(`/w/${b.workspaceId}`);
     await b.page.locator('[data-account="Main"] a').click();
-    await b.page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await addTransaction(b.page);
     const dialog = newDialog(b.page);
     await picker(dialog).fill("Secret");
     await expect(dialog.getByRole("option", { name: /Create “Secret”/ })).toBeVisible();

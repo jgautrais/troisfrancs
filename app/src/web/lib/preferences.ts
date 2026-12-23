@@ -1,7 +1,6 @@
 /** The Preferences of the signed-in user, as `GET /api/me` and `PATCH /api/me/preferences` return them. */
 export interface Preferences {
   transfersInNet: boolean;
-  addButton: boolean;
 }
 
 /** Saves a partial change and returns the complete Preferences the server answered, null when it refused. */
