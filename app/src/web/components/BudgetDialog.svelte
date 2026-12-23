@@ -37,7 +37,8 @@
     accounts: readonly AccountWithBalances[];
     /** The browser's day, "YYYY-MM-DD". */
     today: string;
-    onsaved: (budget: Budget, created: boolean) => void;
+    /** `tree`: the categories as the form knows them, one created in it included. */
+    onsaved: (budget: Budget, created: boolean, tree: readonly CategoryNode[]) => void;
     onremove?: (budget: Budget) => void;
     onclose: () => void;
   } = $props();
@@ -137,7 +138,7 @@
       document.getElementById(id("summary"))?.focus();
       return;
     }
-    onsaved(out.value, !initial);
+    onsaved(out.value, !initial, tree ?? categories);
     dialog.close();
   }
 

@@ -4,7 +4,7 @@
   import { fetchAccountList, type WorkspaceSummary } from "../lib/api";
   import type { AccountWithBalances } from "../lib/accounts";
   import { deleteBudget, fetchBudgets, fetchTracking, reviseBudget } from "../lib/budgets-api";
-  import { budgetErrorKey, budgetRows, monthOf, nestedBudgetIds, targetText, type Budget, type TrackingYear } from "../lib/budgets-page";
+  import { budgetErrorKey, budgetRows, monthOf, nestedBudgetIds, targetOf, targetText, type Budget, type TrackingYear } from "../lib/budgets-page";
   import { fetchCategories } from "../lib/categories-api";
   import type { CategoryNode } from "../lib/category-manage";
   import { categoriesPath } from "../lib/routes";
@@ -102,8 +102,10 @@
     else void tick().then(() => document.querySelector<HTMLElement>("main")?.focus());
   }
 
-  function saved(budget: Budget, created: boolean) {
-    const target = categories.length ? name(budget) : "";
+  function saved(budget: Budget, created: boolean, tree: readonly CategoryNode[]) {
+    // The tree of the form: it has a category created in it, which `categories` does not yet.
+    const found = targetOf(budget, tree);
+    const target = found ? targetText(found) : "";
     say(created ? m.budget_toast_created({ name: target }) : m.budget_toast_updated({ name: target }));
     void load();
   }

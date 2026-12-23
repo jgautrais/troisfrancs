@@ -221,3 +221,21 @@ test("another user's workspace is not found, and 390 px has no horizontal scroll
     await b.context.close();
   }
 });
+
+test("the confirmation names a category created in the Budget form", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Cat Budget", "cat-budget@example.com");
+  try {
+    await seed(page, workspaceId);
+    await page.goto(`/w/${workspaceId}/budgets`);
+    await page.getByTestId("add-budget").click();
+    await sheet(page).getByRole("combobox", { name: "Category" }).fill("Leisure");
+    await page.getByRole("option", { name: "Create “Leisure”" }).click();
+    await setAmount(sheet(page), "5000");
+    await sheet(page).getByRole("button", { name: "Save" }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.locator(".toast")).toContainText("Budget created: Leisure.");
+  } finally {
+    await context.close();
+  }
+});
