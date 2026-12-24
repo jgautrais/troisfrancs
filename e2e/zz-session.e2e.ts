@@ -268,28 +268,30 @@ test("typing in a form, without any other call to the server, keeps the session 
 
 test("the identity provider returns to the page left, and keeps it when it refuses", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
-  const context = await browser.newContext({ locale: "en" });
-  const page = await context.newPage();
-  const signInOnProvider = async (email: string) => {
+  const signInOnProvider = async (page: Page, email: string) => {
     await page.getByRole("button", { name: "Sign in with Dex" }).click();
     await page.locator('input[name="login"]').fill(email);
     await page.locator('input[name="password"]').fill("password");
     await page.locator('button[type="submit"]').click();
   };
 
-  await page.goto(`${base}/settings/about?from=test`);
-  await expect(page).toHaveURL(signInAddress("/settings/about?from=test"));
-  await signInOnProvider("grace@example.com");
-  await expect(page).toHaveURL(`${base}/settings/about?from=test`);
+  const open = await (await browser.newContext({ locale: "en" })).newPage();
+  await open.goto(`${base}/settings/about?from=test`);
+  await expect(open).toHaveURL(signInAddress("/settings/about?from=test"));
+  await signInOnProvider(open, "grace@example.com");
+  await expect(open).toHaveURL(`${base}/settings/about?from=test`);
+  await open.context().close();
 
   // Sign-up is closed there: the stranger comes back to sign-in, the page asked for still known.
   const closed = "http://web-oidc:3000";
-  await context.clearCookies();
+  // In a browser of its own: the first page, still loading, would go to its own sign-in once its cookies are gone.
+  const context = await browser.newContext({ locale: "en" });
+  const page = await context.newPage();
   await page.goto(`${closed}/settings/about`);
-  await signInOnProvider("grace@example.com");
+  await signInOnProvider(page, "grace@example.com");
   await expect(page).toHaveURL(`${closed}/login?next=${encodeURIComponent("/settings/about")}&error=signup_disabled`);
   await expect(page.getByRole("alert")).toContainText("sign-up is closed");
-  await signInOnProvider("ada@example.com");
+  await signInOnProvider(page, "ada@example.com");
   await expect(page).toHaveURL(`${closed}/settings/about`);
   await context.close();
 });
