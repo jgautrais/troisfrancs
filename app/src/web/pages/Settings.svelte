@@ -3,6 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { m } from "../paraglide/messages";
   import { savePreferences, saveLocale, type CurrentUser, type InstalledVersion, type Release, type WorkspaceSummary } from "../lib/api";
+  import type { SessionStatus } from "../../shared/session-limits";
   import { changeLocale, changePreference, type Preferences } from "../lib/preferences";
   import { applyLocale, currentLocale } from "../lib/current-locale.svelte";
   import { SETTINGS_SECTIONS, settingsPath, type SettingsSection } from "../lib/routes";
@@ -13,8 +14,11 @@
   import Security from "./Security.svelte";
   import Workspaces from "./Workspaces.svelte";
 
-  let { user, section, installed, newer, workspaces, lastWorkspaceId, onworkspaces }: {
+  let { user, session, onsession, onsigninagain, section, installed, newer, workspaces, lastWorkspaceId, onworkspaces }: {
     user: CurrentUser;
+    session: SessionStatus;
+    onsession: (session: SessionStatus) => void;
+    onsigninagain: () => Promise<unknown> | undefined;
     /** Null at `/settings`. */
     section: SettingsSection | null;
     installed: InstalledVersion | null | undefined;
@@ -114,7 +118,7 @@
       {:else if shown === "workspaces"}
         <Workspaces {workspaces} {lastWorkspaceId} onchange={onworkspaces} />
       {:else if shown === "security"}
-        <Security {user} />
+        <Security {user} {session} {onsession} {onsigninagain} />
       {:else}
         <div class="panel"><VersionLine {installed} {newer} spread /></div>
       {/if}

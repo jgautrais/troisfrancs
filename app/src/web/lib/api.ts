@@ -1,5 +1,6 @@
 import type { Account, AccountWithBalances, CurrencyTotal } from "./accounts";
 import type { HomeOperation, Section } from "./dashboard";
+import type { SessionIdle, SessionMax, SessionStatus } from "../../shared/session-limits";
 import type { Preferences } from "./preferences";
 import { localToday } from "./today";
 
@@ -33,6 +34,7 @@ const byCode: Record<string, ErrorKey> = {
   INVALID_EMAIL: "error_invalid_email",
   INVALID_EMAIL_OR_PASSWORD: "error_invalid_credentials",
   INVALID_PASSWORD: "error_wrong_password",
+  wrong_password: "error_wrong_password",
   PASSWORD_TOO_SHORT: "error_invalid_password",
   PASSWORD_TOO_LONG: "error_invalid_password",
 };
@@ -64,8 +66,22 @@ export interface CurrentUser {
   hasPassword: boolean;
 }
 
+let onUnauthorized: (() => void) | null = null;
+
+/** What a refused call (401) does: set by a signed-in page, never by the sign-in ones, where 401 is a wrong password. */
+export function whenUnauthorized(handler: (() => void) | null) {
+  onUnauthorized = handler;
+}
+
+/** The one way this interface calls the server, so that an ended session is noticed whatever the call. */
+export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(input, init);
+  if (res.status === 401) onUnauthorized?.();
+  return res;
+}
+
 async function send(path: string, body: unknown) {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -83,15 +99,24 @@ export const createAdmin = (input: { name: string; email: string; password: stri
 export const saveLocale = (locale: "fr" | "en") => send("/api/me/locale", { locale });
 /** Saves a partial change of the Preferences; the complete Preferences the server answers, null when it refuses. */
 export async function savePreferences(patch: Partial<Preferences>): Promise<Preferences | null> {
-  const res = await fetch("/api/me/preferences", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+  const res = await apiFetch("/api/me/preferences", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
   return res.ok ? (await res.json()).preferences : null;
 }
 export const changePassword = (currentPassword: string, newPassword: string, revokeOtherSessions: boolean) =>
   send("/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions });
 
-export async function fetchMe(): Promise<CurrentUser | null> {
-  const res = await fetch("/api/me");
-  return res.ok ? (await res.json()).user : null;
+export async function fetchMe(): Promise<{ user: CurrentUser; session: SessionStatus } | null> {
+  const res = await apiFetch("/api/me");
+  return res.ok ? res.json() : null;
+}
+
+/** Changes the session limits: the session as it then is, or the error code of the server. */
+export async function saveSessionLimits(
+  patch: { sessionIdle?: SessionIdle; sessionMax?: SessionMax },
+  password?: string,
+): Promise<{ session: SessionStatus } | { code: string }> {
+  const out = await workspaceCall("/api/me/session-limits", "POST", { ...patch, password });
+  return out.ok ? { session: out.body } : { code: out.code };
 }
 
 export const signUp = (input: { name: string; email: string; password: string }) =>
@@ -117,16 +142,16 @@ export interface Release {
 
 /** The release newer than the installed one, for a signed-in user; null when there is none (or no answer). */
 export async function fetchNewerRelease(): Promise<Release | null> {
-  const res = await fetch("/api/me/newer-release");
+  const res = await apiFetch("/api/me/newer-release");
   return res.ok ? (await res.json()).release : null;
 }
 
 /** Starts the identity provider flow: returns the address to go to, or the message key of the error. */
-export async function startOidc(): Promise<{ url: string } | { error: ErrorKey }> {
-  const res = await fetch("/api/auth/sign-in/social", {
+export async function startOidc(returnTo: { callbackURL: string; errorCallbackURL: string }): Promise<{ url: string } | { error: ErrorKey }> {
+  const res = await apiFetch("/api/auth/sign-in/social", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ provider: "oidc", callbackURL: "/", errorCallbackURL: "/login" }),
+    body: JSON.stringify({ provider: "oidc", ...returnTo }),
   });
   const body = await res.json().catch(() => null);
   if (res.ok && body?.url) return { url: body.url };
@@ -134,7 +159,7 @@ export async function startOidc(): Promise<{ url: string } | { error: ErrorKey }
 }
 
 export async function fetchConfig(): Promise<AccessConfig> {
-  const res = await fetch("/api/config");
+  const res = await apiFetch("/api/config");
   if (!res.ok) throw new Error("config unavailable");
   return res.json();
 }
@@ -151,20 +176,20 @@ export interface WorkspaceList {
 }
 
 export async function fetchWorkspaces(): Promise<WorkspaceList | null> {
-  const res = await fetch("/api/workspaces");
+  const res = await apiFetch("/api/workspaces");
   return res.ok ? res.json() : null;
 }
 
 /** Remembers the workspace as the last one used; false when the server refused it. */
 export const saveLastWorkspace = (id: string) =>
-  fetch(`/api/workspaces/${encodeURIComponent(id)}/last-used`, { method: "POST" }).then((res) => res.ok);
+  apiFetch(`/api/workspaces/${encodeURIComponent(id)}/last-used`, { method: "POST" }).then((res) => res.ok);
 
 export type WorkspaceResult = { workspace: WorkspaceSummary } | { code: string };
 
 export async function workspaceCall(path: string, method: string, body?: unknown): Promise<{ ok: true; body: any } | { ok: false; code: string }> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await apiFetch(path, {
       method,
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -210,7 +235,7 @@ export interface AccountList {
 /** The accounts with what the creation form needs, null when the request fails. */
 export async function fetchAccountList(workspaceId: string, today = localToday(), until?: string, from?: string): Promise<AccountList | null> {
   try {
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${today}${until ? `&until=${until}` : ""}${until && from ? `&from=${from}` : ""}`);
+    const res = await apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/accounts?today=${today}${until ? `&until=${until}` : ""}${until && from ? `&from=${from}` : ""}`);
     if (!res.ok) return null;
     const body = await res.json();
     return { accounts: body.accounts, totals: body.totals ?? [], lastCurrency: body.lastCurrency ?? null };
@@ -249,7 +274,7 @@ export async function deleteAccount(workspaceId: string, id: string, name: strin
 /** One section of the home page: a page of the operation list, null when the request fails. */
 export async function fetchOperations(workspaceId: string, query: string): Promise<Section | null> {
   try {
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/operations?${query}`);
+    const res = await apiFetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/operations?${query}`);
     if (!res.ok) return null;
     const body = await res.json();
     return { rows: body.operations, total: body.total };

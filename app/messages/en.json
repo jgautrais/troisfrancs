@@ -1039,5 +1039,19 @@
   "flow_drill_summary_drawn": "From savings: {amount}.",
   "flow_drill_summary_top": "Largest expense category: {name} ({share}).",
   "flow_drill_summary_top_income": "Largest income category: {name} ({share}).",
-  "flow_drill_summary_none": "No transactions."
+  "flow_drill_summary_none": "No transactions.",
+  "session_title": "Session",
+  "session_idle": "Sign out after inactivity",
+  "session_max": "Maximum session length",
+  "session_15m": "15 minutes",
+  "session_1h": "1 hour",
+  "session_8h": "8 hours",
+  "session_never": "Never",
+  "session_1d": "1 day",
+  "session_7d": "7 days",
+  "session_30d": "30 days",
+  "session_confirm": "Confirm",
+  "session_cancel": "Cancel",
+  "session_sign_in_again": "Sign in again to make this longer.",
+  "session_sign_in_again_button": "Sign in again"
 }

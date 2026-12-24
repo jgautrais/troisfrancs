@@ -26,3 +26,13 @@ export const isSessionMax = (value: unknown): value is SessionMax => (SESSION_MA
 /** Whether going from one pair of limits to another lengthens at least one of the two. */
 export const lengthensSession = (from: SessionLimits, to: SessionLimits) =>
   SESSION_IDLE_MS[to.idle] > SESSION_IDLE_MS[from.idle] || SESSION_MAX_MS[to.max] > SESSION_MAX_MS[from.max];
+
+/** What the server tells a page of its session: delays left rather than dates, the browser clock may be wrong. */
+export interface SessionStatus extends SessionLimits {
+  /** Limits imposed on the instance, that the User cannot change. */
+  fixed: boolean;
+  /** What lengthening a limit asks for. */
+  confirm: "password" | "recent";
+  idleLeftMs: number | null;
+  maxLeftMs: number;
+}

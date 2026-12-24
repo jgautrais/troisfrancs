@@ -30,6 +30,8 @@
   import { noCounts, type NavCounts } from "./lib/nav";
   import { readFlag, SIDE_MENU_FOLDED, writeFlag } from "./lib/device-state";
   import { plainToast, type ToastData } from "./lib/toast";
+  import { createSessionPage } from "./lib/session-page";
+  import type { SessionStatus } from "../shared/session-limits";
   import AccountDialog from "./components/AccountDialog.svelte";
   import GlobalAdd from "./components/GlobalAdd.svelte";
   import VersionLine from "./components/VersionLine.svelte";
@@ -42,6 +44,9 @@
   /** A release newer than the installed one; only ever asked for a signed-in user. */
   let newer = $state<Release | null>(null);
   let user = $state<CurrentUser | null>(null);
+  let session = $state<SessionStatus | null>(null);
+  /** A signed-in page watches its session; the sign-in pages have none. */
+  const sessionPage = publicPage === null ? createSessionPage() : null;
   let workspace = $state<WorkspaceSummary | null>(null);
   let workspaces = $state<WorkspaceSummary[]>([]);
   let lastWorkspaceId = $state<string | null>(null);
@@ -84,12 +89,15 @@
     fetchConfig()
       .then((config) => (installed = config))
       .catch(() => (installed = null));
-    if (!publicPage) {
-      user = await fetchMe().catch(() => null);
-      // The server already redirects pages; this covers a session that ended while the page was open.
-      if (!user) location.assign("/login");
+    if (sessionPage) {
+      const me = await fetchMe().catch(() => null);
+      user = me?.user ?? null;
+      session = me?.session ?? null;
+      // The server already redirects pages; this covers a session that ended while the page was loading.
+      if (!me) sessionPage.leave();
+      else sessionPage.watch(me.user.id, me.session);
       // The saved choice wins over the browser language.
-      else if (user.locale) applyLocale(user.locale);
+      if (user?.locale) applyLocale(user.locale);
       if (user) fetchNewerRelease().then((release) => (newer = release)).catch(() => undefined);
       // A failed workspace request must not leave the page empty: show it without the workspace list.
       if (user) await openRoute().catch(() => undefined);
@@ -146,8 +154,13 @@
   }
 
   async function logout() {
-    await signOut();
-    location.assign("/login");
+    await sessionPage?.signOut(signOut);
+  }
+
+  /** The limits changed on Settings: the watch follows. */
+  function limitsChanged(next: SessionStatus) {
+    session = next;
+    sessionPage?.sync(next);
   }
 </script>
 
@@ -170,8 +183,8 @@
         <Signup />
       {:else if publicPage === "login"}
         <Login />
-      {:else if user && route.page === "settings"}
-        <Settings {user} section={route.section} {installed} {newer} {workspaces} {lastWorkspaceId} onworkspaces={(list) => (workspaces = list)} />
+      {:else if user && session && route.page === "settings"}
+        <Settings {user} {session} onsession={limitsChanged} onsigninagain={() => sessionPage?.signOut(signOut, "/login?next=%2Fsettings%2Fsecurity")} section={route.section} {installed} {newer} {workspaces} {lastWorkspaceId} onworkspaces={(list) => (workspaces = list)} />
       {:else if user && route.page === "workspace" && workspace}
         <Home {user} {workspace} onpayees={(count) => (counts.payees = count)} oncategories={(count) => (counts.categories = count)} onbudgets={(count) => (counts.budgets = count)} oncreate={() => (accountDialog = true)} />
         {#if accountDialog}

@@ -1,8 +1,15 @@
 <script lang="ts">
   import { m } from "../paraglide/messages";
   import { changePassword, type CurrentUser, type ErrorKey } from "../lib/api";
+  import type { SessionStatus } from "../../shared/session-limits";
+  import SessionLimits from "../components/SessionLimits.svelte";
 
-  let { user }: { user: CurrentUser } = $props();
+  let { user, session, onsession, onsigninagain }: {
+    user: CurrentUser;
+    session: SessionStatus;
+    onsession: (session: SessionStatus) => void;
+    onsigninagain: () => Promise<unknown> | undefined;
+  } = $props();
 
   let current = $state("");
   let next = $state("");
@@ -53,3 +60,5 @@
     <button type="submit" disabled={busy} class="btn btn-primary self-start max-[760px]:self-stretch">{m.profile_password_submit()}</button>
   </form>
 {/if}
+
+<SessionLimits {session} {onsession} {onsigninagain} />

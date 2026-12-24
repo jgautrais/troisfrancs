@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { m } from "../paraglide/messages";
   import { callbackErrorKey, fetchConfig, signIn, startOidc, type AccessConfig, type ErrorKey } from "../lib/api";
+  import { oidcReturn, signInTarget } from "../lib/session-address";
   import AuthForm from "./AuthForm.svelte";
 
   let email = $state("");
@@ -18,11 +19,11 @@
 
   async function submit() {
     error = await signIn(email, password);
-    if (!error) location.assign("/");
+    if (!error) location.assign(signInTarget(location.search));
   }
 
   async function signInWithOidc() {
-    const result = await startOidc();
+    const result = await startOidc(oidcReturn(location.search));
     if ("error" in result) oidcError = result.error;
     else location.assign(result.url);
   }

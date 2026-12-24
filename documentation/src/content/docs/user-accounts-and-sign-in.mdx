@@ -32,9 +32,21 @@ Password sign-in is limited to 5 sign-in attempts per minute for each client add
 
 With [single sign-on](/single-sign-on/) configured, set `PASSWORD_LOGIN=false` to make the provider the only way in. If you turn off password sign-in and configure no provider, nobody can sign in, and the server logs a warning at start.
 
+## Sessions
+
+A session ends at the first of two limits: after 8 hours without activity, or 7 days after you signed in. Activity never extends the second one. Each person can change both on the [Settings](/settings/#session) page.
+
+Activity is what you do in the app: a click, a key, a scroll, a touch. Filling in a long form counts, and activity in one tab keeps the other tabs of the same browser signed in. What a page does by itself does not count.
+
+When a session ends, the pages left open go back to the sign-in page and show nothing of your accounts any more. Once you sign in again, with a password or single sign-on, you are back on the page you left.
+
+:::note
+When you update from a version without these limits, they also apply to the sessions already open, so many people have to sign in again once.
+:::
+
 ## Language and preferences
 
-Each person chooses their language and a few preferences, and changes their password, on the [Settings](/settings/) page.
+Each person chooses their language and a few preferences, changes their password and sets the length of their sessions on the [Settings](/settings/) page.
 
 ## Workspaces
 

@@ -1039,5 +1039,19 @@
   "flow_drill_summary_drawn": "Puisé dans l'épargne : {amount}.",
   "flow_drill_summary_top": "Première catégorie de dépenses : {name} ({share}).",
   "flow_drill_summary_top_income": "Première catégorie de recettes : {name} ({share}).",
-  "flow_drill_summary_none": "Aucune opération."
+  "flow_drill_summary_none": "Aucune opération.",
+  "session_title": "Session",
+  "session_idle": "Déconnexion après inactivité",
+  "session_max": "Durée maximale de la session",
+  "session_15m": "15 minutes",
+  "session_1h": "1 heure",
+  "session_8h": "8 heures",
+  "session_never": "Jamais",
+  "session_1d": "1 jour",
+  "session_7d": "7 jours",
+  "session_30d": "30 jours",
+  "session_confirm": "Confirmer",
+  "session_cancel": "Annuler",
+  "session_sign_in_again": "Reconnectez-vous pour allonger cette durée.",
+  "session_sign_in_again_button": "Se reconnecter"
 }

@@ -1,11 +1,11 @@
 ---
 title: Settings
-description: Your language and preferences, your workspaces, your password and the version.
+description: Your language and preferences, your workspaces, your password and session, and the version.
 sidebar:
   order: 4.5
 ---
 
-The **Settings** page holds what belongs to you: your language and preferences, your workspaces, your password and the version of the app. Open it with **Settings** at the bottom of the menu on the left (on a narrow screen, select **Menu** in the bar at the bottom, then **Settings**), or go to `/settings`.
+The **Settings** page holds what belongs to you: your language and preferences, your workspaces, your password and session, and the version of the app. Open it with **Settings** at the bottom of the menu on the left (on a narrow screen, select **Menu** in the bar at the bottom, then **Settings**), or go to `/settings`.
 
 It is split in four sections, each with its own address:
 
@@ -13,7 +13,7 @@ It is split in four sections, each with its own address:
 | --- | --- | --- |
 | **Preferences** | `/settings/preferences` | Language and switches |
 | **Workspaces** | `/settings/workspaces` | Your [workspaces](/workspaces/#manage-your-workspaces) |
-| **Security** | `/settings/security` | Your email address and password |
+| **Security** | `/settings/security` | Your email address, password and session |
 | **About** | `/settings/about` | The version |
 
 On a computer the list of sections stays on the left, and `/settings` shows your preferences. On a phone `/settings` shows the list; select a section to open it, and **‹ Settings** to come back. The former addresses `/profile` and `/workspaces` lead to the matching sections.
@@ -39,6 +39,19 @@ Each switch can be reached and flipped with the keyboard.
 The section shows the email address you are signed in with. To change your password, type the current one, then the new one (10 to 128 characters). Tick **Sign out my other sessions** to close the sessions open on your other devices.
 
 If you only sign in with [single sign-on](/single-sign-on/), you have no password here: the section says so and shows no form. An administrator can [give you one](/operations/#reset-a-password), and the form then appears.
+
+### Session
+
+Two settings say how long you stay signed in. They apply to all your sessions, on every device.
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| **Sign out after inactivity** | 15 minutes, 1 hour, 8 hours, Never | 8 hours |
+| **Maximum session length** | 1 day, 7 days, 30 days | 7 days |
+
+A shorter value is saved at once, and can sign you out on the spot. For a longer one, type your current password and select **Confirm**. After too many wrong passwords you have to wait a few minutes. If you have no password, or password sign-in is turned off, you must have signed in less than 10 minutes ago: otherwise the section offers to sign in again.
+
+See [Sessions](/user-accounts-and-sign-in/#sessions) for what counts as activity and what happens when a session ends.
 
 ## About
 
