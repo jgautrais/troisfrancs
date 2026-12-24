@@ -51,7 +51,7 @@ async function apiPayee(page: Page, workspaceId: string, name: string): Promise<
 async function apiOperation(
   page: Page,
   workspaceId: string,
-  row: { accountId: string; amount: number; payeeId?: string; description?: string; date?: string },
+  row: { accountId: string; amount: number; payeeId?: string; description?: string; date?: string; repeat?: { frequency: string; interval: number; occurrences: number } },
 ): Promise<string> {
   const res = await page.request.post(`/api/workspaces/${workspaceId}/operations`, {
     data: { date: day(-1), cleared: false, ...row },
@@ -197,6 +197,76 @@ test.describe.serial("the payees page and the payee on transactions", () => {
     const ops = (await (await page.request.get(`/api/workspaces/${workspaceId}/operations?page=1&pageSize=50`)).json()).operations as { description: string | null; payeeName: string | null }[];
     expect(ops.find((o) => o.description === "Ghost")).toMatchObject({ payeeName: null });
   });
+});
+
+test("a payee that a recurrence without description needs is not deleted, and the window says what to do", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Rita Repeat", "rita@example.com");
+  await addAccount(page, "Main");
+  const accountId = await firstAccountId(page, workspaceId);
+  const landlord = await apiPayee(page, workspaceId, "Landlord");
+  const api = `/api/workspaces/${workspaceId}`;
+  const weekly = (date: string) =>
+    apiOperation(page, workspaceId, { accountId, amount: -500, payeeId: landlord, date, repeat: { frequency: "week", interval: 1, occurrences: 4 } });
+  const schedules = async () =>
+    (await (await page.request.get(`${api}/schedules?today=${day()}`)).json()) as { id: string; description: string | null; payeeId: string | null; nextDate: string | null }[];
+  const describe = async (id: string) => {
+    const res = await page.request.patch(`${api}/schedules/${id}`, { data: { description: "Rent", today: day() }, headers: fromApp(page) });
+    expect(res.status()).toBe(200);
+  };
+  const openDeletion = async (on: Page, button: string, title: string) => {
+    await on.goto(`/w/${workspaceId}/payees?p=${landlord}`);
+    await detail(on).getByRole("button", { name: button, exact: true }).click();
+    const confirm = on.getByRole("dialog", { name: title });
+    await confirm.getByRole("button", { name: button, exact: true }).click();
+    return confirm;
+  };
+  const refusal =
+    "At least one recurrence without a description uses this payee. Give each one a description or another payee, or delete those that have ended.";
+
+  await weekly(day(1));
+  const [rule] = await schedules();
+  const confirm = await openDeletion(page, "Delete", "Delete “Landlord”?");
+  await expect(confirm.getByRole("alert")).toHaveText(refusal);
+  await expect(confirm).not.toContainText("no longer have a payee");
+  await expect(confirm).not.toContainText("as their description");
+  await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+  await expect(confirm.getByRole("button", { name: "Close" })).toBeFocused();
+  expect(await schedules()).toMatchObject([{ id: rule.id, description: null, payeeId: landlord }]);
+  const ops = (await (await page.request.get(`${api}/operations?page=1&pageSize=50`)).json()).operations as { payeeName: string | null }[];
+  expect(ops.map((o) => o.payeeName)).toEqual(Array(4).fill("Landlord"));
+
+  // Closing gives the focus back, and the window starts over when opened again.
+  await confirm.getByRole("button", { name: "Close" }).click();
+  await expect(confirm).toBeHidden();
+  const opener = detail(page).getByRole("button", { name: "Delete", exact: true });
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(confirm).toContainText("4 transactions will no longer have a payee.");
+  await expect(confirm.getByRole("alert")).toHaveCount(0);
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  const french = await browser.newContext({ baseURL: base, locale: "fr-FR", storageState: await context.storageState(), extraHTTPHeaders: clientAddress() });
+  const inFrench = await openDeletion(await french.newPage(), "Supprimer", "Supprimer « Landlord » ?");
+  await expect(inFrench.getByRole("alert")).toHaveText(
+    "Au moins une récurrence sans libellé utilise ce bénéficiaire. Donnez à chacune un libellé ou un autre bénéficiaire, ou supprimez celles qui sont terminées.",
+  );
+  await expect(inFrench).not.toContainText("de bénéficiaire.");
+  await expect(inFrench.getByRole("button", { name: "Fermer" })).toBeFocused();
+  await french.close();
+
+  // A second recurrence, already under way: editing it leaves its past part ended and still without a description.
+  await weekly(day(-10));
+  await describe(rule.id);
+  const started = (await schedules()).find((s) => s.description === null)!;
+  await describe(started.id);
+  const past = (await schedules()).filter((s) => s.description === null);
+  expect(past).toMatchObject([{ id: started.id, nextDate: null }]);
+  await expect((await openDeletion(page, "Delete", "Delete “Landlord”?")).getByRole("alert")).toHaveText(refusal);
+  expect((await page.request.delete(`${api}/schedules/${past[0].id}?today=${day()}`, { headers: fromApp(page) })).status()).toBe(200);
+  await expect(await openDeletion(page, "Delete", "Delete “Landlord”?")).toBeHidden();
+  await expect(payeeRow(page, "Landlord")).toHaveCount(0);
+  await context.close();
 });
 
 test("a user sees no payee of another user, in the page, the selector or the API", async ({ browser }) => {

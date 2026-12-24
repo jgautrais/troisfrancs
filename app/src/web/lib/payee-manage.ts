@@ -91,6 +91,8 @@ export function payeeErrorKey(code: string): string {
       return "payee_error_limit";
     case "payee_not_found":
       return "payee_error_gone";
+    case "payee_used_by_schedule":
+      return "payee_error_schedule";
     default:
       return "payee_error_generic";
   }

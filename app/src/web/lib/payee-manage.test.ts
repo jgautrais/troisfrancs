@@ -108,6 +108,7 @@ describe("plural and errors", () => {
     expect(payeeErrorKey("invalid_name")).toBe("payee_error_too_long");
     expect(payeeErrorKey("limit_reached")).toBe("payee_error_limit");
     expect(payeeErrorKey("payee_not_found")).toBe("payee_error_gone");
+    expect(payeeErrorKey("payee_used_by_schedule")).toBe("payee_error_schedule");
     expect(payeeErrorKey("network")).toBe("payee_error_generic");
   });
 });
