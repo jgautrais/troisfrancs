@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator } from "@playwright/test";
-import { barWorkspace, workspaceSheet } from "./navigation";
+import { barWorkspace, sideMenu, workspaceSheet } from "./navigation";
 
 // Layout on a phone (390 px wide): the page never scrolls sideways, even with a long user name and the four cells of
 // the bottom bar. Runs after auth.e2e.ts (sign-up is open on `web-open`); keep it short (see profile.e2e.ts).
@@ -266,10 +266,178 @@ test("on a 390 px screen the Summary shows three months and the Total, with stic
   // The name button of a category covers its cell: 44 px wide and high (DESIGN.md, Summary on a phone).
   for (const s of sizes.filter((x) => x.what.startsWith("BUTTON"))) expect(s.w >= 44 && s.h >= 44, JSON.stringify(s)).toBe(true);
   for (const s of sizes.filter((x) => !x.what.startsWith("BUTTON"))) expect(s.h >= 44, JSON.stringify(s)).toBe(true);
+  await context.close();
+});
 
-  // Above the breakpoint nothing moves: the table starts at the left edge.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBe(0);
+// Above the phone width: the Total stays pinned when the table does not fit, a whole number of months shows between the
+// names and it, the current month and the next one among them. The dates follow the day the test runs.
+test("on a wider screen too narrow for it, the Summary pins the Total and opens on a whole number of months", async ({ browser }: { browser: Browser }) => {
+  test.setTimeout(120_000 * slow);
+  const context = await browser.newContext({ baseURL: base, locale: "en", viewport: { width: 1280, height: 800 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.204" } });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await page.getByLabel("Display name").fill("Wanda Wide");
+  await page.getByLabel("Email").fill("wanda-wide@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await page.waitForLoadState("networkidle");
+  const home = new URL(page.url()).pathname;
+  const headers = { origin: new URL(page.url()).origin };
+  const api = `/api/workspaces/${home.split("/").pop()}`;
+  const accountId = (await (await page.request.post(`${api}/accounts`, { data: { name: "Main", currency: "EUR", openingBalance: 0 }, headers })).json()).id;
+  const year = new Date().getFullYear();
+  const month = new Date().getMonth();
+  const categoryId = (await (await page.request.post(`${api}/categories`, { data: { name: "Housing", swatch: "blue" }, headers })).json()).id;
+  const subcategoryId = (await (await page.request.post(`${api}/categories/${categoryId}/subcategories`, { data: { name: "Rent and the charges of the building" }, headers })).json()).id;
+  const dates = [...Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}-01`), `${year - 1}-06-01`, `${year + 1}-06-01`];
+  for (const date of dates) {
+    const res = await page.request.post(`${api}/operations`, { data: { accountId, amount: -1234500, date, description: "x", cleared: false, categoryId, subcategoryId }, headers });
+    expect(res.status()).toBe(201);
+  }
+  await page.reload();
+  const box = page.locator("[data-summary-table]");
+  await expect(box).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  const layout = () =>
+    box.evaluate((e) => {
+      const rect = (s: string) => e.querySelector(s)!.getBoundingClientRect();
+      const area = e.getBoundingClientRect();
+      const name = rect("thead th.sum-name");
+      const total = rect("thead th.sum-total");
+      const average = rect("thead th.sum-avg");
+      const months = [...e.querySelectorAll("thead th[data-col]")].map((th) => th.getBoundingClientRect());
+      const ink = (s: string) => getComputedStyle(e.querySelector(s)!).borderLeftColor;
+      return {
+        scrolls: e.scrollWidth > e.clientWidth,
+        scrollLeft: e.scrollLeft,
+        end: e.scrollWidth - e.clientWidth,
+        room: total.left - name.right,
+        widths: months.map((r) => r.width),
+        // Index of the months shown entirely between the names and the Total.
+        seen: months.flatMap((r, i) => (r.left >= name.right - 1 && r.right <= total.left + 1 ? [i] : [])),
+        firstGap: Math.min(...months.map((r) => Math.abs(r.left - name.right))),
+        lastGap: Math.abs(months[11].right - total.left),
+        totalFromRight: area.right - total.right,
+        average: average.width,
+        averageFromRight: area.right - average.right,
+        cues: ["data-before", "data-under", "data-after"].filter((a) => e.hasAttribute(a)),
+        totalRules: [ink("thead th.sum-total"), ink("tbody tr[data-row] td.sum-total"), ink("tr.sum-sechead td.sum-total"), ink("tr.sum-balance td.sum-total")],
+        // Painted above the pinned cells, or it would not be seen.
+        frameRule: getComputedStyle(e.parentElement!, "::after").content !== "none" && Number(getComputedStyle(e.parentElement!, "::after").zIndex) > Number(getComputedStyle(e.querySelector("thead th.sum-total")!).zIndex),
+        ink: getComputedStyle(e.querySelector("thead th.sum-name")!).borderRightColor,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+  const scrollTo = async (x: number) => {
+    await box.evaluate((e, left) => { e.scrollLeft = left; }, x);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return layout();
+  };
+  const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), `${what}: ${a} / ${b}`).toBeLessThanOrEqual(1);
+  const expectWhole = (l: Awaited<ReturnType<typeof layout>>, what: string) => {
+    for (const w of l.widths) near(w, l.widths[0], `${what}, equal months`);
+    near(l.room, Math.round(l.room / l.widths[0]) * l.widths[0], `${what}, whole months`);
+    expect(l.seen.length, `${what}, months in view`).toBe(Math.round(l.room / l.widths[0]));
+    near(l.firstGap, 0, `${what}, a month starts at the names`);
+  };
+  const resize = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+
+  for (const width of [800, 1024, 1280]) {
+    await resize(width);
+    await expect.poll(async () => (await layout()).scrolls, `${width}: scrolls`).toBe(true);
+    const opened = await layout();
+    const what = `${width}px ${JSON.stringify(opened)}`;
+    expectWhole(opened, what);
+    near(opened.totalFromRight, 0, `${what}, Total pinned`);
+    expect(opened.seen, what).toContain(month);
+    expect(opened.seen, what).toContain(Math.min(month + 1, 11));
+    expect(opened.pageOverflow, what).toBeLessThanOrEqual(0);
+
+    const start = await scrollTo(0);
+    near(start.totalFromRight, 0, `${what}, Total pinned at the start`);
+    expect(start.cues, what).toEqual(["data-under"]);
+    expect(start.frameRule, what).toBe(false);
+    for (const rule of start.totalRules.filter((_, i) => i !== 2)) expect(rule, what).not.toBe(opened.totalRules[2]);
+    expect(start.totalRules[2], `${what}, the section head draws the rule too`).toBe(start.totalRules[0]);
+
+    const end = await scrollTo(100_000);
+    near(end.averageFromRight, 0, `${what}, Average reached`);
+    near(end.totalFromRight, end.average, `${what}, Total before the Average`);
+    near(end.lastGap, 0, `${what}, December beside the Total`);
+    expect(end.cues, what).toEqual(["data-before"]);
+    expect(end.frameRule, what).toBe(false);
+
+    // Only the Average is left beyond the edge: the rule of the frame, not the one of the Total.
+    const almost = await scrollTo(end.end - end.average / 2);
+    near(almost.totalFromRight, end.average / 2, `${what}, half of the Average shows past the Total`);
+    expect(almost.cues, what).toEqual(["data-before", "data-after"]);
+    expect(almost.frameRule, what).toBe(true);
+  }
+
+  // Unfolding a category keeps the months in view; a whole number still fits.
+  await resize(1024);
+  const before = await scrollTo(0);
+  await scrollTo(before.widths[0] * 2);
+  await box.getByRole("button", { name: "Expand Housing" }).click();
+  await expect(box.locator("tr.sum-sub")).toHaveCount(1);
+  const unfolded = await layout();
+  expect(unfolded.seen[0]).toBe(2);
+  expectWhole(unfolded, "unfolded");
+
+  // Folding the side menu widens the box: placed again.
+  await resize(1280);
+  await sideMenu(page).getByRole("button", { name: "Collapse the menu" }).click();
+  await expect.poll(async () => (await layout()).seen).toContain(month);
+  await expect.poll(async () => { const l = await layout(); return Math.abs(l.room - Math.round(l.room / l.widths[0]) * l.widths[0]); }).toBeLessThanOrEqual(1);
+  await sideMenu(page).getByRole("button", { name: "Expand the menu" }).click();
+
+  // Keyboard: a month link or flow icon reached with Tab is never left beneath the pinned columns, both ways.
+  await resize(1024);
+  await scrollTo(100_000);
+  await box.locator("thead th[data-col] a").first().focus();
+  const focused = () =>
+    box.evaluate((e) => {
+      const t = document.activeElement!;
+      if (!e.contains(t) || t.closest(".sum-name, .sum-total, .sum-avg")) return "pinned or outside";
+      const r = t.closest("th, td")!.getBoundingClientRect();
+      const left = e.querySelector("thead th.sum-name")!.getBoundingClientRect().right;
+      const right = e.querySelector("thead th.sum-total")!.getBoundingClientRect().left;
+      return r.left >= left - 1 && r.right <= right + 1 ? "clear" : `hidden ${t.outerHTML.slice(0, 80)} ${r.left}-${r.right} in ${left}-${right}`;
+    });
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press(key);
+      await expect.poll(focused).not.toContain("hidden");
+    }
+  }
+
+  // A past year opens on its last months, the Average still beyond the edge; a future one on its first.
+  await page.goto(`${home}?period=${year - 1}`);
+  await expect(box.locator(`th[data-col="${year - 1}-12"]`)).toBeVisible();
+  await expect.poll(async () => (await layout()).lastGap).toBeLessThanOrEqual(1);
+  const past = await layout();
+  expectWhole(past, "past year");
+  expect(past.cues).toEqual(["data-before", "data-after"]);
+  await page.goto(`${home}?period=${year + 1}`);
+  await expect(box.locator(`th[data-col="${year + 1}-01"]`)).toBeVisible();
+  await expect.poll(async () => (await layout()).cues).toEqual(["data-under"]);
+  expect((await layout()).scrollLeft).toBe(0);
+
+  // Wide enough: everything shows, nothing is pinned over anything and no rule is drawn.
+  await resize(1920);
+  await expect.poll(async () => (await layout()).scrolls).toBe(false);
+  const wide = await layout();
+  expect(wide.cues).toEqual([]);
+  expect(wide.frameRule).toBe(false);
+  expect(wide.pageOverflow).toBeLessThanOrEqual(0);
+  near(wide.averageFromRight, 0, "Average at the edge");
+  near(wide.totalFromRight, wide.average, "Total before the Average");
+  await expect(box.locator("table[data-scrolls]")).toHaveCount(0);
   await context.close();
 });
 

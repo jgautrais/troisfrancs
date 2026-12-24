@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { averageMinor, buildSummary, defaultWindow, formatUnits, monthState, monthsBeyondHorizon, monthsOfYear, scrollEdges, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
+import { averageMinor, buildSummary, defaultWindow, fitMonths, formatUnits, openingMonth, revealDelta, scrollCues, monthState, monthsBeyondHorizon, monthsOfYear, toUnits, type SummaryApiRow, type SummaryTransferRow } from "./summary-table";
 import type { CategoryNode } from "./category-manage";
 
 const months = monthsOfYear(2026);
@@ -209,12 +209,54 @@ test("transfer sums refuse to leave the safe integer range", () => {
   expect(() => buildSummary([], tree, months, [move(1, "a2", Number.MAX_SAFE_INTEGER), move(1, "a3", 1)], accounts)).toThrow(RangeError);
 });
 
-test("scrollEdges: nothing hidden when the table fits, the right edge at the start, both in the middle, the left at the end", () => {
-  expect(scrollEdges(0, 768, 768)).toEqual({ before: false, after: false });
-  expect(scrollEdges(0, 1241, 768)).toEqual({ before: false, after: true });
-  expect(scrollEdges(200, 1241, 768)).toEqual({ before: true, after: true });
-  expect(scrollEdges(473, 1241, 768)).toEqual({ before: true, after: false });
-  expect(scrollEdges(0, 769, 768)).toEqual({ before: false, after: false });
+test("openingMonth: the smallest scroll that shows the current month and the next one", () => {
+  expect(openingMonth(months, "2026-03-10", 6)).toBe(0); // March already shows from January
+  expect(openingMonth(months, "2026-05-10", 6)).toBe(0); // June is the sixth
+  expect(openingMonth(months, "2026-06-10", 6)).toBe(1); // July comes in
+  expect(openingMonth(months, "2026-10-10", 6)).toBe(5);
+});
+
+test("openingMonth: the current month last in the period ends the view; with room for one month, it shows the current one", () => {
+  expect(openingMonth(months, "2026-12-31", 6)).toBe(6);
+  expect(openingMonth(rolling("2026-06"), "2026-06-15", 5)).toBe(7);
+  expect(openingMonth(months, "2026-04-10", 1)).toBe(3);
+});
+
+test("openingMonth: a past period opens on its last months, a future one on its first", () => {
+  expect(openingMonth(monthsOfYear(2025), "2026-06-15", 7)).toBe(5);
+  expect(openingMonth(monthsOfYear(2027), "2026-06-15", 7)).toBe(0);
+  expect(openingMonth(months, "2026-06-15", 12)).toBe(0);
+});
+
+test("fitMonths: a whole number of months fills the room, never narrower than the natural width", () => {
+  expect(fitMonths(700, 96, 12)).toEqual({ count: 7, width: 100 });
+  expect(fitMonths(672, 96, 12)).toEqual({ count: 7, width: 96 });
+  expect(fitMonths(671, 96, 12)).toEqual({ count: 6, width: 111.828125 }); // rounded down to 1/64 px
+  expect(fitMonths(80, 96, 12)).toEqual({ count: 1, width: 96 });
+  expect(fitMonths(1200, 96, 12)).toEqual({ count: 12, width: 100 });
+});
+
+// A 768px box, a table of 1241px whose last column (the Average, 90px) sits after the pinned Total.
+test("scrollCues: nothing when everything fits", () => {
+  expect(scrollCues(0, 768, 768, 90)).toEqual({ before: false, under: false, after: false });
+  expect(scrollCues(0, 769, 768, 90)).toEqual({ before: false, under: false, after: false });
+});
+
+test("scrollCues: months under the Total, then only the Average beyond the edge, never both", () => {
+  expect(scrollCues(0, 1241, 768, 90)).toEqual({ before: false, under: true, after: false });
+  expect(scrollCues(200, 1241, 768, 90)).toEqual({ before: true, under: true, after: false });
+  expect(scrollCues(383, 1241, 768, 90)).toEqual({ before: true, under: false, after: true });
+  // A browser that keeps whole pixels scrolls a little short of the last month: still no month under the Total.
+  expect(scrollCues(138, 1139, 924, 75.8)).toEqual({ before: true, under: false, after: true });
+  expect(scrollCues(430, 1241, 768, 90)).toEqual({ before: true, under: false, after: true });
+  expect(scrollCues(473, 1241, 768, 90)).toEqual({ before: true, under: false, after: false });
+});
+
+test("revealDelta: how far to scroll so an element clears the pinned columns", () => {
+  expect(revealDelta(300, 360, 200, 600)).toBe(0);
+  expect(revealDelta(150, 210, 200, 600)).toBe(-50);
+  expect(revealDelta(570, 630, 200, 600)).toBe(30);
+  expect(revealDelta(150, 700, 200, 600)).toBe(-50); // wider than the room: its start first
 });
 
 test("a cell with an estimated operation is marked; the mark climbs to its parent row, the Total, the Average, the section total and the balance", () => {

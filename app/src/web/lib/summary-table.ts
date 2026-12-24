@@ -103,11 +103,44 @@ export function defaultWindow(months: readonly string[], today: string, size = 3
 }
 
 /**
- * Which edges of a horizontally scrolling box hide content: `before` when it was scrolled away from the start,
- * `after` when more lies beyond the right edge (a pixel of slack absorbs sub-pixel rounding). Both false when everything fits.
+ * Index of the month a table that does not fit opens on, with room for `count` months between the pinned columns: the
+ * smallest scroll that shows the current month and the next one. A past period shows its last months, a future one its first.
  */
-export function scrollEdges(scrollLeft: number, scrollWidth: number, clientWidth: number): { before: boolean; after: boolean } {
-  return { before: scrollLeft > 1, after: scrollWidth - clientWidth - scrollLeft > 1 };
+export function openingMonth(months: readonly string[], today: string, count: number): number {
+  const last = Math.max(0, months.length - count);
+  const now = today.slice(0, 7);
+  const at = months.indexOf(now);
+  if (at < 0) return months.length > 0 && now < months[0] ? 0 : last;
+  const next = Math.min(at + 1, months.length - 1);
+  // With room for one month only, the current one wins over the next.
+  return Math.min(Math.max(next - count + 1, 0), at, last);
+}
+
+/**
+ * How many months show in `room` pixels and how wide each is, so that a whole number fills it: never narrower than
+ * `natural`, the width the figures need. Rounded down to the layout unit of the browsers (1/64 px).
+ */
+export function fitMonths(room: number, natural: number, months: number): { count: number; width: number } {
+  const count = Math.min(Math.max(Math.floor(room / natural), 1), months);
+  return { count, width: Math.max(natural, Math.floor((room / count) * 64) / 64) };
+}
+
+/**
+ * What a horizontally scrolling table hides (a pixel or two of slack absorbs the rounding of the browsers): `before` when it was scrolled
+ * away from the start; `under` while months lie beneath the pinned Total; `after` when only what follows the Total,
+ * `trailing` pixels wide, is still beyond the right edge. `under` and `after` are never both true.
+ */
+export function scrollCues(scrollLeft: number, scrollWidth: number, clientWidth: number, trailing: number): { before: boolean; under: boolean; after: boolean } {
+  const remaining = scrollWidth - clientWidth - scrollLeft;
+  const under = remaining > trailing + 2;
+  return { before: scrollLeft > 1, under, after: !under && remaining > 1 };
+}
+
+/** How far to scroll so that an element spanning `left` to `right` shows between `from` and `to`; 0 when it already does. */
+export function revealDelta(left: number, right: number, from: number, to: number): number {
+  if (left < from) return left - from;
+  if (right > to) return Math.min(right - to, left - from);
+  return 0;
 }
 
 /** Past, current or future month, from the day of the browser (never the server's). */

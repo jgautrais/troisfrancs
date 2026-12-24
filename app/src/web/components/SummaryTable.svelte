@@ -20,10 +20,13 @@
     averageMinor,
     buildSummary,
     defaultWindow,
+    fitMonths,
     formatUnits,
     monthState,
     monthsBeyondHorizon,
-    scrollEdges,
+    openingMonth,
+    revealDelta,
+    scrollCues,
     toUnits,
     type Line,
     type SummaryRowView,
@@ -186,38 +189,111 @@
   const partial = $derived(new Set(monthsBeyondHorizon(months, horizon)));
   const toggle = (k: string) => (open = { ...open, [k]: !open[k] });
 
-  /** On a phone the container opens on the default window of three months (the Total stays pinned); desktop shows it all when the page is wide enough, else it scrolls and says so (`data-before`, `data-after`). */
+  /**
+   * The table scrolls in its box when it does not fit, the Total pinned on the right. On a phone the widths are those of
+   * the style sheet and it opens on three months. Above, the script widens the months so that a whole number of them
+   * fills the room between the names and the Total (`data-scrolls`, `--sum-month`), and opens on the current month.
+   * `data-before`, `data-under`, `data-after` draw the rules on the hidden edges.
+   */
   let scroller = $state<HTMLElement>();
   const windowStart = $derived(defaultWindow(months, today));
+  /** Measures the columns again after the content of the table changed. */
+  let refit: () => void = () => {};
   $effect(() => {
     const box = scroller;
-    const first = box?.querySelector<HTMLElement>(`th[data-col="${months[windowStart]}"]`);
-    const name = box?.querySelector<HTMLElement>("thead th.sum-name");
-    if (!box || !first || !name) return;
-    // Placed once the layout is known (the container's width comes from container queries), then when its width changes.
-    let lastWidth = -1;
-    const place = () => {
-      if (box.clientWidth === lastWidth) return;
-      lastWidth = box.clientWidth;
-      const phone = matchMedia("(max-width: 760px)").matches;
-      box.scrollLeft = phone ? first.getBoundingClientRect().left - name.getBoundingClientRect().right + box.scrollLeft : 0;
+    const columns = months;
+    const now = today;
+    const phoneStart = windowStart;
+    const table = box?.querySelector<HTMLTableElement>("table");
+    const name = table?.querySelector<HTMLElement>("thead th.sum-name");
+    const total = table?.querySelector<HTMLElement>("thead th.sum-total");
+    const average = table?.querySelector<HTMLElement>("thead th.sum-avg");
+    const heads = columns.map((month) => table?.querySelector<HTMLElement>(`th[data-col="${month}"]`));
+    if (!box || !table || !name || !total || !average || !heads[0]) return;
+    const phone = matchMedia("(max-width: 760px)");
+    const width = (e: Element) => e.getBoundingClientRect().width;
+    /** Width given to each month and number of months in view; 0 when the style sheet alone decides. */
+    let month = 0;
+    let count = 0;
+
+    // The natural widths are read without ours, so the result only depends on the box and the figures: it cannot feed itself.
+    const fit = () => {
+      const left = box.scrollLeft;
+      const previous = month;
+      table.removeAttribute("data-scrolls");
+      table.style.removeProperty("--sum-month");
+      month = 0;
+      if (!phone.matches && box.scrollWidth > box.clientWidth) {
+        table.setAttribute("data-scrolls", "");
+        const natural = Math.max(...heads.map((th) => width(th!)));
+        const fitted = fitMonths(width(box) - width(name) - width(total), natural, columns.length);
+        month = fitted.width;
+        count = fitted.count;
+        table.style.setProperty("--sum-month", `${month}px`);
+      }
+      // Same months in view as before the measure.
+      box.scrollLeft = previous && month ? (left / previous) * month : left;
+    };
+    const open = () => {
+      const start = phone.matches ? phoneStart : month ? openingMonth(columns, now, count) : 0;
+      box.scrollLeft = heads[start]!.getBoundingClientRect().left - name.getBoundingClientRect().right + box.scrollLeft;
     };
     const mark = () => {
-      const edges = scrollEdges(box.scrollLeft, box.scrollWidth, box.clientWidth);
-      box.toggleAttribute("data-before", edges.before);
-      box.toggleAttribute("data-after", edges.after);
+      const cues = scrollCues(box.scrollLeft, box.scrollWidth, box.clientWidth, width(average));
+      box.toggleAttribute("data-before", cues.before);
+      box.toggleAttribute("data-under", cues.under);
+      box.toggleAttribute("data-after", cues.after);
     };
-    const watch = new ResizeObserver(() => {
-      place();
+
+    // Before the first paint, then whenever the width of the box changes.
+    let lastWidth = width(box);
+    let opened = 0;
+    const place = () => {
+      fit();
+      open();
+      opened = box.scrollLeft;
       mark();
+    };
+    place();
+    const watch = new ResizeObserver(() => {
+      if (width(box) !== lastWidth) {
+        lastWidth = width(box);
+        place();
+      } else mark();
     });
     watch.observe(box);
-    watch.observe(box.firstElementChild!);
+    watch.observe(table);
+    refit = () => {
+      fit();
+      mark();
+    };
+    // A font that arrives late changes the natural widths: open again, unless the person has scrolled since.
+    const fonts = () => (Math.abs(box.scrollLeft - opened) < 1 ? place() : refit());
+    document.fonts.addEventListener("loadingdone", fonts);
+    // Reached with the keyboard, a link must not stay beneath the pinned columns (a click must not move it).
+    const reveal = (event: FocusEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.matches(":focus-visible") || target.closest(".sum-name, .sum-total, .sum-avg")) return;
+      requestAnimationFrame(() => {
+        // The whole cell: the flow icon of a header leans into the next one.
+        const r = (target.closest("th, td") ?? target).getBoundingClientRect();
+        box.scrollLeft += revealDelta(r.left, r.right, name.getBoundingClientRect().right, total.getBoundingClientRect().left);
+      });
+    };
+    box.addEventListener("focusin", reveal);
     box.addEventListener("scroll", mark, { passive: true });
     return () => {
       watch.disconnect();
+      refit = () => {};
+      document.fonts.removeEventListener("loadingdone", fonts);
+      box.removeEventListener("focusin", reveal);
       box.removeEventListener("scroll", mark);
     };
+  });
+  // New figures, rows unfolded or another language: the natural widths may differ. The scroll is kept.
+  $effect(() => {
+    void [table, open, locale, partial];
+    untrack(() => refit());
   });
 </script>
 
@@ -324,7 +400,9 @@
           <tbody data-direction={section.direction}>
             <tr class="sum-sechead">
               <th scope="row" class="sum-name">{section.direction === "in" ? m.summary_income() : m.summary_expenses()}</th>
-              <td colspan={months.length + 2}></td>
+              <td colspan={months.length}></td>
+              <td class="sum-total"></td>
+              <td class="sum-avg"></td>
             </tr>
             {#each section.rows as row (key(section.direction, row))}
               {@const k = key(section.direction, row)}
@@ -368,7 +446,9 @@
           <tbody data-direction="transfer">
             <tr class="sum-sechead">
               <th scope="row" class="sum-name">{m.summary_transfers()}</th>
-              <td colspan={months.length + 2}></td>
+              <td colspan={months.length}></td>
+              <td class="sum-total"></td>
+              <td class="sum-avg"></td>
             </tr>
             {#each table.transfers.rows as row (row.accountId)}
               <tr data-row={`transfer:${row.accountId}`}>
@@ -398,7 +478,6 @@
     {#if horizon !== null && partial.size > 0}
       <p class="sum-horizon" data-note="horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
     {/if}
-    <p class="sum-hint" aria-hidden="true">{m.summary_scroll_hint()}</p>
     </div>
   {/if}
 </section>
