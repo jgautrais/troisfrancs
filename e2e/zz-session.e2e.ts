@@ -194,7 +194,7 @@ test("the screen for imposed limits, an ended session on saving, and a sign-in t
     await route.fulfill({ response, json: { ...body, session: { ...body.session, fixed: true } } });
   });
   await page.goto("/settings/security");
-  await expect(page.getByRole("definition")).toHaveText(["8 hours", "7 days"]);
+  await expect(page.getByRole("group", { name: "Session", exact: true }).getByRole("definition")).toHaveText(["8 hours", "7 days"]);
   await expect(page.locator("#session-idle, #session-max")).toHaveCount(0);
   await page.unroute("**/api/me");
 
@@ -263,6 +263,66 @@ test("typing in a form, without any other call to the server, keeps the session 
   await context.clock.fastForward("02:00:00");
   await expect(field).toHaveValue("123.45");
   expect(calls.filter((path) => path !== "/api/me/activity")).toEqual([]);
+  await context.close();
+});
+
+test("open sessions are listed, and the one signed out elsewhere lands on sign-in", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, email } = await start(browser);
+  // The same user on a phone, at an IPv6 address: the longest thing a row shows.
+  const phone = await browser.newContext({
+    baseURL: base,
+    locale: "en",
+    viewport: { width: 390, height: 844 },
+    extraHTTPHeaders: { "x-forwarded-for": "2001:db8:abcd:ef12:3456:789a:bcde:f012" },
+  });
+  const other = await phone.newPage();
+  await other.goto("/login");
+  await signIn(other, email);
+  await expect(other).toHaveURL(/\/w\/[0-9A-Za-z]{12}$/, { timeout: 15_000 * slow });
+  await other.goto("/settings/security");
+  const onPhone = other.getByRole("group", { name: "Open sessions" });
+  await expect(onPhone.getByRole("listitem")).toHaveCount(2);
+  await expect(onPhone.getByRole("listitem").first()).toContainText("This session");
+  await expect(onPhone.getByRole("listitem").first()).toContainText("2001:0db8:abcd:ef12:0000:0000:0000:0000");
+  expect(await other.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "sideways scroll").toBeLessThanOrEqual(0);
+  await other.waitForLoadState("networkidle");
+
+  await page.goto("/settings/security");
+  const panel = page.getByRole("group", { name: "Open sessions" });
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Chrome on Linux");
+  await expect(rows.first()).toContainText("This session");
+  await expect(rows.first().getByRole("button")).toHaveCount(0);
+  await expect(rows.nth(1)).not.toContainText("This session");
+  const everywhere = panel.getByRole("button", { name: "Sign out all other sessions" });
+  await expect(everywhere).toBeVisible();
+
+  // A third place, signed out on its own while the list still shows it.
+  const third = await browser.newContext({ baseURL: base, extraHTTPHeaders: { "x-forwarded-for": "203.0.113.250", origin: base } });
+  expect((await third.request.post("/api/auth/sign-in/email", { data: { email, password } })).ok()).toBe(true);
+  await page.reload();
+  await expect(rows).toHaveCount(3);
+  await page.waitForLoadState("networkidle");
+  expect((await third.request.post("/api/auth/sign-out", { data: {} })).ok()).toBe(true);
+  const gone = page.waitForResponse((response) => response.request().method() === "DELETE");
+  await panel.getByRole("button", { name: /203\.0\.113\.250/ }).click();
+  expect((await gone).status()).toBe(404);
+  await expect(rows).toHaveCount(2);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await third.close();
+
+  await panel.getByRole("button", { name: /^Sign out Chrome on Linux, 2001:0db8/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(everywhere).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Open sessions" })).toBeFocused();
+
+  // Its next request.
+  await other.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await expect(other.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await phone.close();
   await context.close();
 });
 

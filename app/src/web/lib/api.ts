@@ -1,5 +1,7 @@
 import type { Account, AccountWithBalances, CurrencyTotal } from "./accounts";
 import type { HomeOperation, Section } from "./dashboard";
+import { listFailure } from "./open-sessions";
+import type { OpenSession } from "../../shared/open-sessions";
 import type { SessionIdle, SessionMax, SessionStatus } from "../../shared/session-limits";
 import type { Preferences } from "./preferences";
 import { localToday } from "./today";
@@ -117,6 +119,29 @@ export async function saveSessionLimits(
 ): Promise<{ session: SessionStatus } | { code: string }> {
   const out = await workspaceCall("/api/me/session-limits", "POST", { ...patch, password });
   return out.ok ? { session: out.body } : { code: out.code };
+}
+
+/** The open sessions of the User; else whether the list is not offered here or could not be read. */
+export async function fetchOpenSessions(): Promise<{ sessions: OpenSession[] } | { failure: "absent" | "error" }> {
+  try {
+    const res = await apiFetch("/api/me/sessions");
+    if (!res.ok) return { failure: listFailure(res.status) };
+    return { sessions: (await res.json()).sessions };
+  } catch {
+    return { failure: "error" };
+  }
+}
+
+/** Null on success, else the error code. "session_not_found": it was closed or over already. */
+export async function closeSession(id: string): Promise<string | null> {
+  const out = await workspaceCall(`/api/me/sessions/${encodeURIComponent(id)}`, "DELETE");
+  return out.ok ? null : out.code;
+}
+
+/** Null on success, else the error code. */
+export async function closeOtherSessions(): Promise<string | null> {
+  const out = await workspaceCall("/api/me/sessions", "DELETE");
+  return out.ok ? null : out.code;
 }
 
 export const signUp = (input: { name: string; email: string; password: string }) =>

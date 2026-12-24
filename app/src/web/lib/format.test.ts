@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatAmount, formatDate } from "./format";
+import { formatAmount, formatDate, formatDateTime } from "./format";
 
 const nbsp = /[  ]/g;
 const norm = (s: string) => s.replace(nbsp, " ");
@@ -22,4 +22,12 @@ test("dates follow the order of the language, in UTC", () => {
 
 test("a date string is accepted", () => {
   expect(formatDate("2026-12-25", "fr")).toBe("25 déc. 2026");
+});
+
+test("an instant is told in figures, day first, on a 24-hour clock", () => {
+  const at = "2026-03-05T23:07:00.000Z";
+  for (const locale of ["en", "fr"] as const) {
+    expect(formatDateTime(at, locale, "UTC")).toBe("05/03/2026 23:07");
+    expect(formatDateTime(at, locale, "Europe/Paris")).toBe("06/03/2026 00:07");
+  }
 });

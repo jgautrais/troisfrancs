@@ -2,6 +2,7 @@
   import { m } from "../paraglide/messages";
   import { changePassword, type CurrentUser, type ErrorKey } from "../lib/api";
   import type { SessionStatus } from "../../shared/session-limits";
+  import OpenSessions from "../components/OpenSessions.svelte";
   import SessionLimits from "../components/SessionLimits.svelte";
 
   let { user, session, onsession, onsigninagain }: {
@@ -17,6 +18,8 @@
   let error = $state<ErrorKey | null>(null);
   let done = $state(false);
   let busy = $state(false);
+  /** Password changes made here: each one can close sessions. */
+  let passwordChanges = $state(0);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -29,6 +32,7 @@
     }
     if (!error) {
       done = true;
+      passwordChanges++;
       current = "";
       next = "";
     }
@@ -62,3 +66,5 @@
 {/if}
 
 <SessionLimits {session} {onsession} {onsigninagain} />
+
+<OpenSessions {session} {passwordChanges} />

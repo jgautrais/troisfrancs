@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   lengthensSession,
   SESSION_IDLE_MS,
@@ -7,7 +7,9 @@ import {
   type SessionLimits,
   type SessionMax,
 } from "../shared/session-limits";
+import type { OpenSession } from "../shared/open-sessions";
 import type { Auth } from "./auth";
+import { describeClient } from "./client-software";
 import type { Database } from "./db";
 import { account, session, user } from "./db/schema";
 import { readPreferences } from "./preferences";
@@ -211,7 +213,70 @@ export function createSessions({ database, auth, rateLimitStore, passwordLogin, 
     return { ok: true, session: await status({ ...of, limits: outcome }) };
   }
 
-  return { current, status, recordActivity, changeLimits, hasPassword };
+  /** The open sessions of the signed-in User, this one first, then by last activity. Never their token. */
+  async function list(of: CurrentSession): Promise<OpenSession[]> {
+    const rows = await database.db
+      .select({
+        id: session.id,
+        userAgent: session.userAgent,
+        ipAddress: session.ipAddress,
+        createdAt: session.createdAt,
+        lastActivityAt: session.lastActivityAt,
+      })
+      .from(session)
+      .where(and(eq(session.userId, of.user.id), ...live(of.limits, new Date())))
+      .orderBy(desc(sql`${session.id} = ${of.id}`), desc(session.lastActivityAt), desc(session.createdAt));
+    return rows.map(({ id, userAgent, ipAddress, createdAt, lastActivityAt }) => ({
+      id,
+      current: id === of.id,
+      ...describeClient(userAgent),
+      ipAddress: ipAddress || null,
+      createdAt: createdAt.toISOString(),
+      lastActivityAt: lastActivityAt.toISOString(),
+    }));
+  }
+
+  type Transaction = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
+
+  /**
+   * Runs `work` with the user row locked, once the session of the caller is seen to be still alive: one just closed
+   * closes nothing, and two cannot close each other at once. Null when it is over.
+   */
+  function whileSignedIn<T>(of: CurrentSession, work: (tx: Transaction, limits: SessionLimits) => Promise<T>): Promise<T | null> {
+    return database.db.transaction(async (tx) => {
+      const [owner] = await tx.select({ preferences: user.preferences }).from(user).where(eq(user.id, of.user.id)).for("update");
+      if (!owner) return null;
+      const limits = limitsFor(owner.preferences, imposed);
+      const [alive] = await tx
+        .select({ id: session.id })
+        .from(session)
+        .where(and(eq(session.id, of.id), ...live(limits, new Date())));
+      return alive ? work(tx, limits) : null;
+    });
+  }
+
+  /** Closes another open session of the signed-in User. */
+  async function close(of: CurrentSession, id: string) {
+    const outcome = await whileSignedIn(of, async (tx, limits) => {
+      const closed = await tx
+        .delete(session)
+        .where(and(eq(session.id, id), ne(session.id, of.id), eq(session.userId, of.user.id), ...live(limits, new Date())))
+        .returning({ id: session.id });
+      return closed.length > 0 ? ("closed" as const) : ("not_found" as const);
+    });
+    return outcome ?? "unauthorized";
+  }
+
+  /** Closes every session of the signed-in User but this one; false when this one is over. */
+  async function closeOthers(of: CurrentSession) {
+    const outcome = await whileSignedIn(of, async (tx) => {
+      await tx.delete(session).where(and(eq(session.userId, of.user.id), ne(session.id, of.id)));
+      return true;
+    });
+    return outcome !== null;
+  }
+
+  return { current, status, recordActivity, changeLimits, hasPassword, list, close, closeOthers };
 }
 
 export type Sessions = ReturnType<typeof createSessions>;

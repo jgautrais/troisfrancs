@@ -1053,5 +1053,18 @@
   "session_confirm": "Confirmer",
   "session_cancel": "Annuler",
   "session_sign_in_again": "Reconnectez-vous pour allonger cette durée.",
-  "session_sign_in_again_button": "Se reconnecter"
+  "session_sign_in_again_button": "Se reconnecter",
+  "open_sessions_title": "Sessions ouvertes",
+  "open_sessions_current": "Session en cours",
+  "open_sessions_device": "{browser} sur {os}",
+  "open_sessions_unknown_system": "{browser}, système inconnu",
+  "open_sessions_unknown_browser": "Navigateur inconnu sur {os}",
+  "open_sessions_unknown": "Appareil inconnu",
+  "open_sessions_signed_in": "Connexion",
+  "open_sessions_last_activity": "Dernière activité",
+  "open_sessions_ip": "Adresse IP",
+  "open_sessions_ip_unknown": "Inconnue",
+  "open_sessions_close": "Déconnecter",
+  "open_sessions_close_named": "Déconnecter {device}, {address}, connexion le {date}",
+  "open_sessions_close_others": "Déconnecter toutes les autres sessions"
 }

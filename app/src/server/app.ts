@@ -215,6 +215,32 @@ export function createApp(options: AppOptions) {
     return c.json({ error: out.error }, out.status);
   });
 
+  // The open sessions, by id: the routes of the auth library answer with their tokens.
+  app.get("/api/me/sessions", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    return c.json({ sessions: await sessions.list(current) });
+  });
+
+  app.delete("/api/me/sessions/:id", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    const id = c.req.param("id");
+    // Signing out is what ends this one.
+    if (id === current.id) return c.json({ error: "current_session" }, 409);
+    const outcome = await sessions.close(current, id);
+    if (outcome === "unauthorized") return c.json({ error: "unauthorized" }, 401);
+    if (outcome === "not_found") return c.json({ error: "session_not_found" }, 404);
+    return c.json({ ok: true });
+  });
+
+  app.delete("/api/me/sessions", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    if (!(await sessions.closeOthers(current))) return c.json({ error: "unauthorized" }, 401);
+    return c.json({ ok: true });
+  });
+
   app.get("/api/me/newer-release", async (c) => {
     const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);

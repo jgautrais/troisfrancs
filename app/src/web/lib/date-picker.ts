@@ -76,7 +76,7 @@ export function moveDay(iso: string, key: string, shift: boolean, min?: string, 
   return clampDay(next, min, max);
 }
 
-const intlLocale = (locale: Locale) => (locale === "en" ? "en-GB" : locale);
+export const intlLocale = (locale: Locale) => (locale === "en" ? "en-GB" : locale);
 
 /** Monday to Sunday: the short name shown in the header and the long name said by a screen reader. */
 export function weekdayNames(locale: Locale): { short: string; long: string }[] {

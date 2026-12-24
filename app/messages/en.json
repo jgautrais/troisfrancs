@@ -1053,5 +1053,18 @@
   "session_confirm": "Confirm",
   "session_cancel": "Cancel",
   "session_sign_in_again": "Sign in again to make this longer.",
-  "session_sign_in_again_button": "Sign in again"
+  "session_sign_in_again_button": "Sign in again",
+  "open_sessions_title": "Open sessions",
+  "open_sessions_current": "This session",
+  "open_sessions_device": "{browser} on {os}",
+  "open_sessions_unknown_system": "{browser}, unknown system",
+  "open_sessions_unknown_browser": "Unknown browser on {os}",
+  "open_sessions_unknown": "Unknown device",
+  "open_sessions_signed_in": "Signed in",
+  "open_sessions_last_activity": "Last activity",
+  "open_sessions_ip": "IP address",
+  "open_sessions_ip_unknown": "Unknown",
+  "open_sessions_close": "Sign out",
+  "open_sessions_close_named": "Sign out {device}, {address}, signed in {date}",
+  "open_sessions_close_others": "Sign out all other sessions"
 }

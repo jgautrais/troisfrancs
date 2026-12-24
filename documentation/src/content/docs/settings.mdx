@@ -1,11 +1,11 @@
 ---
 title: Settings
-description: Your language and preferences, your workspaces, your password and session, and the version.
+description: Your language and preferences, your workspaces, your password and sessions, and the version.
 sidebar:
   order: 4.5
 ---
 
-The **Settings** page holds what belongs to you: your language and preferences, your workspaces, your password and session, and the version of the app. Open it with **Settings** at the bottom of the menu on the left (on a narrow screen, select **Menu** in the bar at the bottom, then **Settings**), or go to `/settings`.
+The **Settings** page holds what belongs to you: your language and preferences, your workspaces, your password and sessions, and the version of the app. Open it with **Settings** at the bottom of the menu on the left (on a narrow screen, select **Menu** in the bar at the bottom, then **Settings**), or go to `/settings`.
 
 It is split in four sections, each with its own address:
 
@@ -13,7 +13,7 @@ It is split in four sections, each with its own address:
 | --- | --- | --- |
 | **Preferences** | `/settings/preferences` | Language and switches |
 | **Workspaces** | `/settings/workspaces` | Your [workspaces](/workspaces/#manage-your-workspaces) |
-| **Security** | `/settings/security` | Your email address, password and session |
+| **Security** | `/settings/security` | Your email address, password and sessions |
 | **About** | `/settings/about` | The version |
 
 On a computer the list of sections stays on the left, and `/settings` shows your preferences. On a phone `/settings` shows the list; select a section to open it, and **‹ Settings** to come back. The former addresses `/profile` and `/workspaces` lead to the matching sections.
@@ -52,6 +52,19 @@ Two settings say how long you stay signed in. They apply to all your sessions, o
 A shorter value is saved at once, and can sign you out on the spot. For a longer one, type your current password and select **Confirm**. After too many wrong passwords you have to wait a few minutes. If you have no password, or password sign-in is turned off, you must have signed in less than 10 minutes ago: otherwise the section offers to sign in again.
 
 See [Sessions](/user-accounts-and-sign-in/#sessions) for what counts as activity and what happens when a session ends.
+
+### Open sessions
+
+The list of the places where you are signed in. Each session shows the browser and the system, when you **Signed in**, its **Last activity** and its **IP address**. The one you are using is marked **This session** and comes first; the others follow, the most recently used first. Sessions that have ended are not listed.
+
+- **Sign out** closes one session. That device loses access at its next request.
+- **Sign out all other sessions** closes all of them but yours. It appears when there is at least one other.
+
+To leave the session you are using, sign out from the menu.
+
+The browser and the system are what the browser says about itself: an iPad, for example, can appear as macOS. For an IPv6 address, only the network part is recorded, so devices on the same network show the same address.
+
+If you do not recognise a session, sign it out, then change your password. With single sign-on, secure your account at the provider too.
 
 ## About
 

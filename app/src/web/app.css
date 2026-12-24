@@ -204,11 +204,14 @@
     border: 1px solid transparent;
     border-radius: var(--radius);
   }
-  .btn:disabled { opacity: 0.6; cursor: default; }
+  /* `aria-disabled` is a button that keeps the focus while it waits: the same look. */
+  .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
   .btn-primary { background: var(--accent); color: var(--accent-ink); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-secondary { background: transparent; color: var(--ink); border-color: var(--ink); }
   .btn-secondary:hover { background: var(--bg-active); }
+  .btn-primary[aria-disabled="true"]:hover { background: var(--accent); }
+  .btn-secondary[aria-disabled="true"]:hover { background: transparent; }
 
   .alert {
     padding: var(--space-3) var(--space-4);
@@ -457,6 +460,7 @@
   /* Danger button: the ink outline of a secondary button, in the alert colour. */
   .btn-danger { background: transparent; color: var(--alert-danger); border-color: var(--alert-danger); }
   .btn-danger:hover { background: var(--alert-danger-bg); }
+  .btn-danger[aria-disabled="true"]:hover { background: transparent; }
   .input[data-invalid="true"] { border-color: var(--alert-danger); }
 
   /* Operation dialog: a sheet fixed to the bottom of the screen, at every width (DESIGN.md). */
@@ -539,7 +543,8 @@
   .scope-statement-danger { border-color: var(--alert-danger); }
   .btn-danger-solid { color: var(--bg-paper); background: var(--alert-danger); border-color: var(--alert-danger); }
   .btn-danger-solid:hover { filter: brightness(0.92); }
-  .btn-danger-solid:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-danger-solid:disabled, .btn-danger-solid[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+  .btn-danger-solid[aria-disabled="true"]:hover { filter: none; }
   .recur-icon { display: inline-block; width: 14px; height: 14px; margin-left: var(--space-1); color: var(--ink-muted); vertical-align: -2px; flex: none; }
   /* Switch Transaction / Transfer: two radio cells side by side, the chosen one filled with ink (DESIGN.md). */
   .mode-switch { min-width: 0; margin: 0; padding: 0; border: 0; }
