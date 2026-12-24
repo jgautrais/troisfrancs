@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import { tick } from "svelte";
+  import { roomBelow } from "../actions/room-below";
   import { m } from "../paraglide/messages";
   import { filterFacet, type FacetOption, type FacetToken } from "../lib/facet";
   import { highlight } from "../lib/category-picker";
@@ -35,6 +36,7 @@
   const shownTokens = $derived<(FacetToken & { id?: string })[]>(multiple ? (tokens ?? []) : token ? [token] : []);
 
   let open = $state(false);
+  let above = $state(false);
   let query = $state("");
   let active = $state(0);
   let announcement = $state("");
@@ -54,9 +56,17 @@
     } else active = 0;
   }
 
-  async function show() {
+  function unfold() {
     if (open) return;
     open = true;
+    if (!root) return;
+    const box = root.getBoundingClientRect();
+    above = roomBelow(box, root) < 240 && box.top > roomBelow(box, root);
+  }
+
+  async function show() {
+    if (open) return;
+    unfold();
     reset();
     await tick();
     document.getElementById(activeId ?? "")?.scrollIntoView({ block: "nearest" });
@@ -69,7 +79,7 @@
 
   function oninput(event: Event) {
     query = (event.currentTarget as HTMLInputElement).value;
-    if (!open) open = true;
+    unfold();
     void tick().then(reset);
   }
 
@@ -146,7 +156,7 @@
 
 <svelte:window onpointerdown={onwindowpointerdown} />
 
-<div class="tfilter" bind:this={root} data-open={open ? "" : undefined}>
+<div class="tfilter" bind:this={root} data-open={open ? "" : undefined} data-above={above ? "" : undefined}>
   <span class="label" id="{id}-label">{label}</span>
   <div class="tfilter-box" data-multiple={multiple ? "" : undefined}>
     {#each shownTokens as t (t.id ?? "token")}

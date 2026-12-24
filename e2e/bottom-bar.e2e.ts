@@ -152,6 +152,20 @@ test("below 1100px a header and a bottom bar stand for the side menu; its sheets
     expect(await bottom(undo), "toast with an action above the bar").toBeLessThanOrEqual(await top(bottomBar(page)));
     await page.setViewportSize({ width: 390, height: 844 });
 
+    // A filter low on the screen opens its list upwards, clear of the bar.
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.goto(`${home}/operations`);
+    const filter = page.getByRole("combobox", { name: "Account", exact: true });
+    await expect(filter).toBeVisible();
+    const filterTop = await top(filter);
+    await page.evaluate((space) => (document.body.style.paddingTop = `${space}px`), Math.max(0, 440 - filterTop));
+    await filter.click();
+    const filterPanel = page.locator(".tfilter-panel");
+    await expect(filterPanel).toBeVisible();
+    expect(await bottom(filterPanel), "filter list above its field").toBeLessThanOrEqual(await top(filter));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 844 });
+
     // The page of an Account belongs to Menu, and its Account is preselected.
     await page.goto(`${home}/accounts/${main.id}`);
     await expect(barMenu(page)).toHaveAttribute("aria-current", "page");

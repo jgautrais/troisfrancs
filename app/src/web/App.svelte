@@ -8,7 +8,7 @@
   import { fetchPayees } from "./lib/payees-api";
   import { fetchScheduleCount } from "./lib/operations-api";
   import { fetchBudgets } from "./lib/budgets-api";
-  import { dataChanged, onDataChanged } from "./lib/app-events";
+  import { dataChanged, onDataChanged, onWrote } from "./lib/app-events";
   import { applyLocale, currentLocale } from "./lib/current-locale.svelte";
   import Settings from "./pages/Settings.svelte";
   import Home from "./pages/Home.svelte";
@@ -72,8 +72,12 @@
     });
   });
 
-  // They follow what is added from any page.
-  onMount(() => onDataChanged(() => countsFor && loadCounts(countsFor)));
+  // They follow what is added from any page, and what a page writes (an edited transaction can start a recurrence).
+  onMount(() => {
+    const again = () => countsFor && loadCounts(countsFor);
+    const stops = [onDataChanged(again), onWrote(again)];
+    return () => stops.forEach((stop) => stop());
+  });
 
   onMount(async () => {
     // Not awaited: the page does not wait for the footer.
@@ -133,7 +137,7 @@
   async function switchHere(next: WorkspaceSummary) {
     const saved = await saveLastWorkspace(next.id).catch(() => false);
     if (saved) lastWorkspaceId = next.id;
-    else toast = plainToast(m.settings_save_failed());
+    else toast = plainToast(m.error_generic());
   }
 
   function fold(next: boolean) {

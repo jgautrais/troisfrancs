@@ -191,6 +191,12 @@ test("the balances of the menu follow every change without a page load", async (
       await shows();
     }
 
+    // The counts follow a write of the page too.
+    await expect(menuLink(page, /^Payees/)).toContainText("0");
+    await post(page, `${api}/payees`, { name: "Unseen payee" });
+    await row("Alpha").getByRole("checkbox").click();
+    await expect(menuLink(page, /^Payees/)).toContainText("1");
+
     // The page of the account: add, edit, delete, restore.
     await go(mainRow, /\/accounts\/[^/]+$/);
     await addTransaction(page);
