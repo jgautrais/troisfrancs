@@ -28,7 +28,7 @@
     accounts: AccountWithBalances[] | "error" | null;
     /** "Try again" also asks the home page for its accounts. */
     onretry: () => void;
-    /** How many Budgets there are, whenever this section learns it: the header menu shows it. */
+    /** How many Budgets there are, whenever this section learns it: the navigation shows it. */
     oncount: (count: number) => void;
     /** A Budget was created here: what depends on the Budgets is to be fetched again, this section included (`reload`). */
     oncreated: (name: string) => void;

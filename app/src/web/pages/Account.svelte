@@ -18,7 +18,7 @@
   import { withPeriod } from "../lib/account-chart";
   import AccountNotFound from "./AccountNotFound.svelte";
 
-  /** `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again. */
+  /** `oncount` tells the navigation how many categories there are (also after one is created from the selector), so it never counts them again. */
   let { workspace, accountId, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; accountId: string; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
 
   const today = localToday();

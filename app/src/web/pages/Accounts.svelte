@@ -18,7 +18,7 @@
   import Toast from "../components/Toast.svelte";
   import EmptyMark from "../components/EmptyMark.svelte";
 
-  /** `oncount` tells the header menu how many accounts there are, so it never counts them again. */
+  /** `oncount` tells the navigation how many accounts there are, so it never counts them again. */
   let { workspace, oncount }: { workspace: WorkspaceSummary; oncount: (count: number) => void } = $props();
 
   const id = $derived(workspace.id);

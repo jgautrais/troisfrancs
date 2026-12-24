@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
-import { menuLink } from "./navigation";
+import { menuLink, sideMenu } from "./navigation";
 
 // The Operations page of a workspace (`/w/<id>/operations`): the transactions of every account, opened from the
-// workspace menu, with an Account column, an Account filter and a Currency filter kept in the address. Runs after
+// navigation, with an Account column, an Account filter and a Currency filter kept in the address. Runs after
 // auth.e2e.ts (files run in name order), which creates the administrator of `web-open`; sign-up is open there.
 // Keep each test short (see profile.e2e.ts).
 const base = "http://web-open:3000";
@@ -74,12 +74,12 @@ test("the Operations page opens from the side menu and lists every account, with
   await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
-  // The menu marks the current page: Operations here, Accounts on the page of one account.
+  // The menu marks the current page: Operations here, the row of the account on its page.
   await expect(menuLink(page, "Operations")).toHaveAttribute("aria-current", "page");
   await expect(menuLink(page, /^Accounts/)).not.toHaveAttribute("aria-current", /.*/);
   await page.goto(`/w/${workspaceId}/accounts/${courant.id}`);
   await page.waitForLoadState("networkidle");
-  await expect(menuLink(page, /^Accounts/)).toHaveAttribute("aria-current", "page");
+  await expect(sideMenu(page).getByRole("list", { name: "List of accounts" }).getByRole("link", { name: /Courant/ })).toHaveAttribute("aria-current", "page");
   await expect(menuLink(page, "Operations")).not.toHaveAttribute("aria-current", /.*/);
   await page.goto(`/w/${workspaceId}/operations`);
   await page.waitForLoadState("networkidle");
@@ -209,7 +209,7 @@ test("the currency filter is hidden when the workspace has one currency, and the
   await context.close();
 });
 
-test("the workspace menu counts categories and payees on the Operations page even when the accounts fail to load", async ({ browser }) => {
+test("the navigation counts categories and payees on the Operations page even when the accounts fail to load", async ({ browser }) => {
   test.setTimeout(90_000 * slow);
   const { context, page, workspaceId } = await signUp(browser, "Jade", "jade-ops@example.com");
   const api = `/api/workspaces/${workspaceId}`;

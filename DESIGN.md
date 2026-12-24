@@ -355,7 +355,7 @@ A **master-detail** page: the list of categories on the left, the selected categ
 
 ## Payees
 
-Everything below applies to the Payee of an operation. Strings are given in French, then English in brackets where the wording matters. In the interface: "Bénéficiaire" / "Payee"; operations are "Transaction(s)". The design mixes four parts: a single-line "thread" row (payee, then description), a **token filter** with its list unfolded under it (shared with the Category filter), a combobox **selector** in the operation dialog, a "Gérer" group in the workspace menu, and a management page laid out as an **A–Z directory** with an edit sheet. All measures come from existing tokens; no token is added.
+Everything below applies to the Payee of an operation. Strings are given in French, then English in brackets where the wording matters. In the interface: "Bénéficiaire" / "Payee"; operations are "Transaction(s)". The design mixes four parts: a single-line "thread" row (payee, then description), a **token filter** with its list unfolded under it (shared with the Category filter), a combobox **selector** in the operation dialog, a "Gérer" group in the navigation, and a management page laid out as an **A–Z directory** with an edit sheet. All measures come from existing tokens; no token is added.
 
 ### Payee in a row (list and home)
 

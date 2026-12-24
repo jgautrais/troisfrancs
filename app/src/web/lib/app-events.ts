@@ -13,8 +13,8 @@ export interface DataChange {
 function channel<T>() {
   const listeners = new Set<(value: T) => void>();
   return {
-    emit(value: T, from?: (value: T) => void) {
-      for (const listener of [...listeners]) if (listener !== from) listener(value);
+    emit(value: T) {
+      for (const listener of [...listeners]) listener(value);
     },
     /** Listens; returns the function that stops. */
     on(listener: (value: T) => void): () => void {
@@ -29,8 +29,8 @@ const adds = channel<HTMLElement | null>();
 
 export const onDataChanged = changes.on;
 
-/** Tells every listener, except `from`: a page that made the change and has already read again. */
-export const dataChanged = (change: DataChange = {}, from?: (change: DataChange) => void) => changes.emit(change, from);
+/** Tells the pages and the navigation of a change made outside the page. */
+export const dataChanged = (change: DataChange = {}) => changes.emit(change);
 
 const writes = channel<void>();
 
@@ -38,7 +38,7 @@ export const onWrote = writes.on;
 
 /**
  * A page wrote something that moves balances, and reads again what it shows by itself: only what stands outside the page
- * (the side menu) has to know. `dataChanged` would make the other parts of the page read a second time.
+ * (the navigation) has to know. `dataChanged` would make the other parts of the page read a second time.
  */
 export const wrote = () => writes.emit();
 

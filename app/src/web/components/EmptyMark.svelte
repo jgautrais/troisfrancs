@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The illustration of an empty state (DESIGN.md, "Empty states"): the mark of the workspace menu (`MenuIcon`) redrawn on
+   * The illustration of an empty state (DESIGN.md, "Empty states"): the mark of the navigation (`MenuIcon`) redrawn on
    * whole pixels in a 48px square, 2px strokes, decorative. Crossing strokes share one path: the colour is translucent.
    */
   let { name }: { name: "accounts" | "categories" | "payees" | "recurrences" | "budgets" } = $props();

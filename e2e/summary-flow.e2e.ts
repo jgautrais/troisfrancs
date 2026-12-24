@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { pick } from "./select-menu";
+import { sideMenu } from "./navigation";
 
 // The Money flow chart of the Summary (tab "Flow"): the tab and the month in the address, the figures of the table, the two forms
 // of the chart, the filters, the empty state. Runs after auth.e2e.ts (files run in name order); each story has its own user.
@@ -220,9 +221,13 @@ test("the flow icon of a month header opens the Flow tab on that month and bring
     expect(Math.abs(button!.y + button!.height / 2 - (name!.y + name!.height / 2))).toBeLessThan(12);
   };
   for (const n of ["01", "03", "12"]) await besideName(n);
-  // Twelve months, Total and Average still fit the card: the table does not scroll sideways.
-  const fits = await summary.locator("[data-summary-table]").evaluate((el) => el.scrollWidth <= el.clientWidth);
-  expect(fits).toBe(true);
+  // With the side menu folded, twelve months, Total and Average fit the card from 1440px; narrower, the table scrolls in its box, never the page.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await sideMenu(page).getByRole("button", { name: "Collapse the menu" }).click();
+  await expect.poll(() => summary.locator("[data-summary-table]").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await sideMenu(page).getByRole("button", { name: "Expand the menu" }).click();
+  await page.setViewportSize({ width: 1280, height: 500 });
 
   // From the Balance tab; on the whole period nothing is marked.
   await icon("03").click();

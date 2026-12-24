@@ -20,7 +20,7 @@
   import EmptyMark from "../components/EmptyMark.svelte";
   import Toast from "../components/Toast.svelte";
 
-  /** `oncount` tells the header menu how many Budgets there are, so it never counts them again. */
+  /** `oncount` tells the navigation how many Budgets there are, so it never counts them again. */
   let { workspace, oncount }: { workspace: WorkspaceSummary; oncount: (count: number) => void } = $props();
 
   const id = $derived(workspace.id);

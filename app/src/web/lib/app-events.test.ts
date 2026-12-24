@@ -11,15 +11,6 @@ describe("data changed", () => {
     dataChanged();
     expect(seen).toEqual([{ flash: "op1" }, {}]);
   });
-
-  test("whoever made the change is not told of it", () => {
-    const calls: string[] = [];
-    const page = () => calls.push("page");
-    const stops = [onDataChanged(page), onDataChanged(() => calls.push("navigation"))];
-    dataChanged({}, page);
-    stops.forEach((stop) => stop());
-    expect(calls).toEqual(["navigation"]);
-  });
 });
 
 describe("add requests", () => {

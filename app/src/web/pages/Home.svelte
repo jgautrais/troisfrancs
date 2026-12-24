@@ -63,11 +63,11 @@
     user: CurrentUser;
     workspace: WorkspaceSummary;
     oncreate?: () => void;
-    /** How many payees there are (also after one is created from the selector): the header menu shows it. */
+    /** How many payees there are (also after one is created from the selector): the navigation shows it. */
     onpayees?: (count: number) => void;
     /** How many categories there are, after the Budget form may have created one. */
     oncategories?: (count: number) => void;
-    /** How many Budgets there are: the header menu shows it. */
+    /** How many Budgets there are: the navigation shows it. */
     onbudgets?: (count: number) => void;
   } = $props();
 

@@ -80,7 +80,7 @@
    * The table of operations, its filters, sort and pagination (the view lives in the address) and the dialog to edit them.
    * With an `accountId` it is the page of that account (running balance, no account column); without, it covers all the
    * accounts of the workspace (account column, account and currency filters, no running balance).
-   * `oncount` tells the header menu how many categories there are (also after one is created from the selector), so it never counts them again.
+   * `oncount` tells the navigation how many categories there are (also after one is created from the selector), so it never counts them again.
    * `onchanged` tells the page that an operation was added, edited, pointed or deleted: its balances are stale.
    */
   let {
@@ -191,7 +191,7 @@
   // The payees: the filter, the selector of the dialog and the reconciliation of the address use them.
   let payees = $state<Payee[] | null>(null);
   let payeesFailed = $state(false);
-  // Like the categories, the count of payees goes to the header menu, also after one is created from the selector.
+  // Like the categories, the count of payees goes to the navigation, also after one is created from the selector.
   $effect(() => {
     if (payees) onpayees(payees.length);
   });

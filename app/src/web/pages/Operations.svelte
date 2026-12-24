@@ -7,7 +7,7 @@
   import { onDataChanged } from "../lib/app-events";
   import { latestOnly } from "../lib/latest";
 
-  /** `oncount` and `onpayees` tell the header menu how many categories and payees there are (the list loads them anyway). */
+  /** `oncount` and `onpayees` tell the navigation how many categories and payees there are (the list loads them anyway). */
   let { workspace, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
 
   /** The accounts feed the account column, both filters and the dialog; their balances are not shown here. */
