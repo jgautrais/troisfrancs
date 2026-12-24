@@ -2,11 +2,11 @@ import { fetchCategories } from "./categories-api";
 import { NOT_FILED, type CategoryNode, type Filing } from "./category-manage";
 import { reconcileFiling } from "./category-picker";
 import type { Drop } from "./dialog-errors";
+import { applyPayee, type FilledForm } from "./payee-default";
 import { fetchPayees, type Payee } from "./payees-api";
 
 /** The choices of the form that the server may report gone: the form clears them and reloads the lists the selectors draw from. */
-export interface ChoiceHolder {
-  filing: Filing;
+export interface ChoiceHolder extends FilledForm {
   payeeId: string | null;
 }
 
@@ -32,15 +32,21 @@ export class StaleChoices {
     if (tree) f.filing = reconcileFiling(f.filing, tree);
   }
 
+  /** The payee goes: what it had filled goes with it. */
+  private dropPayeeChoice() {
+    this.fields.payeeId = null;
+    applyPayee(this.fields, null, null);
+  }
+
   /** The server says the payee is gone, or may be (an operation with neither description nor payee): reload the list, clear the choice if it is gone. */
   private async dropGonePayee(onlyIfGone: boolean) {
     const f = this.fields;
     if (onlyIfGone && !f.payeeId) return;
-    if (!onlyIfGone) f.payeeId = null;
+    if (!onlyIfGone) this.dropPayeeChoice();
     const fresh = await fetchPayees(this.workspaceId).catch(() => null);
     if (!fresh) return;
     this.setPayees(fresh);
-    if (onlyIfGone && !fresh.some((p) => p.id === f.payeeId)) f.payeeId = null;
+    if (onlyIfGone && !fresh.some((p) => p.id === f.payeeId)) this.dropPayeeChoice();
   }
 
   /** Does the reloads a failure asks for, in order. */

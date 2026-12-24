@@ -30,13 +30,25 @@ A transaction needs a payee or a description: with neither, the sheet refuses to
 
 A name has 1 to 100 characters; extra spaces are removed, also inside the name. Two payees cannot share a name, and case and accents do not count (`Cafe` and `Café` are the same name, and so are `Bjorn` and `Bjørn`, or `Strasse` and `Straße`). A workspace holds up to 1,000 payees: at the limit, delete one to create another.
 
+## Default category
+
+A payee can have a default category, with or without a subcategory: the bakery is always "Food › Bread". Select the payee and choose it in the **Default category** section, with the same field as on a transaction; it is saved as soon as you choose, and the **×** clears it. Setting or changing it changes no transaction and no recurrence you already have.
+
+When you then choose that payee on a transaction or a recurrence, the category fills in by itself, and you can still change it:
+
+- A category you chose yourself, or the one already saved on the transaction you are editing, is never replaced.
+- A category filled this way and left as it is follows the payee: it changes when you choose another one, and empties when the new one has no default category or when you remove the payee.
+- If you clear the category, it stays empty until you choose another payee.
+
+Deleting the category removes it from the payees that had it as their default; deleting only the subcategory leaves them the category.
+
 ## Merge two payees
 
 When two payees stand for the same person or shop, such as "Grocer" and "Grocer Express", merge one into the other instead of editing every transaction.
 
 Open the payee whose name should disappear, select **Merge into…**, then choose the **Payee to keep** (you can search; you cannot create one there). The window says how many transactions and recurrences will move. Select **Merge** to confirm, or **Cancel** to change nothing. The action is offered as soon as the workspace has two payees.
 
-All the transactions of the first payee move to the one you keep: past, upcoming and cleared ones, and the occurrences of recurrences. Its recurrences move too, ended ones included, so the occurrences created later carry the payee you kept. Only the payee changes: descriptions, amounts, dates, categories and cleared boxes stay as they are, and a transaction without a description still has none. A merge is not refused when a recurrence without a description uses the payee.
+All the transactions of the first payee move to the one you keep: past, upcoming and cleared ones, and the occurrences of recurrences. Its recurrences move too, ended ones included, so the occurrences created later carry the payee you kept. Only the payee changes: descriptions, amounts, dates, categories and cleared boxes stay as they are, and a transaction without a description still has none. The payee you keep also keeps its own default category, even when it has none; the one of the other payee is lost. A merge is not refused when a recurrence without a description uses the payee.
 
 The first payee is then deleted. A merge cannot be undone.
 

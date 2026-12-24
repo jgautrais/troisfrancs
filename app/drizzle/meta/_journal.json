@@ -197,6 +197,13 @@
       "when": 1798097163224,
       "tag": "0027_session_last_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798117600451,
+      "tag": "0028_payee_default_category",
+      "breakpoints": true
     }
   ]
 }

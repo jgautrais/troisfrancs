@@ -17,11 +17,14 @@
     type PayeeNode,
   } from "../lib/payee-manage";
   import * as api from "../lib/payees-api";
+  import { defaultFiling } from "../lib/payee-default";
+  import { fetchCategories } from "../lib/categories-api";
+  import type { CategoryNode, Filing } from "../lib/category-manage";
   import { SELECTION_KEYS, parseSelectionParam, resolveSelection, selectionAfterDelete, selectionSearchParam } from "../lib/master-detail";
   import { payeesPath } from "../lib/routes";
   import { currentLocale } from "../lib/current-locale.svelte";
   import { plainToast, type ToastData } from "../lib/toast";
-  import { onDataChanged } from "../lib/app-events";
+  import { onDataChanged, wrote } from "../lib/app-events";
   import { latestOnly } from "../lib/latest";
   import PayeeDeleteDialog from "../components/PayeeDeleteDialog.svelte";
   import PayeeDetail from "../components/PayeeDetail.svelte";
@@ -40,6 +43,14 @@
 
   let payees = $state<PayeeNode[] | null>(null);
   let failed = $state(false);
+  /** The category tree, for the default category of the selected payee. */
+  let categories = $state<CategoryNode[] | null>(null);
+  let categoriesFailed = $state(false);
+  /** By payee, the choice of default category not saved yet: its field shows it, and the last one wins. */
+  let pendingDefaults = $state<Record<string, Filing | undefined>>({});
+  let defaultError = $state<{ id: string; key: string } | null>(null);
+  /** By payee, one save after the other. */
+  const defaultSaves = new Map<string, Promise<void>>();
   let query = $state("");
   let toast = $state<ToastData | null>(null);
   /** The payee of the address (`?p=`); on a wide screen the first one stands in when there is none. */
@@ -84,6 +95,7 @@
 
   function select(next: string | null, replace = false) {
     param = next;
+    defaultError = null;
     history[replace ? "replaceState" : "pushState"](null, "", payeesPath(id) + selectionSearchParam(SELECTION_KEYS.payees, next));
     if (isNarrow()) focusMain();
   }
@@ -98,9 +110,23 @@
     if (result && isLatest()) payees = result;
   }
 
+  const nextTree = latestOnly();
+  async function loadCategories() {
+    const isLatest = nextTree();
+    categoriesFailed = false;
+    const tree = (await fetchCategories(id).catch(() => null))?.categories ?? null;
+    if (!isLatest()) return;
+    if (tree) categories = tree;
+    else if (!categories) categoriesFailed = true;
+  }
+
   onMount(() => {
     load();
-    return onDataChanged(() => void (payees ? refresh() : load()));
+    void loadCategories();
+    return onDataChanged(() => {
+      void (payees ? refresh() : load());
+      void loadCategories();
+    });
   });
 
   const say = (message: string) => (toast = plainToast(message));
@@ -143,6 +169,45 @@
     payees = payeeSaved(payees, out.value);
     say(m.payee_renamed());
     return null;
+  }
+
+  /** A choice of default category, bound to the payee it was made on. */
+  function setDefault(payeeId: string, filing: Filing) {
+    defaultError = null;
+    pendingDefaults[payeeId] = filing;
+    defaultSaves.set(payeeId, (defaultSaves.get(payeeId) ?? Promise.resolve()).then(() => saveDefault(payeeId)));
+  }
+
+  /** Saves the last choice made on a payee, if it is still to be saved. */
+  async function saveDefault(payeeId: string) {
+    const filing = pendingDefaults[payeeId];
+    const payee = payees?.find((p) => p.id === payeeId);
+    if (!filing) return;
+    const stored = payee && defaultFiling(payee, null);
+    if (!stored || (stored.categoryId === filing.categoryId && stored.subcategoryId === filing.subcategoryId)) {
+      pendingDefaults[payeeId] = undefined;
+      return;
+    }
+    const out = await api.setPayeeDefault(id, payeeId, filing).catch(() => ({ code: "network" }));
+    // A newer choice is waiting: it is the one to show and to answer for.
+    const latest = pendingDefaults[payeeId] === filing;
+    if ("value" in out) {
+      if (payees) payees = payeeSaved(payees, out.value);
+      if (latest) pendingDefaults[payeeId] = undefined;
+      // The selector may have created a category: the navigation counts it again.
+      wrote();
+      say(m.payee_default_saved());
+      return;
+    }
+    if (!latest) return;
+    pendingDefaults[payeeId] = undefined;
+    // The choice is gone: read the tree and the payees again.
+    void loadCategories();
+    void refresh();
+    // Under the field while that payee is still open, in a message naming it otherwise.
+    const open = isNarrow() ? chosen : current;
+    if (open?.id === payeeId) defaultError = { id: payeeId, key: payeeErrorKey(out.code) };
+    else say(m.payee_default_failed({ name: payee.name }));
   }
 
   async function remove(): Promise<string | null> {
@@ -289,7 +354,8 @@
   {#snippet detail()}
     {@const payee = current!}
     {#key payee.id}
-      <PayeeDetail {payee} workspaceId={id} siblings={all.filter((p) => p.id !== payee.id)} {opsLabel}
+      <PayeeDetail {payee} workspaceId={id} bind:categories {categoriesFailed} pendingDefault={pendingDefaults[payee.id]} defaultError={defaultError?.id === payee.id ? defaultError.key : null}
+        onretry={loadCategories} ondefault={(filing) => setDefault(payee.id, filing)} siblings={all.filter((p) => p.id !== payee.id)} {opsLabel}
         onrename={(name) => rename(payee, name)} onmerge={(opener) => openMerge(payee, opener)} onremove={(opener) => (confirming = { payee, opener })} />
     {/key}
   {/snippet}

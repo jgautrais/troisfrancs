@@ -1,4 +1,5 @@
 import { workspaceCall } from "./api";
+import type { Filing } from "./category-manage";
 import type { PayeeNode } from "./payee-manage";
 
 /** A payee as the API lists it (the selector and the filter call it that). */
@@ -28,6 +29,12 @@ export async function createPayee(workspaceId: string, name: string): Promise<Ou
 
 export async function renamePayee(workspaceId: string, id: string, name: string): Promise<Outcome<PayeeNode>> {
   const out = await workspaceCall(one(workspaceId, id), "PATCH", { name });
+  return out.ok ? { value: out.body } : { code: out.code };
+}
+
+/** Sets or clears the default category of a payee; its name is left as it is. */
+export async function setPayeeDefault(workspaceId: string, id: string, filing: Filing): Promise<Outcome<PayeeNode>> {
+  const out = await workspaceCall(one(workspaceId, id), "PATCH", { defaultCategoryId: filing.categoryId, defaultSubcategoryId: filing.subcategoryId });
   return out.ok ? { value: out.body } : { code: out.code };
 }
 

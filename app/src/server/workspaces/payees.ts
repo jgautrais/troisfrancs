@@ -1,4 +1,5 @@
-import type { PayeeCounts, ScopeQueries, WorkspaceScope } from "./scoped";
+import { parseOperationFields, settleFiling } from "./operations";
+import type { PayeeCounts, PayeeView, ScopeQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
 export const PAYEES_MAX = 1000;
@@ -6,9 +7,7 @@ export const PAYEE_NAME_MAX = 100;
 
 const fail = (error: string, status: Failure["status"]): { ok: false } & Failure => ({ ok: false, error, status });
 
-export interface PayeeNode extends PayeeCounts {
-  id: string;
-  name: string;
+export interface PayeeNode extends PayeeView, PayeeCounts {
   /** Recurrences that carry the payee, ended ones included. */
   scheduleCount: number;
 }
@@ -37,7 +36,7 @@ export async function listPayees(scope: WorkspaceScope): Promise<{ payees: Payee
 }
 
 /** A payee with its counts, read through the queries of the caller's transaction. */
-async function withCounts({ operations, schedules }: Pick<ScopeQueries, "operations" | "schedules">, row: { id: string; name: string }): Promise<PayeeNode> {
+async function withCounts({ operations, schedules }: Pick<ScopeQueries, "operations" | "schedules">, row: PayeeView): Promise<PayeeNode> {
   const counts = (await operations.payeeCounts(row.id)).get(row.id) ?? NO_OPERATIONS;
   return { ...row, ...counts, scheduleCount: (await schedules.payeeCounts(row.id)).get(row.id) ?? 0 };
 }
@@ -52,12 +51,25 @@ export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): P
   });
 }
 
-/** Renames a payee; changing the case or accents of its own name is allowed. */
-export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {
-  const name = cleanPayeeName(input.name);
-  if (!name) return Promise.resolve(fail("invalid_name", 400));
+/**
+ * Renames a payee and/or sets its default category: an absent field is unchanged, and a request with none is refused.
+ * The default follows the filing rules of an operation (`settleFiling`). Changing the case or accents of its own name is allowed.
+ */
+export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: unknown; defaultCategoryId?: unknown; defaultSubcategoryId?: unknown }): Promise<Outcome<PayeeNode>> {
+  const name = input.name === undefined ? undefined : cleanPayeeName(input.name);
+  if (name === null) return Promise.resolve(fail("invalid_name", 400));
+  const asked = parseOperationFields({ categoryId: input.defaultCategoryId, subcategoryId: input.defaultSubcategoryId });
+  if (!asked.ok) return Promise.resolve(asked);
+  if (name === undefined && Object.keys(asked.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
   return scope.locked(async (queries): Promise<Outcome<PayeeNode>> => {
-    const row = await queries.payees.update(id, { name });
+    const current = await queries.payees.get(id);
+    if (!current) return fail("payee_not_found", 404);
+    const filing = await settleFiling(queries.categories, queries.subcategories, asked.value, { categoryId: current.defaultCategoryId, subcategoryId: current.defaultSubcategoryId });
+    if (!filing.ok) return filing;
+    const row = await queries.payees.update(id, {
+      name,
+      ...(filing.value && { defaultCategoryId: filing.value.categoryId, defaultSubcategoryId: filing.value.subcategoryId }),
+    });
     if (row === undefined) return fail("payee_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
     return { ok: true, value: await withCounts(queries, row) };

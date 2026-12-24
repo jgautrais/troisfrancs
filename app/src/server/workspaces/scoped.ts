@@ -25,7 +25,7 @@ export {
   type OperationView,
   type PayeeCounts,
 } from "./scoped/operations";
-export { type PayeeQueries } from "./scoped/payees";
+export { type PayeeQueries, type PayeeView } from "./scoped/payees";
 export {
   type OccurrenceContent,
   type OccurrenceRow,

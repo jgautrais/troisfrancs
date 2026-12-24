@@ -1,4 +1,4 @@
-import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { addAccount } from "./accounts";
 import { addTransaction } from "./navigation";
 
@@ -431,4 +431,71 @@ test("a user sees no payee of another user, in the page, the selector or the API
   expect(kept.map((p) => p.name)).toEqual([secret]);
   await a.context.close();
   await b.context.close();
+});
+
+test("a default category still being saved stays with its payee, shows the last choice and says when it fails", async ({ browser }) => {
+  test.setTimeout(120_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Gil Default", "gil-default@example.com");
+  try {
+    const api = `/api/workspaces/${workspaceId}`;
+    for (const name of ["Food", "Home"]) expect((await page.request.post(`${api}/categories`, { data: { name }, headers: fromApp(page) })).status()).toBe(201);
+    for (const name of ["Alpha", "Beta"]) await apiPayee(page, workspaceId, name);
+    const tree = (await (await page.request.get(`${api}/categories`)).json()).categories as { id: string; name: string }[];
+    const idOf = (name: string) => tree.find((c) => c.name === name)!.id;
+    const defaults = async () =>
+      Object.fromEntries(((await (await page.request.get(`${api}/payees`)).json()).payees as { name: string; defaultCategoryId: string | null }[]).map((p) => [p.name, p.defaultCategoryId]));
+
+    // Every save is held until the test lets it go.
+    const held: Route[] = [];
+    await page.route("**/payees/*", (route) => (route.request().method() === "PATCH" ? void held.push(route) : route.continue()));
+    const saveNumber = async (n: number) => {
+      await expect.poll(() => held.length).toBeGreaterThanOrEqual(n);
+      return held[n - 1];
+    };
+    await page.goto(`/w/${workspaceId}/payees`);
+    const field = page.getByRole("combobox", { name: "Default category" });
+    const chip = (name: string) => page.getByRole("button", { name: `Remove the category: ${name}`, exact: true });
+    const choose = async (name: string) => {
+      await field.click();
+      await page.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
+      await expect(chip(name)).toBeVisible();
+    };
+    const open = (name: string) => payeeRow(page, name).click();
+
+    // Two quick choices: the answer to the first does not bring it back while the second is being saved.
+    await open("Alpha");
+    await choose("Food");
+    await choose("Home");
+    await (await saveNumber(1)).continue();
+    const second = await saveNumber(2);
+    await expect(page.locator(".toast")).toContainText("Default category saved.");
+    await expect(chip("Home")).toBeVisible();
+    await second.continue();
+    await expect.poll(defaults).toEqual({ Alpha: idOf("Home"), Beta: null });
+
+    // Another payee opened meanwhile: the queued choice still goes to the one it was made on.
+    await choose("Food");
+    await choose("Home");
+    await open("Beta");
+    await (await saveNumber(3)).continue();
+    await (await saveNumber(4)).continue();
+    await expect.poll(defaults).toEqual({ Alpha: idOf("Home"), Beta: null });
+
+    // A failure after leaving the payee is said, with its name; on the payee still open, under the field.
+    const refuse = (route: Route) => route.fulfill({ status: 500, json: { error: "boom" } });
+    await open("Alpha");
+    await choose("Food");
+    await open("Beta");
+    await refuse(await saveNumber(5));
+    await expect(page.locator(".toast")).toContainText("The default category of “Alpha” was not saved.");
+    await open("Alpha");
+    await expect(chip("Home")).toBeVisible();
+    await choose("Food");
+    await refuse(await saveNumber(6));
+    await expect(detail(page).getByRole("alert")).toBeVisible();
+    await expect(chip("Home")).toBeVisible();
+    expect(await defaults()).toEqual({ Alpha: idOf("Home"), Beta: null });
+  } finally {
+    await context.close();
+  }
 });

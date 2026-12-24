@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
-import { financialAccount, operation, payee } from "../db/schema";
+import { financialAccount, operation, payee, schedule } from "../db/schema";
 import { generateId } from "../ids";
 import { generateSetupToken } from "../setup-token";
 import { createTestDatabase } from "../test-db";
@@ -66,7 +66,15 @@ async function fresh() {
     return id;
   };
   const opRow = async (id: string) => (await database.db.select().from(operation).where(eq(operation.id, id)))[0];
-  return { f, api, base, mk, list, names, account, op, opRow, database };
+  /** A category of the user's workspace, with one subcategory, made through the API. */
+  const category = async (u: IsolationUser, name: string, subName = "Sub") => {
+    const url = `/api/workspaces/${u.workspaceId}/categories`;
+    const id = (await api(u, "POST", url, { name })).body.id as string;
+    const subId = (await api(u, "POST", `${url}/${id}/subcategories`, { name: subName })).body.id as string;
+    return { id, subId };
+  };
+  const patch = (u: IsolationUser, id: string, body: unknown) => api(u, "PATCH", `${base(u)}/${id}`, body);
+  return { f, api, base, mk, list, names, account, op, opRow, database, category, patch };
 }
 
 const json = { "content-type": "application/json" };
@@ -166,9 +174,9 @@ test("the list counts the operations of each payee and those without description
   await op(f.a, acc, b.id, "Label");
   await op(f.a, acc, null, "No payee");
   expect(await list(f.a)).toEqual([
-    { id: a.id, name: "A", operationCount: 3, unlabelledCount: 2, scheduleCount: 0 },
-    { id: b.id, name: "B", operationCount: 1, unlabelledCount: 0, scheduleCount: 0 },
-    expect.objectContaining({ name: "C", operationCount: 0, unlabelledCount: 0 }),
+    { id: a.id, name: "A", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 3, unlabelledCount: 2, scheduleCount: 0 },
+    { id: b.id, name: "B", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 1, unlabelledCount: 0, scheduleCount: 0 },
+    expect.objectContaining({ name: "C", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 0, unlabelledCount: 0 }),
   ]);
   const renamed = await api(f.a, "PATCH", `${base(f.a)}/${a.id}`, { name: "A2" });
   expect(renamed.body).toMatchObject({ operationCount: 3, unlabelledCount: 2 });
@@ -229,4 +237,96 @@ test("two simultaneous creations at the limit create only one", async () => {
   expect(results.filter((r) => r.status === 201)).toHaveLength(1);
   expect(results.filter((r) => r.status === 409 && r.body.error === "limit_reached")).toHaveLength(3);
   expect(await list(f.a)).toHaveLength(PAYEES_MAX);
+});
+
+test("a new payee has no default category; PATCH sets it, the list reads it, null clears it", async () => {
+  const { f, mk, list, category, patch } = await fresh();
+  const food = await category(f.a, "Food");
+  const made = await mk(f.a, "Bakery");
+  expect(made.body).toMatchObject({ defaultCategoryId: null, defaultSubcategoryId: null });
+  const set = await patch(f.a, made.body.id, { defaultCategoryId: food.id, defaultSubcategoryId: food.subId });
+  expect(set.status).toBe(200);
+  expect(set.body).toMatchObject({ name: "Bakery", defaultCategoryId: food.id, defaultSubcategoryId: food.subId });
+  expect(await list(f.a)).toEqual([set.body]);
+  const cleared = await patch(f.a, made.body.id, { defaultCategoryId: null });
+  expect(cleared.body).toMatchObject({ defaultCategoryId: null, defaultSubcategoryId: null });
+  expect(await list(f.a)).toEqual([cleared.body]);
+});
+
+test("PATCH is partial: renaming keeps the default, setting the default keeps the name", async () => {
+  const { f, mk, category, patch } = await fresh();
+  const food = await category(f.a, "Food");
+  const p = (await mk(f.a, "Bakery")).body;
+  await patch(f.a, p.id, { defaultCategoryId: food.id, defaultSubcategoryId: food.subId });
+  expect((await patch(f.a, p.id, { name: "Baker" })).body).toMatchObject({ name: "Baker", defaultCategoryId: food.id, defaultSubcategoryId: food.subId });
+  // As for an operation: the subcategory alone can be cleared, or brought with its category.
+  expect((await patch(f.a, p.id, { defaultSubcategoryId: null })).body).toMatchObject({ name: "Baker", defaultCategoryId: food.id, defaultSubcategoryId: null });
+  await patch(f.a, p.id, { defaultCategoryId: null });
+  expect((await patch(f.a, p.id, { defaultSubcategoryId: food.subId })).body).toMatchObject({ defaultCategoryId: food.id, defaultSubcategoryId: food.subId });
+  const home = await category(f.a, "Home");
+  expect((await patch(f.a, p.id, { defaultCategoryId: home.id })).body).toMatchObject({ name: "Baker", defaultCategoryId: home.id, defaultSubcategoryId: null });
+  expect((await patch(f.a, p.id, { name: "Shop", defaultCategoryId: food.id })).body).toMatchObject({ name: "Shop", defaultCategoryId: food.id });
+});
+
+test("each refused default answers its code and writes nothing", async () => {
+  const { f, mk, list, category, patch } = await fresh();
+  const food = await category(f.a, "Food");
+  const home = await category(f.a, "Home");
+  const p = (await mk(f.a, "Bakery")).body;
+  await patch(f.a, p.id, { defaultCategoryId: food.id });
+  const before = await list(f.a);
+  const refused = async (body: unknown, status: number, error: string) => {
+    const res = await patch(f.a, p.id, body);
+    expect([body, res.status, res.body.error]).toEqual([body, status, error]);
+  };
+  await refused({}, 400, "nothing_to_change");
+  await refused({ name: "", defaultCategoryId: home.id }, 400, "invalid_name");
+  for (const bad of ["", 5]) {
+    await refused({ defaultCategoryId: bad }, 400, "invalid_category");
+    await refused({ defaultSubcategoryId: bad }, 400, "invalid_subcategory");
+  }
+  await refused({ defaultCategoryId: "nope00000000" }, 422, "category_gone");
+  await refused({ defaultSubcategoryId: "nope00000000" }, 422, "subcategory_gone");
+  await refused({ defaultCategoryId: home.id, defaultSubcategoryId: food.subId }, 422, "subcategory_mismatch");
+  await refused({ name: "Renamed", defaultCategoryId: null, defaultSubcategoryId: food.subId }, 422, "subcategory_mismatch");
+  expect(await list(f.a)).toEqual(before);
+});
+
+test("isolation: a payee never takes the category or subcategory of another workspace, and B changes nothing of A's", async () => {
+  const { f, api, base, mk, list, category, patch } = await fresh();
+  const mine = await category(f.a, "Food");
+  const theirs = await category(f.b, "Food");
+  const p = (await mk(f.a, "Bakery")).body;
+  for (const [body, error] of [
+    [{ defaultCategoryId: theirs.id }, "category_gone"],
+    [{ defaultSubcategoryId: theirs.subId }, "subcategory_gone"],
+    [{ defaultCategoryId: mine.id, defaultSubcategoryId: theirs.subId }, "subcategory_gone"],
+  ] as const) {
+    const res = await patch(f.a, p.id, body);
+    expect([res.status, res.body.error]).toEqual([422, error]);
+  }
+  const body = { defaultCategoryId: theirs.id };
+  expect((await api(f.b, "PATCH", `${base(f.b)}/${p.id}`, body)).status).toBe(404);
+  await expectWorkspaceIsolated(f, (w) => `/api/workspaces/${w}/payees/${p.id}`, { method: "PATCH", headers: json, body: JSON.stringify({ defaultCategoryId: mine.id }) });
+  // The last call of the helper is the owner's own.
+  expect(await list(f.a)).toEqual([expect.objectContaining({ defaultCategoryId: mine.id, defaultSubcategoryId: null })]);
+});
+
+test("setting or clearing the default changes no operation and no recurrence", async () => {
+  const { f, mk, api, account, category, patch, database } = await fresh();
+  const food = await category(f.a, "Food");
+  const p = (await mk(f.a, "Bakery")).body;
+  const acc = await account(f.a);
+  const w = `/api/workspaces/${f.a.workspaceId}`;
+  expect((await api(f.a, "POST", `${w}/operations`, { accountId: acc, amount: -100, date: "2026-03-01", payeeId: p.id })).status).toBe(201);
+  expect((await api(f.a, "POST", `${w}/schedules`, { accountId: acc, amount: -100, payeeId: p.id, startDate: "2026-03-01", frequency: "month" })).status).toBe(201);
+  const snapshot = async () => ({
+    operations: await database.db.select().from(operation).orderBy(operation.date, operation.id),
+    schedules: await database.db.select().from(schedule),
+  });
+  const before = await snapshot();
+  expect(before.operations.length).toBeGreaterThan(1);
+  expect((await patch(f.a, p.id, { defaultCategoryId: food.id, defaultSubcategoryId: food.subId })).status).toBe(200);
+  expect((await patch(f.a, p.id, { defaultCategoryId: null })).status).toBe(200);
+  expect(await snapshot()).toEqual(before);
 });

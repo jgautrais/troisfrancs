@@ -87,7 +87,7 @@ test("merging moves the operations to the kept payee, deletes the other one and 
   const other = await op(f.a, acc, null, "Rent");
   const res = await merge(f.a, from, { into });
   expect(res.status).toBe(200);
-  expect(res.body).toEqual({ id: into, name: "Grocer", operationCount: 4, unlabelledCount: 2, scheduleCount: 0 });
+  expect(res.body).toEqual({ id: into, name: "Grocer", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 4, unlabelledCount: 2, scheduleCount: 0 });
   expect(await list(f.a)).toEqual([res.body]);
   const rows = await ops();
   expect(rows.find((o) => o.id === bare)).toMatchObject({ payeeId: into, description: null });
@@ -175,6 +175,22 @@ test("isolation: the merge route answers 404 to B and the administrator, 401 wit
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ into }),
   });
+});
+
+test("merging keeps the default category of the kept payee, even when it has none; the other one is lost", async () => {
+  const { f, api, w, mk, merge, list } = await fresh();
+  const category = async (name: string) => (await api(f.a, "POST", `${w(f.a)}/categories`, { name })).body.id as string;
+  const [food, home] = [await category("Food"), await category("Home")];
+  const withDefault = async (name: string, defaultCategoryId: string | null) => {
+    const id = await mk(f.a, name);
+    if (defaultCategoryId) expect((await api(f.a, "PATCH", `${w(f.a)}/payees/${id}`, { defaultCategoryId })).status).toBe(200);
+    return id;
+  };
+  const bare = await withDefault("Bare", null);
+  expect((await merge(f.a, await withDefault("Lost", food), { into: bare })).body).toMatchObject({ id: bare, defaultCategoryId: null });
+  const kept = await withDefault("Kept", home);
+  expect((await merge(f.a, await withDefault("Lost", food), { into: kept })).body).toMatchObject({ id: kept, defaultCategoryId: home });
+  expect((await list(f.a)).map((p) => [p.name, p.defaultCategoryId])).toEqual([["Bare", null], ["Kept", home]]);
 });
 
 test("a merge that fails halfway moves nothing", async () => {

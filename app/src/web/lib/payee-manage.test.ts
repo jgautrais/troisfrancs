@@ -17,7 +17,7 @@ import {
   type PayeeNode,
 } from "./payee-manage";
 
-const payee = (id: string, name: string, operationCount = 0, unlabelledCount = 0): PayeeNode => ({ id, name, operationCount, unlabelledCount, scheduleCount: 0 });
+const payee = (id: string, name: string, operationCount = 0, unlabelledCount = 0): PayeeNode => ({ id, name, defaultCategoryId: null, defaultSubcategoryId: null, operationCount, unlabelledCount, scheduleCount: 0 });
 
 describe("name cleaning and validation", () => {
   test("trims and collapses spaces", () => {

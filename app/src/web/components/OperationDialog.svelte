@@ -10,6 +10,7 @@
   import { DialogFields, type FieldsSnapshot } from "../lib/dialog-fields.svelte";
   import { dialogStart } from "../lib/dialog-start";
   import { StaleChoices } from "../lib/stale-choices";
+  import { markOf, reconcileFiling } from "../lib/category-picker";
   import { OccurrenceScope } from "../lib/occurrence-scope.svelte";
   import { failureOf } from "../lib/dialog-errors";
   import { operationRuleContent, ruleEditorValues, transferRuleContent } from "../lib/rule-editor";
@@ -74,6 +75,25 @@
   const repeating = $derived((repeatOn && !occurrence) || ruleMode);
   const repeatErrors = $derived(repeating ? validateRepeat(repeatFields, f.date) : []);
 
+  /** The tree the dialog asked for did not come: the selector shows no category, the notice alone says it. */
+  let treeFailed = $state(false);
+  // A category filled while the tree was loading is checked once it is there.
+  $effect(() => {
+    if (!categories || !f.filingAuto) return;
+    const next = reconcileFiling(f.filing, categories);
+    if (next === f.filing) return;
+    f.filing = next;
+    if (!next.categoryId) f.filingAuto = false;
+  });
+  /** What the payee did to the category, in words (the name comes with the tree). */
+  const categoryNotice = $derived.by(() => {
+    if (f.filled === "emptied") return m.operation_category_emptied();
+    if (f.filled === "filled" && !categories) return treeFailed && f.filing.categoryId ? m.operation_category_filled_unnamed() : "";
+    const found = f.filled === "filled" && categories ? markOf(categories, f.filing) : null;
+    if (!found) return "";
+    return m.operation_category_filled({ name: found.subcategory ? `${found.category.name} › ${found.subcategory.name}` : found.category.name });
+  });
+
   const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
   const currency = $derived(accounts.find((a) => a.id === (asTransfer ? f.source : f.account))?.currency ?? offered[0]?.currency ?? "EUR");
   const errorOf = (field: OperationField | TransferField) => errors.find((e) => e.field === field);
@@ -88,7 +108,7 @@
   onMount(() => {
     dialog.showModal();
     document.getElementById(fieldIds.amount)?.focus();
-    if (!categories) void stale.loadCategories();
+    if (!categories) void stale.loadCategories().then((tree) => (treeFailed = !tree));
     if (occurrence) void scope.load(workspaceId, occurrenceId, occurrenceOf?.scheduleId ?? null, today).then(() => {
       if (startStep === "delete" && scope.counts) void openScope("delete");
     });
@@ -329,13 +349,13 @@
       </div>
 
       {#if !asTransfer}
-        <PayeeField {workspaceId} bind:payees bind:payeeId={f.payeeId} initialName={initial?.payeeName ?? null} recentIds={recentPayees} error={errorOf("payee")} {text} />
+        <PayeeField {workspaceId} bind:payees bind:payeeId={f.payeeId} initialName={initial?.payeeName ?? null} recentIds={recentPayees} error={errorOf("payee")} {text} onpick={(payee) => f.payeeChosen(payee, categories)} />
       {/if}
 
       <DescriptionField bind:description={f.description} error={errorOf("description")} {text} />
 
       {#if !asTransfer}
-        <CategoryField {workspaceId} bind:categories bind:filing={f.filing} {recent} {initialMark} error={errorOf("category")} {text} />
+        <CategoryField {workspaceId} bind:categories bind:filing={f.filing} {recent} {initialMark} error={errorOf("category")} {text} notice={categoryNotice} onchoose={() => f.filingChosen()} />
       {:else}
       <TransferFields {accounts} {targets} bind:source={f.source} bind:target={f.target} {noTarget} {errorOf} {text} />
       {/if}

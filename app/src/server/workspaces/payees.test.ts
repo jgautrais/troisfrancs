@@ -66,7 +66,7 @@ test("payees: insert, get, list in name order, update, count and remove", async 
   expect(bank.id).toMatch(/^[0-9A-Za-z]{12}$/);
   expect(await scope.payees.get(bank.id)).toEqual(bank);
   expect(await scope.payees.count()).toBe(3);
-  expect(await scope.payees.update(bank.id, { name: "Crédit" })).toEqual({ id: bank.id, name: "Crédit" });
+  expect(await scope.payees.update(bank.id, { name: "Crédit" })).toEqual({ id: bank.id, name: "Crédit", defaultCategoryId: null, defaultSubcategoryId: null });
   expect(await scope.payees.remove(bank.id)).toBe(true);
   expect(await scope.payees.remove(bank.id)).toBe(false);
   expect(await scope.payees.count()).toBe(2);

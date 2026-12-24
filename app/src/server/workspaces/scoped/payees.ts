@@ -6,10 +6,15 @@ import { type Handle, guardedWrite, nameOrder } from "./shared";
 export interface PayeeView {
   id: string;
   name: string;
+  /** What the form fills in when the payee is chosen. */
+  defaultCategoryId: string | null;
+  defaultSubcategoryId: string | null;
 }
 
 export interface PayeeInput {
   name: string;
+  defaultCategoryId?: string | null;
+  defaultSubcategoryId?: string | null;
 }
 
 /** Queries on the payees of one workspace. */
@@ -20,12 +25,12 @@ export interface PayeeQueries {
   count(): Promise<number>;
   /** `"name_taken"` when the name (case and accents ignored) is already used in the workspace. */
   insert(input: PayeeInput): Promise<PayeeView | "name_taken">;
-  update(id: string, changes: PayeeInput): Promise<PayeeView | "name_taken" | undefined>;
+  update(id: string, changes: Partial<PayeeInput>): Promise<PayeeView | "name_taken" | undefined>;
   /** Its operations stay without payee; those without description take its name (trigger of the database). */
   remove(id: string): Promise<boolean>;
 }
 
-const payeeColumns = { id: payee.id, name: payee.name };
+const payeeColumns = { id: payee.id, name: payee.name, defaultCategoryId: payee.defaultCategoryId, defaultSubcategoryId: payee.defaultSubcategoryId };
 
 export function payeeQueries(db: Handle, workspaceId: string): PayeeQueries {
   const mine = (id?: string) => (id === undefined ? eq(payee.workspaceId, workspaceId) : and(eq(payee.workspaceId, workspaceId), eq(payee.id, id)));

@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import { createDb } from "./index";
 import { runMigrations } from "./migrate";
-import { financialAccount, operation, payee, workspace } from "./schema";
+import { category, financialAccount, operation, payee, subcategory, workspace } from "./schema";
 import { generateId } from "../ids";
 import { createTestDatabase } from "../test-db";
 
@@ -30,6 +30,20 @@ async function fresh() {
     await db.insert(payee).values({ id, workspaceId, name });
     return id;
   };
+  const cat = async (workspaceId: string, name: string) => {
+    const id = generateId();
+    await db.insert(category).values({ id, workspaceId, name, swatch: "blue" });
+    return id;
+  };
+  const sub = async (workspaceId: string, categoryId: string, name: string) => {
+    const id = generateId();
+    await db.insert(subcategory).values({ id, workspaceId, categoryId, name });
+    return id;
+  };
+  const filing = async (id: string) => {
+    const [p] = await db.select().from(payee).where(eq(payee.id, id));
+    return p && [p.defaultCategoryId, p.defaultSubcategoryId];
+  };
   const account = async (workspaceId: string) => {
     const id = generateId();
     await db.insert(financialAccount).values({ id, workspaceId, name: `A${id}`, color: "blue", currency: "EUR", openingBalance: 0 });
@@ -41,7 +55,7 @@ async function fresh() {
     return id;
   };
   const row = async (id: string) => (await db.select().from(operation).where(eq(operation.id, id)))[0];
-  return { database, db, ws, pay, account, op, row };
+  return { database, db, ws, pay, cat, sub, filing, account, op, row };
 }
 
 /** The error of a rejected write, whatever the driver wraps it in. */
@@ -166,4 +180,69 @@ test("deleting a payee works while its workspace is already gone, as when the pa
     expect(rows.map((r) => r.description).sort()).toEqual(["P0", "P1", "P2", "P3", "P4"]);
     expect(rows.every((r) => r.payeeId === null)).toBe(true);
   });
+});
+
+test("deleting the default category of a payee empties the default, subcategory included", async () => {
+  const { db, ws, pay, cat, sub, filing } = await fresh();
+  const w = await ws();
+  const [food, home] = [await cat(w, "Food"), await cat(w, "Home")];
+  const bakery = await sub(w, food, "Bakery");
+  const [p, other] = [await pay(w, "Shop"), await pay(w, "Other")];
+  await db.update(payee).set({ defaultCategoryId: food, defaultSubcategoryId: bakery }).where(eq(payee.id, p));
+  await db.update(payee).set({ defaultCategoryId: home }).where(eq(payee.id, other));
+  await db.delete(category).where(eq(category.id, food));
+  expect(await filing(p)).toEqual([null, null]);
+  expect(await filing(other)).toEqual([home, null]);
+});
+
+test("deleting only the default subcategory keeps the category", async () => {
+  const { db, ws, pay, cat, sub, filing } = await fresh();
+  const w = await ws();
+  const food = await cat(w, "Food");
+  const bakery = await sub(w, food, "Bakery");
+  const p = await pay(w, "Shop");
+  await db.update(payee).set({ defaultCategoryId: food, defaultSubcategoryId: bakery }).where(eq(payee.id, p));
+  await db.delete(subcategory).where(eq(subcategory.id, bakery));
+  expect(await filing(p)).toEqual([food, null]);
+});
+
+test("deleting a payee that has a default leaves the category and subcategory", async () => {
+  const { db, ws, pay, cat, sub } = await fresh();
+  const w = await ws();
+  const food = await cat(w, "Food");
+  const bakery = await sub(w, food, "Bakery");
+  const p = await pay(w, "Shop");
+  await db.update(payee).set({ defaultCategoryId: food, defaultSubcategoryId: bakery }).where(eq(payee.id, p));
+  await db.delete(payee).where(eq(payee.id, p));
+  expect(await db.select().from(payee)).toEqual([]);
+  expect((await db.select().from(category)).map((c) => c.id)).toEqual([food]);
+  expect((await db.select().from(subcategory)).map((c) => c.id)).toEqual([bakery]);
+});
+
+test("deleting a workspace whose payees have a default category and subcategory works", async () => {
+  const { db, ws, pay, cat, sub, filing } = await fresh();
+  const [w, keep] = [await ws(), await ws()];
+  for (let i = 0; i < 10; i++) {
+    const c = await cat(w, `C${i}`);
+    await db.update(payee).set({ defaultCategoryId: c, defaultSubcategoryId: await sub(w, c, "S") }).where(eq(payee.id, await pay(w, `P${i}`)));
+  }
+  const kept = await pay(keep, "Kept");
+  const food = await cat(keep, "Food");
+  await db.update(payee).set({ defaultCategoryId: food }).where(eq(payee.id, kept));
+  await db.delete(workspace).where(eq(workspace.id, w));
+  expect((await db.select().from(payee)).map((p) => p.id)).toEqual([kept]);
+  expect(await filing(kept)).toEqual([food, null]);
+});
+
+test("a default subcategory is one of the default category, never alone", async () => {
+  const { db, ws, pay, cat, sub, filing } = await fresh();
+  const w = await ws();
+  const [food, home] = [await cat(w, "Food"), await cat(w, "Home")];
+  const rent = await sub(w, home, "Rent");
+  const p = await pay(w, "Shop");
+  const set = (values: Partial<typeof payee.$inferInsert>) => violation(async () => db.update(payee).set(values).where(eq(payee.id, p)));
+  expect((await set({ defaultCategoryId: food, defaultSubcategoryId: rent })).constraint).toBe("payee_default_category_subcategory_fk");
+  expect((await set({ defaultSubcategoryId: rent })).constraint).toBe("payee_default_subcategory_needs_category");
+  expect((await set({ defaultCategoryId: "nope" })).constraint).toBe("payee_default_category_id_category_id_fk");
+  expect(await filing(p)).toEqual([null, null]);
 });

@@ -9,6 +9,9 @@ export const RAIL_FROM = 40;
 export interface PayeeNode {
   id: string;
   name: string;
+  /** What the form fills in when the payee is chosen. */
+  defaultCategoryId: string | null;
+  defaultSubcategoryId: string | null;
   operationCount: number;
   unlabelledCount: number;
   /** Recurrences that carry the payee, ended ones included. */
@@ -102,6 +105,10 @@ export function payeeErrorKey(code: string): string {
       return "payee_error_limit";
     case "payee_not_found":
       return "payee_error_gone";
+    case "category_gone":
+    case "subcategory_gone":
+    case "subcategory_mismatch":
+      return "payee_default_gone";
     case "payee_used_by_schedule":
       return "payee_error_schedule";
     case "same_payee":

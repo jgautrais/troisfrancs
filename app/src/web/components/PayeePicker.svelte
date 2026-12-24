@@ -35,6 +35,7 @@
     creatable = true,
     label: fieldLabel = m.payee_label(),
     placeholder = m.payee_placeholder(),
+    onpick = () => {},
   }: {
     id: string;
     workspaceId: string;
@@ -51,6 +52,8 @@
     /** The name of the field, for its list and its sheet. */
     label?: string;
     placeholder?: string;
+    /** The user changed the payee (`null`: removed it). Not called when the same one is chosen again. */
+    onpick?: (payee: Payee | null) => void;
   } = $props();
 
   const listId = $derived(`${id}-list`);
@@ -187,15 +190,22 @@
     }
   }
 
+  function set(payee: Payee | null) {
+    const next = payee?.id ?? null;
+    if (next === payeeId) return;
+    payeeId = next;
+    onpick(payee);
+  }
+
   function clear(refocus = true) {
-    payeeId = null;
+    set(null);
     query = "";
     say(m.payee_none_announce());
     if (refocus) fieldInput()?.focus();
   }
 
   function pick(payee: Payee) {
-    payeeId = payee.id;
+    set(payee);
     say(m.payee_chosen({ name: payee.name }));
     hide(true);
   }
@@ -225,7 +235,7 @@
     if ("value" in out) {
       payees = withPayee(list, payee);
       say(m.payee_created({ name: payee.name }));
-      payeeId = payee.id;
+      set(payee);
       hide(true);
     } else {
       pick(payee);

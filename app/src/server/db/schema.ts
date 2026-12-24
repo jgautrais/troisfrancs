@@ -176,9 +176,12 @@ export const subcategory = pgTable(
 );
 
 /**
- * A payee of a workspace (a shop, an employer...): a name and nothing else. Names are unique per workspace regardless
- * of case and accents. Reads and writes go through `workspaces/scoped.ts` only. Deleting a payee copies its name into
- * the description of its operations that have none: a `BEFORE DELETE` trigger of the migration (invisible to drizzle-kit).
+ * A payee of a workspace (a shop, an employer...): a name and an optional default category. Names are unique per workspace
+ * regardless of case and accents. Reads and writes go through `workspaces/scoped.ts` only. Deleting a payee copies its name
+ * into the description of its operations that have none: a `BEFORE DELETE` trigger of the migration (invisible to drizzle-kit).
+ *
+ * The foreign keys of the default category are written by hand in the migration as NO ACTION DEFERRABLE INITIALLY
+ * DEFERRED, cleared by BEFORE DELETE triggers of the category and the subcategory, as those of `schedule` (see there).
  */
 export const payee = pgTable(
   "payee",
@@ -188,12 +191,24 @@ export const payee = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** What the form fills in when the payee is chosen; the operations themselves are never changed by it. */
+    defaultCategoryId: text("default_category_id").references(() => category.id, { onDelete: "set null" }),
+    defaultSubcategoryId: text("default_subcategory_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("payee_workspace_name_unique").on(table.workspaceId, sql`lower(unaccent_immutable(${table.name}))`),
     check("payee_name_length", sql`char_length(${table.name}) between 1 and 100`),
+    check("payee_default_subcategory_needs_category", sql`${table.defaultSubcategoryId} is null or ${table.defaultCategoryId} is not null`),
+    // Hand-edited in the migration (deferred, cleared by triggers): see the comment of the table.
+    foreignKey({
+      name: "payee_default_category_subcategory_fk",
+      columns: [table.defaultCategoryId, table.defaultSubcategoryId],
+      foreignColumns: [subcategory.categoryId, subcategory.id],
+    }).onDelete("set null"),
+    index("payee_default_category").on(table.defaultCategoryId),
+    index("payee_default_subcategory").on(table.defaultSubcategoryId),
   ],
 );
 

@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { addAccount } from "./accounts";
 import { addTransaction } from "./navigation";
 
@@ -128,4 +128,170 @@ test.describe.serial("payees on transactions", () => {
     await expect(page.locator("[data-op]")).toHaveCount(3);
     await expect(page).not.toHaveURL(/payee=/);
   });
+});
+
+test("a payee brings its default category to the form, and never replaces one chosen or stored", async ({ browser }) => {
+  test.setTimeout(150_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Fay Fill", "fay-fill@example.com");
+  try {
+    await addAccount(page, "Main");
+    const api = `/api/workspaces/${workspaceId}`;
+    const post = async (path: string, data: object) => {
+      const res = await page.request.post(`${api}${path}`, { data, headers: fromApp(page) });
+      expect(res.status()).toBe(201);
+      return res.json();
+    };
+    for (const name of ["Food", "Home", "Gifts"]) await post("/categories", { name });
+    for (const name of ["Bakery", "Landlord", "Kiosk"]) await post("/payees", { name });
+    const tree = (await (await page.request.get(`${api}/categories`)).json()).categories as { id: string; name: string }[];
+    await post(`/categories/${tree.find((c) => c.name === "Food")!.id}/subcategories`, { name: "Bread" });
+
+    // The default is set on the payee page, saved at once, and still there after a reload.
+    await page.goto(`/w/${workspaceId}/payees`);
+    const field = page.getByRole("combobox", { name: "Default category" });
+    const setDefault = async (payee: string, typed: string, option: RegExp) => {
+      await page.locator("[data-payee]").filter({ hasText: payee }).click();
+      await field.click();
+      await page.keyboard.type(typed);
+      const saved = page.waitForResponse((res) => res.request().method() === "PATCH" && res.url().includes("/payees/"));
+      await page.getByRole("option", { name: option }).click();
+      expect((await saved).status()).toBe(200);
+      await expect(page.locator(".toast")).toContainText("Default category saved.");
+    };
+    await setDefault("Bakery", "Bread", /^Food\s*›?\s*Bread$/);
+    await setDefault("Landlord", "Home", /^Home$/);
+    await page.reload();
+    await page.locator("[data-payee]").filter({ hasText: "Bakery" }).click();
+    await expect(page.getByRole("button", { name: /^Remove the category: Food › Bread/ })).toBeVisible();
+
+    await page.goto(`/w/${workspaceId}`);
+    await page.locator('[data-account="Main"] a').click();
+    const dialog = page.locator("dialog.sheet");
+    const notice = dialog.getByTestId("category-notice");
+    const chosen = (name: string) => dialog.getByRole("button", { name: `Remove the category: ${name}`, exact: true });
+    const noCategory = dialog.getByRole("button", { name: /^Remove the category/ });
+    const choosePayee = async (name: string) => {
+      await picker(dialog).click();
+      await dialog.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
+    };
+    const chooseCategory = async (name: string) => {
+      await dialog.getByRole("combobox", { name: "Category" }).click();
+      await page.keyboard.type(name);
+      await dialog.getByRole("option", { name: new RegExp(`^${name}$`) }).click();
+    };
+
+    await addTransaction(page);
+    await dialog.locator("#operation-amount").pressSequentially("350");
+    await expect(notice).toHaveText("");
+    await choosePayee("Bakery");
+    await expect(chosen("Food › Bread")).toBeVisible();
+    await expect(notice).toHaveText("Category filled in: Food › Bread");
+    await choosePayee("Landlord");
+    await expect(chosen("Home")).toBeVisible();
+    await expect(notice).toHaveText("Category filled in: Home");
+    await choosePayee("Kiosk");
+    await expect(noCategory).toHaveCount(0);
+    await expect(notice).toHaveText("Category cleared");
+    await choosePayee("Bakery");
+    await dialog.getByRole("button", { name: "Remove the payee: Bakery" }).click();
+    await expect(noCategory).toHaveCount(0);
+    // Chosen by hand, even the value the payee had filled: kept from then on.
+    await choosePayee("Bakery");
+    await chooseCategory("Gifts");
+    await choosePayee("Landlord");
+    await expect(chosen("Gifts")).toBeVisible();
+    await expect(notice).toHaveText("");
+    // Cleared by hand: empty for this payee, filled again by another one.
+    await chosen("Gifts").click();
+    await choosePayee("Landlord");
+    await expect(noCategory).toHaveCount(0);
+    await choosePayee("Bakery");
+    await expect(chosen("Food › Bread")).toBeVisible();
+    await chooseCategory("Gifts");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    // Editing: the stored category stays whatever the payee.
+    await page.locator("[data-op]").filter({ hasText: "Bakery" }).click();
+    await expect(chosen("Gifts")).toBeVisible();
+    await choosePayee("Landlord");
+    await expect(chosen("Gifts")).toBeVisible();
+    await expect(notice).toHaveText("");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+
+    // A recurrence, from its page; then the rule editor and back leave the fill as it was.
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    await page.getByTestId("add-recurrence").click();
+    await dialog.locator("#operation-amount").pressSequentially("90000");
+    await choosePayee("Landlord");
+    await expect(chosen("Home")).toBeVisible();
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const [rule] = await (await page.request.get(`${api}/schedules?today=${day()}`)).json();
+    expect(rule.categoryId).toBe(tree.find((c) => c.name === "Home")!.id);
+
+    // The rule editor shows the stored category of the recurrence; back on the occurrence, the fill still follows the payee.
+    await page.getByTestId("add-recurrence").click();
+    await dialog.locator("#operation-amount").pressSequentially("1200");
+    await choosePayee("Kiosk");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(`/w/${workspaceId}`);
+    await page.locator('[data-account="Main"] a').click();
+    await page.locator("[data-op]").filter({ hasText: "Kiosk" }).first().click();
+    await choosePayee("Bakery");
+    await expect(chosen("Food › Bread")).toBeVisible();
+    await dialog.getByTestId("edit-rule").click();
+    await expect(noCategory).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Back to the occurrence" }).click();
+    await expect(chosen("Food › Bread")).toBeVisible();
+    await choosePayee("Landlord");
+    await expect(chosen("Home")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("a category filled without its tree is still announced, once", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Hal Held", "hal-held@example.com");
+  try {
+    await addAccount(page, "Main");
+    const api = `/api/workspaces/${workspaceId}`;
+    const post = async (path: string, data: object) => (await page.request.post(`${api}${path}`, { data, headers: fromApp(page) })).json();
+    const food = await post("/categories", { name: "Food" });
+    const payee = await post("/payees", { name: "Bakery" });
+    expect((await page.request.patch(`${api}/payees/${payee.id}`, { data: { defaultCategoryId: food.id }, headers: fromApp(page) })).status()).toBe(200);
+
+    const dialog = page.locator("dialog.sheet");
+    const notice = dialog.getByTestId("category-notice");
+    // The form of a new recurrence opens without waiting for the tree: it asks for it itself.
+    const choose = async () => {
+      await page.getByTestId("add-recurrence").click();
+      await picker(dialog).click();
+      await dialog.getByRole("option", { name: /^Bakery/ }).click();
+    };
+    const categoriesUrl = "**/categories";
+
+    // The tree is slow: nothing is said until it names the category.
+    const held: Route[] = [];
+    await page.route(categoriesUrl, (route) => void held.push(route));
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    await choose();
+    await expect(picker(dialog)).toHaveValue("Bakery");
+    await expect(notice).toHaveText("");
+    for (const route of held) await route.continue();
+    await page.unroute(categoriesUrl);
+    await expect(notice).toHaveText("Category filled in: Food");
+
+    // The tree cannot be loaded: the selector shows nothing, so the fill is said without the name.
+    await page.route(categoriesUrl, (route) => route.fulfill({ status: 500, json: { error: "boom" } }));
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    await choose();
+    await expect(dialog.getByRole("combobox", { name: "Category" })).toBeDisabled();
+    await expect(notice).toHaveText("Category filled");
+  } finally {
+    await context.close();
+  }
 });

@@ -37,6 +37,7 @@
     initialMark,
     invalid = false,
     describedBy,
+    onchoose = () => {},
   }: {
     id: string;
     workspaceId: string;
@@ -48,6 +49,8 @@
     initialMark: Mark | null;
     invalid?: boolean;
     describedBy?: string;
+    /** Every choice made here by the user (pick, clear, creation), even of the same value. */
+    onchoose?: (filing: Filing) => void;
   } = $props();
 
   const listId = $derived(`${id}-list`);
@@ -81,6 +84,11 @@
   });
   const markName = (mark: Mark) => (mark.subcategory ? `${mark.category} › ${mark.subcategory}` : mark.category);
   const activeRow = $derived(rows[Math.min(active, Math.max(0, rows.length - 1))]);
+
+  function set(next: Filing) {
+    filing = next;
+    onchoose(next);
+  }
 
   function say(text: string) {
     announcement = text;
@@ -171,8 +179,9 @@
       case "Backspace":
         if (query === "" && filing.categoryId) {
           event.preventDefault();
-          filing = backspace(filing);
-          say(filing.categoryId ? m.catpick_chosen({ name: tree ? markName(chosenMarkFor(filing)) : "" }) : m.catpick_none());
+          const next = backspace(filing);
+          set(next);
+          say(next.categoryId ? m.catpick_chosen({ name: tree ? markName(chosenMarkFor(next)) : "" }) : m.catpick_none());
         }
         return;
     }
@@ -184,14 +193,14 @@
   }
 
   function clear() {
-    filing = NOT_FILED;
+    set(NOT_FILED);
     query = "";
     say(m.catpick_none());
     fieldInput()?.focus();
   }
 
   function pick(next: Filing) {
-    filing = next;
+    set(next);
     const mark = tree ? markOf(tree, next) : null;
     say(mark ? m.catpick_chosen({ name: markName({ swatch: "", category: mark.category.name, subcategory: mark.subcategory?.name ?? null }) }) : m.catpick_none());
     hide(true);
@@ -211,7 +220,7 @@
       busy = false;
       if ("code" in out) return failCreate(out.code, row.name);
       replaceTree([...list, out.value]);
-      filing = { categoryId: out.value.id, subcategoryId: null };
+      set({ categoryId: out.value.id, subcategoryId: null });
       say(m.catpick_created_category({ name: out.value.name }));
       hide(true);
     } else if (row.kind === "create-path") {
@@ -222,7 +231,7 @@
       busy = false;
       if ("code" in out) return failCreate(out.code, row.name);
       replaceTree(list.map((c) => (c.id === row.category.id ? { ...c, subcategories: [...c.subcategories, out.value] } : c)));
-      filing = { categoryId: row.category.id, subcategoryId: out.value.id };
+      set({ categoryId: row.category.id, subcategoryId: out.value.id });
       say(m.catpick_created_subcategory({ name: out.value.name, category: row.category.name }));
       hide(true);
     }
@@ -241,11 +250,11 @@
     const out = await createSubcategory(workspaceId, category.id, row.name).catch(() => ({ code: "network" }));
     busy = false;
     if ("code" in out) {
-      filing = { categoryId: category.id, subcategoryId: null };
+      set({ categoryId: category.id, subcategoryId: null });
       return failCreate(out.code, row.name);
     }
     replaceTree([...list.filter((c) => c.id !== category.id), { ...category, subcategories: [out.value] }]);
-    filing = { categoryId: category.id, subcategoryId: out.value.id };
+    set({ categoryId: category.id, subcategoryId: out.value.id });
     say(m.catpick_created_subcategory({ name: out.value.name, category: category.name }));
     hide(true);
   }
