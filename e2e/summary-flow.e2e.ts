@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { mouseLongPress } from "./long-press";
 import { pick } from "./select-menu";
 import { sideMenu } from "./navigation";
 
@@ -177,6 +178,15 @@ test("the Flow chart follows the currency and the accounts of the Summary; trans
   await expect(flow.locator('[data-node="drawn"]')).toBeVisible();
   await legend.getByRole("button", { name: "Main" }).click();
   await expect(page).not.toHaveURL(/account=/);
+
+  // A long press on a name shows that account alone, and again shows them all.
+  await mouseLongPress(page, legend.getByRole("button", { name: "Savings" }));
+  await expect(page).toHaveURL(new RegExp(`account=${savings}`));
+  await expect(flow.locator('[data-node="drawn"]')).toBeVisible();
+  await expect(flow.getByRole("status")).toHaveText("Only Savings is shown.");
+  await mouseLongPress(page, legend.getByRole("button", { name: "Savings" }));
+  await expect(page).not.toHaveURL(/account=/);
+  await expect(flow.getByRole("status")).toHaveText("All accounts are shown.");
 
   // The currency is the Summary's: dollars only.
   await pick(summary.getByLabel("Currency"), "USD");

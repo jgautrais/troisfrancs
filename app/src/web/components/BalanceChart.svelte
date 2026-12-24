@@ -19,6 +19,7 @@
     pressCancelled,
     shownSeries,
     signRuns,
+    soloAccount,
     splitPastFuture,
     tableRows,
     todayMarker,
@@ -34,7 +35,7 @@
    * the pointer, the arrow keys or a long press, and a bubble above the plot. The same data is a text summary and a "Data" table.
    * The part of a curve under 0 is drawn in the alert colour, and the line at 0 is marked. The container gives the width. No colour literal: tokens and Swatch variables only. See DESIGN.md, "Balance chart".
    */
-  let { title, days, accounts, today, currency, view = "short", height = 220, legend = "toggle", singleLine = "total", table = true, hidden: controlledHidden, ontoggle }: {
+  let { title, days, accounts, today, currency, view = "short", height = 220, legend = "toggle", singleLine = "total", table = true, hidden: controlledHidden, ontoggle, onsolo }: {
     /** Accessible name of the chart ("Balance over time"). */
     title: string;
     /** One `YYYY-MM-DD` per day of the period, consecutive (366 at most). */
@@ -58,6 +59,8 @@
     hidden?: ReadonlySet<string>;
     /** Controlled mode: an Account was clicked. Never called for the last Account shown. */
     ontoggle?: (id: string) => void;
+    /** Controlled mode: only this Account was asked for (all of them when it is the only one shown). */
+    onsolo?: (id: string) => void;
   } = $props();
 
   const uid = $props.id();
@@ -284,6 +287,16 @@
     live = "";
   }
 
+  /** Only this Account, or all of them again when it already is the only one shown. */
+  function solo(id: string) {
+    const next = soloAccount(hidden, id, accounts.map((a) => a.id));
+    if (next === hidden) return;
+    const name = accounts.find((a) => a.id === id)!.name;
+    live = next.size === 0 ? m.account_legend_all() : m.account_legend_solo({ name });
+    if (onsolo) onsolo(id);
+    else hiddenState = { key: hideKey, ids: new Set(next) };
+  }
+
   // ---- text for screen readers
   const summary = $derived.by(() => {
     if (!n) return "";
@@ -320,7 +333,7 @@
 
 <figure class="bc" class:bc-compact={compact}>
   {#if !empty && legend !== "none"}
-    <AccountLegend {accounts} {hidden} last={series.accounts.length === 1} ontoggle={toggle} />
+    <AccountLegend {accounts} {hidden} last={series.accounts.length === 1} ontoggle={toggle} onsolo={solo} />
   {/if}
 
   {#if !empty}

@@ -889,6 +889,8 @@
   "balance_chart_summary_future": "Days after today are projected.",
   "balance_chart_live_total": "total {amount}",
   "balance_chart_last_account": "At least one account must stay shown.",
+  "account_legend_solo": "Only {name} is shown.",
+  "account_legend_all": "All accounts are shown.",
   "balance_chart_data": "Data",
   "balance_chart_data_region": "{title}: data",
   "balance_chart_caption_day": "{title}: one row per day",

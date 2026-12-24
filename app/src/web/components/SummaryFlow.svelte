@@ -12,7 +12,7 @@
    * chart of the figures the table already holds (`data`, no request of its own): the desktop form from 760px, the drill-down under it,
    * or the empty message when there is nothing to draw. `month` (null: the whole period) is the address's; `onmonth` asks to change it.
    */
-  let { workspaceId, data, months, month, currency, accounts, selection, onmonth, ontoggle }: {
+  let { workspaceId, data, months, month, currency, accounts, selection, onmonth, ontoggle, onsolo }: {
     workspaceId: string;
     data: SummaryData;
     /** The months of the table. */
@@ -25,6 +25,7 @@
     selection: readonly string[];
     onmonth: (month: string | null) => void;
     ontoggle: (id: string) => void;
+    onsolo: (id: string) => void;
   } = $props();
 
   const locale = $derived(currentLocale.value);
@@ -54,11 +55,17 @@
       ontoggle(id);
     }
   }
+  function solo(id: string) {
+    const name = accounts.find((a) => a.id === id)?.name;
+    if (name === undefined) return;
+    live = shown.length === 1 && shown[0] === id ? m.account_legend_all() : m.account_legend_solo({ name });
+    onsolo(id);
+  }
 </script>
 
 <div class="sf" data-summary-flow>
   {#if accounts.length > 0}
-    <AccountLegend accounts={legendAccounts} hidden={hiddenAccounts} last={shown.length <= 1} label={m.flow_accounts_legend()} ontoggle={toggle} />
+    <AccountLegend accounts={legendAccounts} hidden={hiddenAccounts} last={shown.length <= 1} label={m.flow_accounts_legend()} ontoggle={toggle} onsolo={solo} />
   {/if}
   <p class="sr-only" role="status" aria-live="polite">{live}</p>
 

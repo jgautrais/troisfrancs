@@ -15,6 +15,7 @@ import {
   reconcileAccounts,
   reconcileNav,
   shownAccountIds,
+  soloSummaryAccount,
   toggleSummaryAccount,
   summaryNavSearch,
   type SummaryNav,
@@ -126,6 +127,20 @@ test("the last account shown cannot be hidden; an unknown account changes nothin
   expect(toggleSummaryAccount(one, "a3", eur)).toBe(one);
   expect(toggleSummaryAccount(DEFAULT_NAV, "u1", eur)).toBe(DEFAULT_NAV);
   expect(toggleSummaryAccount(DEFAULT_NAV, "a1", eur.slice(0, 1))).toBe(DEFAULT_NAV);
+});
+
+test("showing only one account selects it, a hidden one too; again, or on the only one shown, no selection", () => {
+  const eur = accounts.slice(0, 3);
+  const nav = { ...DEFAULT_NAV, period: 2025, chart: "flow" as const };
+  const one = soloSummaryAccount(nav, "a2", eur);
+  expect(one).toEqual({ ...nav, accounts: ["a2"] });
+  expect(soloSummaryAccount(one, "a3", eur).accounts).toEqual(["a3"]);
+  expect(soloSummaryAccount(one, "a2", eur).accounts).toEqual([]);
+});
+
+test("showing only one account changes nothing with a single or an unknown account", () => {
+  expect(soloSummaryAccount(DEFAULT_NAV, "a1", accounts.slice(0, 1))).toBe(DEFAULT_NAV);
+  expect(soloSummaryAccount(DEFAULT_NAV, "u1", accounts.slice(0, 3))).toBe(DEFAULT_NAV);
 });
 
 test("changing the currency starts the selection over", () => {

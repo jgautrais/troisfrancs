@@ -152,6 +152,13 @@ export function toggleSummaryAccount(nav: SummaryNav, id: string, offered: reado
   return reconcileAccounts({ ...nav, accounts: offered.filter((a) => chosen.includes(a.id)).map((a) => a.id) }, offered, offered[0]!.currency);
 }
 
+/** Only this account selected; on the only one shown, no selection (all of them). `nav` itself comes back with a single or unknown account. */
+export function soloSummaryAccount(nav: SummaryNav, id: string, offered: readonly AccountRef[]): SummaryNav {
+  if (offered.length <= 1 || !offered.some((a) => a.id === id)) return nav;
+  const shown = shownAccountIds(nav, offered);
+  return { ...nav, accounts: shown.length === 1 && shown[0] === id ? [] : [id] };
+}
+
 /** A currency chosen in the selector: the default one is spelled by the absence of the parameter. The accounts chosen belong to the other currency: the selection starts over. */
 export function chooseCurrency(nav: SummaryNav, currency: string, currencies: SummaryFacets["currencies"]): SummaryNav {
   return { ...nav, currency: currency === defaultCurrencyOf(currencies) ? "" : currency, accounts: [] };

@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { pick } from "./select-menu";
+import { mouseLongPress, touchPress } from "./long-press";
 
 // The Balance chart at the top of the dashboard: one block per Currency, first panel of the page, untouched by the filters of the
 // Summary. Runs after auth.e2e.ts (files run in name order). Keep each test short (see profile.e2e.ts).
@@ -7,8 +8,8 @@ const base = "http://web-open:3000";
 const slow = process.env.E2E_SLOW ? 4 : 1;
 let nextClient = 170;
 
-async function signUp(browser: Browser, name: string, email: string) {
-  const context = await browser.newContext({ baseURL: base, locale: "en", extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${nextClient++}` } });
+async function signUp(browser: Browser, name: string, email: string, touch = false) {
+  const context = await browser.newContext({ hasTouch: touch, baseURL: base, locale: "en", extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${nextClient++}` } });
   const page = await context.newPage();
   await page.goto("/signup");
   await page.getByLabel("Display name").fill(name);
@@ -93,6 +94,84 @@ test("two Currencies make two blocks at the top of the dashboard, which the Summ
   await page.waitForLoadState("networkidle");
   expect((await panel.locator("[data-currency]").first().getByRole("group", { name: "Balance over time (EUR)" }).boundingBox())!.height).toBeLessThan(220);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});
+
+test("a long press, Shift+Enter or Shift+click on a name of the legend shows that Account alone, then all of them", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Lou Press", "lou-press@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  for (const name of ["Main", "Savings", "Cash"]) {
+    expect((await page.request.post(`/api/workspaces/${workspaceId}/accounts`, { data: { name, currency: "EUR", openingBalance: 1000 }, headers: from })).status()).toBe(201);
+  }
+  await page.reload();
+  const block = page.locator('[data-section="dashboard-balance"] [data-currency="EUR"]');
+  const button = (name: string) => block.getByRole("button", { name, exact: true });
+  const status = block.getByRole("status");
+  const shown = () => block.locator('button[aria-pressed="true"]');
+
+  await mouseLongPress(page, button("Savings"));
+  await expect(shown()).toHaveText(["Savings"]);
+  await expect(status).toHaveText("Only Savings is shown.");
+  await expect(button("Savings")).toHaveAttribute("aria-disabled", "true");
+  // Again on the only one shown (its button is aria-disabled): all of them.
+  await mouseLongPress(page, button("Savings"));
+  await expect(shown()).toHaveCount(3);
+  await expect(status).toHaveText("All accounts are shown.");
+  // A short click still toggles, and a hidden Account can be asked for alone.
+  await button("Cash").click();
+  await expect(button("Cash")).toHaveAttribute("aria-pressed", "false");
+  await expect(status).toHaveText("");
+  await mouseLongPress(page, button("Cash"));
+  await expect(shown()).toHaveText(["Cash"]);
+  // Released away from the name: no click follows, and the next short click counts.
+  await button("Main").hover();
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(shown()).toHaveText(["Main"]);
+  await button("Cash").click();
+  await expect(shown()).toHaveCount(2);
+
+  // The keyboard and Shift+click, each acting once.
+  await button("Savings").press("Shift+Enter");
+  await expect(shown()).toHaveText(["Savings"]);
+  await button("Savings").press("Shift+Enter");
+  await expect(shown()).toHaveCount(3);
+  await button("Main").press("Shift+Space");
+  await expect(shown()).toHaveText(["Main"]);
+  await button("Main").click({ modifiers: ["Shift"], force: true });
+  await expect(shown()).toHaveCount(3);
+  await button("Main").press("Enter");
+  await expect(shown()).toHaveCount(2);
+  // Local to the chart: the address does not move.
+  await expect(page).not.toHaveURL(/account=/);
+  await context.close();
+});
+
+test("with a finger: a long press shows one Account, a tap still toggles, a swipe from a name scrolls the page", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Tom Touch", "tom-touch@example.com", true);
+  const from = { origin: new URL(page.url()).origin };
+  for (const name of ["Main", "Savings"]) {
+    expect((await page.request.post(`/api/workspaces/${workspaceId}/accounts`, { data: { name, currency: "EUR", openingBalance: 1000 }, headers: from })).status()).toBe(201);
+  }
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const block = page.locator('[data-section="dashboard-balance"] [data-currency="EUR"]');
+  const button = (name: string) => block.getByRole("button", { name, exact: true });
+  const shown = () => block.locator('button[aria-pressed="true"]');
+  const cdp = await context.newCDPSession(page);
+
+  await touchPress(cdp, button("Savings"));
+  await expect(shown()).toHaveText(["Savings"]);
+  await touchPress(cdp, button("Main"), { held: 0 });
+  await expect(shown()).toHaveCount(2);
+  await touchPress(cdp, button("Savings"), { swipe: 200 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(shown()).toHaveCount(2);
   await context.close();
 });
 

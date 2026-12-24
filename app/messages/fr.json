@@ -889,6 +889,8 @@
   "balance_chart_summary_future": "Les jours après aujourd'hui sont prévisionnels.",
   "balance_chart_live_total": "total {amount}",
   "balance_chart_last_account": "Un compte au moins doit rester affiché.",
+  "account_legend_solo": "Seul {name} est affiché.",
+  "account_legend_all": "Tous les comptes sont affichés.",
   "balance_chart_data": "Données",
   "balance_chart_data_region": "{title} : données",
   "balance_chart_caption_day": "{title} : une ligne par jour",

@@ -4,7 +4,7 @@
   import { fetchSummary } from "../lib/summary-api";
   import { fetchCategories } from "../lib/categories-api";
   import { drillHref, type Drill } from "../lib/summary-drill";
-  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileFlow, reconcileNav, showMonthInFlow, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
+  import { chooseCurrency, offeredYears, periodBounds, periodMonths, reconcileAccounts, reconcileFlow, reconcileNav, showMonthInFlow, soloSummaryAccount, toggleSummaryAccount, type SummaryFacets, type SummaryNav } from "../lib/summary-nav";
   import { swatchColor } from "../lib/workspace-menu";
   import BudgetMark from "./BudgetMark.svelte";
   import SummaryBalance from "./SummaryBalance.svelte";
@@ -270,14 +270,14 @@
   {#if table !== null && table !== "error" && months.length > 0 && chartAccounts.length > 0}
     <SummaryChartTabs {chart} onchoose={chooseChart}>
       {#snippet balance()}
-        <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
+        <SummaryBalance {workspaceId} range={span} currency={chartCurrency} selection={nav.accounts} accounts={chartAccounts} {today} {refreshKey} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} onsolo={(id) => onnav(soloSummaryAccount(nav, id, offered))} />
         {#if partial.size > 0 && horizon}
           <p class="mt-2 text-xs text-ink-muted" data-note="balance-horizon">{m.summary_horizon_note({ date: formatDayShort(horizon, locale) })}</p>
         {/if}
       {/snippet}
       {#snippet flow()}
         {#if flowData}
-          <SummaryFlow {workspaceId} data={{ ...flowData, accounts: accounts ?? [] }} {months} month={flowMonth} currency={chartCurrency} accounts={chartAccounts} selection={nav.accounts} onmonth={chooseFlowMonth} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} />
+          <SummaryFlow {workspaceId} data={{ ...flowData, accounts: accounts ?? [] }} {months} month={flowMonth} currency={chartCurrency} accounts={chartAccounts} selection={nav.accounts} onmonth={chooseFlowMonth} ontoggle={(id) => onnav(toggleSummaryAccount(nav, id, offered))} onsolo={(id) => onnav(soloSummaryAccount(nav, id, offered))} />
         {/if}
       {/snippet}
     </SummaryChartTabs>

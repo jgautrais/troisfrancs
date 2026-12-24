@@ -48,6 +48,17 @@ export function toggleAccount(hidden: ReadonlySet<string>, id: string, allIds: r
   return { hidden: next, refused: false };
 }
 
+/**
+ * "Show only this one": every other Account hidden, even if `id` was hidden; on the only one shown, all of them back.
+ * With a single Account or an unknown id, `hidden` itself comes back.
+ */
+export function soloAccount(hidden: ReadonlySet<string>, id: string, allIds: readonly string[]): ReadonlySet<string> {
+  if (allIds.length <= 1 || !allIds.includes(id)) return hidden;
+  const others = allIds.filter((a) => a !== id);
+  const alone = !hidden.has(id) && others.every((a) => hidden.has(a));
+  return new Set(alone ? [] : others);
+}
+
 /** A day after today is projected. Days are `YYYY-MM-DD`, which compare as text. */
 export const isFuture = (day: string, today: string) => day > today;
 

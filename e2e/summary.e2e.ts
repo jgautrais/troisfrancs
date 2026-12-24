@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { pick } from "./select-menu";
+import { mouseLongPress } from "./long-press";
 
 // The Summary of the home page: the table of the current year from the API sums, then the empty state. Runs after
 // auth.e2e.ts (files run in name order); each story has its own user. Keep each test short (see profile.e2e.ts).
@@ -305,6 +306,46 @@ test("a period past the horizon of the recurrences says how far they are compute
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(note).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});
+
+test("a long press on a name of the legend makes that account the Summary's selection: table, address and links follow", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Sol Solo", "sol-solo@example.com");
+  const from = { origin: new URL(page.url()).origin };
+  const year = new Date().getFullYear();
+  const make = async (data: object) => (await (await page.request.post(`/api/workspaces/${workspaceId}/accounts`, { data, headers: from })).json()).id as string;
+  const main = await make({ name: "Main", currency: "EUR", openingBalance: 0 });
+  const savings = await make({ name: "Savings", currency: "EUR", openingBalance: 0 });
+  const cash = await make({ name: "Cash", currency: "EUR", openingBalance: 0 });
+  for (const [accountId, amount] of [[main, -1000], [savings, -2000], [cash, -4000]] as const) {
+    const op = await page.request.post(`/api/workspaces/${workspaceId}/operations`, { data: { accountId, amount, cleared: false, description: "x", date: `${year}-01-10` }, headers: from });
+    expect(op.status()).toBe(201);
+  }
+  await page.goto(`/w/${workspaceId}`);
+  await page.waitForLoadState("networkidle");
+  const summary = page.locator('[data-section="summary"]');
+  const table = summary.locator("[data-summary-table]");
+  const chart = summary.locator("[data-summary-balance]");
+  const button = (name: string) => chart.getByRole("button", { name, exact: true });
+
+  await mouseLongPress(page, button("Savings"));
+  await expect(page).toHaveURL(new RegExp(`\\?account=${savings}$`));
+  await expect(table.locator('[data-total="out"]')).toContainText("€20");
+  await expect(table.locator('[data-total="out"]').getByRole("link").first()).toHaveAttribute("href", new RegExp(`account=${savings}`));
+  await expect(chart.getByRole("status")).toHaveText("Only Savings is shown.");
+  await mouseLongPress(page, button("Savings"));
+  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}$`));
+  await expect(table.locator('[data-total="out"]')).toContainText("€70");
+  // A hidden account asked for alone; then a short click still toggles.
+  await button("Cash").click();
+  await expect(button("Cash")).toHaveAttribute("aria-pressed", "false");
+  await mouseLongPress(page, button("Cash"));
+  await expect(page).toHaveURL(new RegExp(`\\?account=${cash}$`));
+  await button("Main").click();
+  await expect(page).toHaveURL(new RegExp(`\\?account=${cash}&account=${main}$|\\?account=${main}&account=${cash}$`));
+  await button("Main").press("Shift+Enter");
+  await expect(page).toHaveURL(new RegExp(`\\?account=${main}$`));
   await context.close();
 });
 

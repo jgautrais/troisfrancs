@@ -10,6 +10,7 @@ import {
   moveCursor,
   pressCancelled,
   shownSeries,
+  soloAccount,
   signRuns,
   splitPastFuture,
   tableRows,
@@ -63,6 +64,23 @@ describe("toggleAccount", () => {
   });
   test("ids that left the list are forgotten", () => {
     expect(toggleAccount(new Set(["gone"]), "a", ["a", "b"]).hidden).toEqual(new Set(["a"]));
+  });
+});
+
+describe("soloAccount", () => {
+  const all = ["a", "b", "c"];
+  test("leaves only that Account shown, even a hidden one", () => {
+    expect(soloAccount(new Set(), "b", all)).toEqual(new Set(["a", "c"]));
+    expect(soloAccount(new Set(["b"]), "b", all)).toEqual(new Set(["a", "c"]));
+    expect(soloAccount(new Set(["a", "c"]), "a", all)).toEqual(new Set(["b", "c"]));
+  });
+  test("on the only one shown, every Account comes back", () => {
+    expect(soloAccount(new Set(["a", "c"]), "b", all)).toEqual(new Set());
+  });
+  test("does nothing with a single Account or an unknown one", () => {
+    const none = new Set<string>();
+    expect(soloAccount(none, "a", ["a"])).toBe(none);
+    expect(soloAccount(none, "z", all)).toBe(none);
   });
 });
 

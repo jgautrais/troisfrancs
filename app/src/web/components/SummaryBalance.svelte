@@ -12,9 +12,9 @@
    * The Balance chart of the Summary: the Balance over the period of the table, of every Account of the Currency. One request per
    * change of period, Currency or `refreshKey` (hiding an Account asks for nothing); the chart on screen stays until the next answer
    * arrives. `accounts`: the Accounts of the displayed Currency. Its legend is the Summary's Account filter: the Accounts hidden are
-   * those outside `selection`, and a click goes up through `ontoggle`.
+   * those outside `selection`, and a click goes up through `ontoggle` (a long press through `onsolo`).
    */
-  let { workspaceId, range, currency, selection, accounts, today, refreshKey = 0, ontoggle }: {
+  let { workspaceId, range, currency, selection, accounts, today, refreshKey = 0, ontoggle, onsolo }: {
     workspaceId: string;
     range: { from: string; to: string };
     currency: string;
@@ -25,6 +25,8 @@
     refreshKey?: number;
     /** An Account of the legend was clicked. */
     ontoggle: (id: string) => void;
+    /** "Show only this one" asked in the legend. */
+    onsolo: (id: string) => void;
   } = $props();
 
   let shown = $state<{ days: string[]; accounts: BalanceAccount[]; currency: string } | "error" | null>(null);
@@ -58,7 +60,7 @@
   <p role="alert" class="alert alert-danger">{m.summary_balance_error()}</p>
 {:else if shown}
   <div class="sum-balance" data-summary-balance>
-    <BalanceChart title={m.summary_balance_title()} days={shown.days} accounts={shown.accounts} {today} currency={shown.currency} view="long" height={260} singleLine="total" {hidden} {ontoggle} />
+    <BalanceChart title={m.summary_balance_title()} days={shown.days} accounts={shown.accounts} {today} currency={shown.currency} view="long" height={260} singleLine="total" {hidden} {ontoggle} {onsolo} />
     {#if shownCount === 1}
       <p class="mt-2 text-xs text-ink-muted" data-note="balance-single">{m.summary_balance_single()}</p>
     {/if}
