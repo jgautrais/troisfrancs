@@ -204,6 +204,13 @@
       "when": 1798117600451,
       "tag": "0028_payee_default_category",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798126533611,
+      "tag": "0029_payee_default_category_offer",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@
   import AmountInput from "./AmountInput.svelte";
   import PayeeField from "./PayeeField.svelte";
   import CategoryField from "./CategoryField.svelte";
+  import PayeeOffer from "./PayeeOffer.svelte";
   import AccountField from "./AccountField.svelte";
   import DescriptionField from "./DescriptionField.svelte";
   import DateField from "./DateField.svelte";
@@ -31,7 +32,9 @@
   import RepeatBlock from "./RepeatBlock.svelte";
   import type { OperationDialogProps } from "./operation-dialog-props";
   import { fieldIds, repeatIds } from "./operation-dialog-ids";
-  import { dialogText, updatedText } from "./dialog-texts";
+  import { answerStillHolds, offerState, pendingChange, type Answer, type PendingChange } from "../lib/payee-offer";
+  import { changePayeeDefault } from "../lib/payees-api";
+  import { dialogText, offerAnnouncement, offerFailedText, updatedText } from "./dialog-texts";
 
   let { workspaceId, accounts, operation, transfer, transferSourceId = "", accountId, today, categories = $bindable(null), recent = [], payees = $bindable(null), recentPayees = [], onsaved, ondelete, startStep, editRule, startRepeat = false, onrulesaved, ontransfersaved, ontransferdeleted, onclose }: OperationDialogProps = $props();
 
@@ -92,6 +95,13 @@
     const found = f.filled === "filled" && categories ? markOf(categories, f.filing) : null;
     if (!found) return "";
     return m.operation_category_filled({ name: found.subcategory ? `${found.category.name} › ${found.subcategory.name}` : found.category.name });
+  });
+
+  /** The answer to the offer of a default category, written with the item (`payee-offer.ts`). */
+  let answer = $state<Answer | null>(null);
+  const offerShown = $derived(offerState({ creating: !editing && !asTransfer, payeeId: f.payeeId, filing: f.filing, payees, tree: categories }, answer));
+  $effect(() => {
+    if (answer && !answerStillHolds(answer, f.payeeId, f.filing)) answer = null;
   });
 
   const offered = untrack(() => compatibleAccounts(accounts, initial ? initial.accountId : null));
@@ -244,16 +254,33 @@
   /** Writes the form: `chosen` is set for an occurrence (the dialog has gone through the scope step). */
   async function submit(chosen: Scope | null) {
     busy = true;
+    // As the form stands now: the answer is written once the item is saved.
+    const pending = pendingChange(offerShown);
     const common = { workspaceId, today, scope: chosen, repeating, repeatFields };
     const out = asTransfer
       ? await writeTransfer({ ...common, initial: initialTransfer, operationId: occurrenceId, fields: f.transfer() })
       : await writeOperation({ ...common, initial, fields: f.operation() });
-    busy = false;
-    if (!out) return dialog.close();
-    if ("code" in out) return showError(out.code);
+    if (!out || "code" in out) {
+      busy = false;
+      return out ? showError(out.code) : dialog.close();
+    }
     if ("transfer" in out) ontransfersaved?.(out.transfer, !initialTransfer, out.occurrenceCount, scopedMessage(chosen, out.transfer.exception));
-    else onsaved(out.operation, !initial, out.occurrenceCount, scopedMessage(chosen, out.operation.exception));
-    dialog.close();
+    else {
+      // Before the caller is told: what it reads again, and the next item added, know the answer.
+      const failed = pending && !(await writeAnswer(pending));
+      onsaved(out.operation, !initial, out.occurrenceCount, failed ? offerFailedText(pending, out.occurrenceCount !== undefined) : scopedMessage(chosen, out.operation.exception));
+    }
+    busy = false;
+    // Already gone when the person closed it during the writes.
+    dialog?.close();
+  }
+
+  /** Writes the answer to the offer and keeps the payees of the caller up to date; false when it was not saved. */
+  async function writeAnswer({ payeeId, change }: PendingChange) {
+    const out = await changePayeeDefault(workspaceId, payeeId, change);
+    if ("code" in out) return false;
+    payees = payees?.map((p) => (p.id === payeeId ? out.value : p)) ?? null;
+    return true;
   }
 
   /** The rule editor's save: the content, the rule and the default of the upcoming occurrences, in one write on the Schedule. */
@@ -355,7 +382,9 @@
       <DescriptionField bind:description={f.description} error={errorOf("description")} {text} />
 
       {#if !asTransfer}
-        <CategoryField {workspaceId} bind:categories bind:filing={f.filing} {recent} {initialMark} error={errorOf("category")} {text} notice={categoryNotice} onchoose={() => f.filingChosen()} />
+        <CategoryField {workspaceId} bind:categories bind:filing={f.filing} {recent} {initialMark} error={errorOf("category")} {text} notice={categoryNotice || offerAnnouncement(offerShown)} onchoose={() => f.filingChosen()}>
+          {#snippet below()}<PayeeOffer current={offerShown} disabled={busy} onanswer={(next) => (answer = next)} />{/snippet}
+        </CategoryField>
       {:else}
       <TransferFields {accounts} {targets} bind:source={f.source} bind:target={f.target} {noTarget} {errorOf} {text} />
       {/if}

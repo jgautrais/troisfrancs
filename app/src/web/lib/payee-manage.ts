@@ -12,6 +12,8 @@ export interface PayeeNode {
   /** What the form fills in when the payee is chosen. */
   defaultCategoryId: string | null;
   defaultSubcategoryId: string | null;
+  /** False once someone asked not to be offered a default category for this payee. */
+  defaultCategoryOffer: boolean;
   operationCount: number;
   unlabelledCount: number;
   /** Recurrences that carry the payee, ended ones included. */

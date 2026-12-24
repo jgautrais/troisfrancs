@@ -15,7 +15,7 @@ import {
 } from "./payee-picker";
 import type { Payee } from "./payees-api";
 
-const payee = (id: string, name: string, operationCount = 0): Payee => ({ id, name, defaultCategoryId: null, defaultSubcategoryId: null, operationCount, unlabelledCount: 0, scheduleCount: 0 });
+const payee = (id: string, name: string, operationCount = 0): Payee => ({ id, name, defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount, unlabelledCount: 0, scheduleCount: 0 });
 const list = [payee("p1", "Boulangerie", 4), payee("p2", "Café du coin", 12), payee("p3", "Le café bleu"), payee("p4", "Épicerie")];
 const names = (rows: { kind: string; payee?: Payee }[]) => rows.map((r) => r.payee?.name ?? r.kind);
 

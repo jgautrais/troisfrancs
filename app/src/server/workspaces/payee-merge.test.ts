@@ -87,7 +87,7 @@ test("merging moves the operations to the kept payee, deletes the other one and 
   const other = await op(f.a, acc, null, "Rent");
   const res = await merge(f.a, from, { into });
   expect(res.status).toBe(200);
-  expect(res.body).toEqual({ id: into, name: "Grocer", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 4, unlabelledCount: 2, scheduleCount: 0 });
+  expect(res.body).toEqual({ id: into, name: "Grocer", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 4, unlabelledCount: 2, scheduleCount: 0 });
   expect(await list(f.a)).toEqual([res.body]);
   const rows = await ops();
   expect(rows.find((o) => o.id === bare)).toMatchObject({ payeeId: into, description: null });
@@ -191,6 +191,17 @@ test("merging keeps the default category of the kept payee, even when it has non
   const kept = await withDefault("Kept", home);
   expect((await merge(f.a, await withDefault("Lost", food), { into: kept })).body).toMatchObject({ id: kept, defaultCategoryId: home });
   expect((await list(f.a)).map((p) => [p.name, p.defaultCategoryId])).toEqual([["Bare", null], ["Kept", home]]);
+});
+
+test("merging keeps the offer choice of the kept payee", async () => {
+  const { f, api, w, mk, merge } = await fresh();
+  const optOut = async (id: string) => expect((await api(f.a, "PATCH", `${w(f.a)}/payees/${id}`, { defaultCategoryOffer: false })).status).toBe(200);
+  const [asked, mutedSource] = [await mk(f.a, "Asked"), await mk(f.a, "Muted source")];
+  await optOut(mutedSource);
+  expect((await merge(f.a, mutedSource, { into: asked })).body).toMatchObject({ id: asked, defaultCategoryOffer: true });
+  const [muted, source] = [await mk(f.a, "Muted"), await mk(f.a, "Source")];
+  await optOut(muted);
+  expect((await merge(f.a, source, { into: muted })).body).toMatchObject({ id: muted, defaultCategoryOffer: false });
 });
 
 test("a merge that fails halfway moves nothing", async () => {

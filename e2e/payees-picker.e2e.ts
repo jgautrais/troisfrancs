@@ -295,3 +295,154 @@ test("a category filled without its tree is still announced, once", async ({ bro
     await context.close();
   }
 });
+
+test("the form offers the category as the default of its payee, or not again, and writes the answer with the save", async ({ browser }) => {
+  test.setTimeout(150_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Odile Offer", "odile-offer@example.com");
+  try {
+    await addAccount(page, "Main");
+    const api = `/api/workspaces/${workspaceId}`;
+    const post = async (path: string, data: object) => {
+      const res = await page.request.post(`${api}${path}`, { data, headers: fromApp(page) });
+      expect(res.status()).toBe(201);
+      return res.json();
+    };
+    const food = await post("/categories", { name: "Food" });
+    await post(`/categories/${food.id}/subcategories`, { name: "Bread" });
+    await post("/categories", { name: "Home" });
+    const long = "Cooperative ".repeat(9).slice(0, 100).trim();
+    for (const name of ["Bakery", "Market", "Kiosk", "Landlord", long]) await post("/payees", { name });
+    const stored = async (name: string) =>
+      ((await (await page.request.get(`${api}/payees`)).json()).payees as { name: string; defaultCategoryId: string | null; defaultCategoryOffer: boolean }[]).find((p) => p.name === name)!;
+
+    const dialog = page.locator("dialog.sheet");
+    const offer = dialog.getByTestId("payee-offer");
+    const notice = dialog.getByTestId("category-notice");
+    const accept = (payee: string, category: string) => offer.getByRole("button", { name: `Always file ${payee} under ${category}`, exact: true });
+    const mute = (payee: string) => offer.getByRole("button", { name: `Don't suggest again: default category for ${payee}`, exact: true });
+    const change = (payee: string) => offer.getByRole("button", { name: `Change the answer for ${payee}`, exact: true });
+    const choosePayee = async (name: string) => {
+      await picker(dialog).click();
+      await dialog.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
+    };
+    const chooseCategory = async (typed: string, option: RegExp) => {
+      const remove = dialog.getByRole("button", { name: /^Remove the category/ });
+      if (await remove.count()) await remove.click();
+      await dialog.getByRole("combobox", { name: "Category" }).click();
+      await page.keyboard.type(typed);
+      await dialog.getByRole("option", { name: option }).click();
+    };
+    const bread = /^Food\s*›?\s*Bread$/;
+    const open = async () => {
+      await addTransaction(page);
+      await dialog.locator("#operation-amount").pressSequentially("350");
+    };
+    const save = async () => {
+      await dialog.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(dialog).toBeHidden();
+    };
+
+    // Offered once both are there; accepting waits for the save, and can be taken back.
+    await open();
+    await choosePayee("Bakery");
+    await expect(offer).toHaveCount(0);
+    await chooseCategory("Bread", bread);
+    await expect(notice).toHaveText("Suggestion: always file Bakery under Food › Bread");
+    await accept("Bakery", "Food › Bread").click();
+    await expect(offer).toContainText("Bakery will be filed under Food › Bread");
+    await expect(notice).toHaveText("Bakery will be filed under Food › Bread");
+    await expect(change("Bakery")).toBeFocused();
+    await expect(dialog).toBeVisible();
+    await change("Bakery").click();
+    await expect(accept("Bakery", "Food › Bread")).toBeFocused();
+    // Another category drops the answer.
+    await accept("Bakery", "Food › Bread").click();
+    await chooseCategory("Home", /^Home$/);
+    await expect(accept("Bakery", "Home")).toBeVisible();
+    await chooseCategory("Bread", bread);
+    await accept("Bakery", "Food › Bread").click();
+    expect((await stored("Bakery")).defaultCategoryId).toBeNull();
+    await save();
+    await expect(page.locator(".toast")).toContainText("Transaction saved.");
+    expect((await stored("Bakery")).defaultCategoryId).toBe(food.id);
+
+    // The next one knows it: the category fills, and nothing is offered. An edit offers nothing either.
+    await open();
+    await choosePayee("Bakery");
+    await expect(dialog.getByRole("button", { name: "Remove the category: Food › Bread", exact: true })).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // Not again: kept with the save, whatever the category does meanwhile.
+    await open();
+    await choosePayee("Market");
+    await chooseCategory("Home", /^Home$/);
+    await mute("Market").click();
+    await expect(offer).toContainText("No more suggestions for Market");
+    await chooseCategory("Bread", bread);
+    await expect(offer).toContainText("No more suggestions for Market");
+    await save();
+    expect(await stored("Market")).toMatchObject({ defaultCategoryOffer: false, defaultCategoryId: null });
+    await open();
+    await choosePayee("Market");
+    await chooseCategory("Home", /^Home$/);
+    await expect(dialog.getByRole("button", { name: "Remove the category: Home", exact: true })).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    // Cancelling writes nothing.
+    await choosePayee("Kiosk");
+    await accept("Kiosk", "Home").click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    expect((await stored("Kiosk")).defaultCategoryId).toBeNull();
+
+    await page.locator('[data-account="Main"] a').click();
+    await page.locator("[data-op]").filter({ hasText: "Market" }).first().click();
+    await choosePayee("Kiosk");
+    await expect(dialog.getByRole("button", { name: /^Remove the category/ })).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // The answer alone fails: the transaction stays, and the message says what was not saved.
+    await page.route("**/payees/*", (route) => (route.request().method() === "PATCH" ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.continue()));
+    await open();
+    await choosePayee("Kiosk");
+    await chooseCategory("Home", /^Home$/);
+    await accept("Kiosk", "Home").click();
+    await save();
+    await expect(page.locator(".toast")).toContainText("Transaction saved, but not the default category of Kiosk.");
+    await expect(page.locator("[data-op]").filter({ hasText: "Kiosk" })).toHaveCount(1);
+    await page.unroute("**/payees/*");
+
+    // A new recurrence offers it too, and the next one on the same page fills it in.
+    await page.goto(`/w/${workspaceId}/recurrences`);
+    const addRecurrence = async () => {
+      await page.getByTestId("add-recurrence").click();
+      await dialog.locator("#operation-amount").pressSequentially("90000");
+      await choosePayee("Landlord");
+    };
+    await addRecurrence();
+    await chooseCategory("Home", /^Home$/);
+    await accept("Landlord", "Home").click();
+    await save();
+    await addRecurrence();
+    await expect(dialog.getByRole("button", { name: "Remove the category: Home", exact: true })).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // On a phone, a long name wraps without widening the page, and the offer is brought into view.
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.goto(`/w/${workspaceId}`);
+    await page.locator("nav.bottom-bar").getByRole("button", { name: "Add a transaction" }).click();
+    await choosePayee(long);
+    await chooseCategory("Bread", bread);
+    await expect(accept(long, "Food › Bread")).toBeInViewport({ ratio: 1 });
+    await expect(mute(long)).toBeInViewport({ ratio: 1 });
+    const overflow = () => dialog.locator(".sheet-body").evaluate((el) => [el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth]);
+    expect(await overflow()).toEqual([0, 0]);
+    await accept(long, "Food › Bread").click();
+    await expect(change(long)).toBeInViewport();
+    expect(await overflow()).toEqual([0, 0]);
+  } finally {
+    await context.close();
+  }
+});

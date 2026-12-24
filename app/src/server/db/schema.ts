@@ -194,6 +194,8 @@ export const payee = pgTable(
     /** What the form fills in when the payee is chosen; the operations themselves are never changed by it. */
     defaultCategoryId: text("default_category_id").references(() => category.id, { onDelete: "set null" }),
     defaultSubcategoryId: text("default_subcategory_id"),
+    /** False once someone asked not to be offered a default category for this payee. */
+    defaultCategoryOffer: boolean("default_category_offer").notNull().default(true),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

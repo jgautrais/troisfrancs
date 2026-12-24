@@ -8,9 +8,9 @@ import type { Payee } from "./payees-api";
 
 const view = (change: Partial<View>): View => ({ ...DEFAULT_VIEW, ...change });
 const payees: Payee[] = [
-  { id: "p1", name: "Boulangerie", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 4, unlabelledCount: 0, scheduleCount: 0 },
-  { id: "p2", name: "Café du coin", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 12, unlabelledCount: 1, scheduleCount: 0 },
-  { id: "p3", name: "Le café bleu", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 0, unlabelledCount: 0, scheduleCount: 0 },
+  { id: "p1", name: "Boulangerie", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 4, unlabelledCount: 0, scheduleCount: 0 },
+  { id: "p2", name: "Café du coin", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 12, unlabelledCount: 1, scheduleCount: 0 },
+  { id: "p3", name: "Le café bleu", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 0, unlabelledCount: 0, scheduleCount: 0 },
 ];
 const texts = { all: "Tous", none: "Sans" };
 const tree: CategoryNode[] = [

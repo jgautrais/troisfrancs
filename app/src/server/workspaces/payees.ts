@@ -52,22 +52,31 @@ export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): P
 }
 
 /**
- * Renames a payee and/or sets its default category: an absent field is unchanged, and a request with none is refused.
- * The default follows the filing rules of an operation (`settleFiling`). Changing the case or accents of its own name is allowed.
+ * Renames a payee, sets its default category and/or whether one is offered: an absent field is unchanged, and a request with none is refused.
+ * The default follows the filing rules of an operation (`settleFiling`). Setting one offers it again later (once cleared),
+ * unless the request says otherwise. Changing the case or accents of its own name is allowed.
  */
-export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: unknown; defaultCategoryId?: unknown; defaultSubcategoryId?: unknown }): Promise<Outcome<PayeeNode>> {
+export function updatePayee(
+  scope: WorkspaceScope,
+  id: string,
+  input: { name?: unknown; defaultCategoryId?: unknown; defaultSubcategoryId?: unknown; defaultCategoryOffer?: unknown },
+): Promise<Outcome<PayeeNode>> {
   const name = input.name === undefined ? undefined : cleanPayeeName(input.name);
   if (name === null) return Promise.resolve(fail("invalid_name", 400));
   const asked = parseOperationFields({ categoryId: input.defaultCategoryId, subcategoryId: input.defaultSubcategoryId });
   if (!asked.ok) return Promise.resolve(asked);
-  if (name === undefined && Object.keys(asked.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
+  const offer = input.defaultCategoryOffer;
+  if (offer !== undefined && typeof offer !== "boolean") return Promise.resolve(fail("invalid_default_category_offer", 400));
+  if (name === undefined && offer === undefined && Object.keys(asked.value).length === 0) return Promise.resolve(fail("nothing_to_change", 400));
   return scope.locked(async (queries): Promise<Outcome<PayeeNode>> => {
     const current = await queries.payees.get(id);
     if (!current) return fail("payee_not_found", 404);
     const filing = await settleFiling(queries.categories, queries.subcategories, asked.value, { categoryId: current.defaultCategoryId, subcategoryId: current.defaultSubcategoryId });
     if (!filing.ok) return filing;
+    const settingDefault = Boolean(asked.value.categoryId || asked.value.subcategoryId);
     const row = await queries.payees.update(id, {
       name,
+      defaultCategoryOffer: offer ?? (settingDefault ? true : undefined),
       ...(filing.value && { defaultCategoryId: filing.value.categoryId, defaultSubcategoryId: filing.value.subcategoryId }),
     });
     if (row === undefined) return fail("payee_not_found", 404);

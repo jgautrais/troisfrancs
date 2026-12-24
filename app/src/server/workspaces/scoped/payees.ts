@@ -9,12 +9,15 @@ export interface PayeeView {
   /** What the form fills in when the payee is chosen. */
   defaultCategoryId: string | null;
   defaultSubcategoryId: string | null;
+  /** Whether the form offers to set a default category when the payee has none. */
+  defaultCategoryOffer: boolean;
 }
 
 export interface PayeeInput {
   name: string;
   defaultCategoryId?: string | null;
   defaultSubcategoryId?: string | null;
+  defaultCategoryOffer?: boolean;
 }
 
 /** Queries on the payees of one workspace. */
@@ -30,7 +33,7 @@ export interface PayeeQueries {
   remove(id: string): Promise<boolean>;
 }
 
-const payeeColumns = { id: payee.id, name: payee.name, defaultCategoryId: payee.defaultCategoryId, defaultSubcategoryId: payee.defaultSubcategoryId };
+const payeeColumns = { id: payee.id, name: payee.name, defaultCategoryId: payee.defaultCategoryId, defaultSubcategoryId: payee.defaultSubcategoryId, defaultCategoryOffer: payee.defaultCategoryOffer };
 
 export function payeeQueries(db: Handle, workspaceId: string): PayeeQueries {
   const mine = (id?: string) => (id === undefined ? eq(payee.workspaceId, workspaceId) : and(eq(payee.workspaceId, workspaceId), eq(payee.id, id)));

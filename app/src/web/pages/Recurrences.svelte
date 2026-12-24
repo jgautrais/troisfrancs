@@ -142,8 +142,9 @@
     if (opener && document.contains(opener)) opener.focus();
   }
 
-  const created = (_operation: unknown, _created: boolean, occurrenceCount?: number) => {
-    say(occurrenceCount === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count: occurrenceCount ?? 0 }));
+  /** `message` replaces the count: the recurrence was created, but not what goes with it. */
+  const created = (_operation: unknown, _created: boolean, occurrenceCount?: number, message?: string) => {
+    say(message ?? (occurrenceCount === 1 ? m.recur_toast_created_one() : m.recur_toast_created_many({ count: occurrenceCount ?? 0 })));
     wrote();
     void load();
   };

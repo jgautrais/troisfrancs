@@ -174,9 +174,9 @@ test("the list counts the operations of each payee and those without description
   await op(f.a, acc, b.id, "Label");
   await op(f.a, acc, null, "No payee");
   expect(await list(f.a)).toEqual([
-    { id: a.id, name: "A", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 3, unlabelledCount: 2, scheduleCount: 0 },
-    { id: b.id, name: "B", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 1, unlabelledCount: 0, scheduleCount: 0 },
-    expect.objectContaining({ name: "C", defaultCategoryId: null, defaultSubcategoryId: null, operationCount: 0, unlabelledCount: 0 }),
+    { id: a.id, name: "A", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 3, unlabelledCount: 2, scheduleCount: 0 },
+    { id: b.id, name: "B", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 1, unlabelledCount: 0, scheduleCount: 0 },
+    expect.objectContaining({ name: "C", defaultCategoryId: null, defaultSubcategoryId: null, defaultCategoryOffer: true, operationCount: 0, unlabelledCount: 0 }),
   ]);
   const renamed = await api(f.a, "PATCH", `${base(f.a)}/${a.id}`, { name: "A2" });
   expect(renamed.body).toMatchObject({ operationCount: 3, unlabelledCount: 2 });
@@ -329,4 +329,38 @@ test("setting or clearing the default changes no operation and no recurrence", a
   expect((await patch(f.a, p.id, { defaultCategoryId: food.id, defaultSubcategoryId: food.subId })).status).toBe(200);
   expect((await patch(f.a, p.id, { defaultCategoryId: null })).status).toBe(200);
   expect(await snapshot()).toEqual(before);
+});
+
+test("a payee is offered a default category until PATCH opts it out; POST takes no such field", async () => {
+  const { f, api, base, list, patch } = await fresh();
+  const made = await api(f.a, "POST", base(f.a), { name: "Market", defaultCategoryOffer: false });
+  expect(made.body).toMatchObject({ defaultCategoryOffer: true });
+  const out = await patch(f.a, made.body.id, { defaultCategoryOffer: false });
+  expect(out.status).toBe(200);
+  expect(out.body).toMatchObject({ name: "Market", defaultCategoryOffer: false, defaultCategoryId: null });
+  expect(await list(f.a)).toEqual([out.body]);
+  expect((await patch(f.a, made.body.id, { name: "Grocer" })).body).toMatchObject({ defaultCategoryOffer: false });
+  expect((await patch(f.a, made.body.id, { defaultCategoryOffer: true })).body).toMatchObject({ defaultCategoryOffer: true });
+});
+
+test("setting a default category offers again, unless the request says otherwise; clearing it leaves the choice", async () => {
+  const { f, mk, category, patch } = await fresh();
+  const food = await category(f.a, "Food");
+  const p = (await mk(f.a, "Bakery")).body;
+  await patch(f.a, p.id, { defaultCategoryOffer: false });
+  expect((await patch(f.a, p.id, { defaultCategoryId: food.id })).body).toMatchObject({ defaultCategoryOffer: true });
+  await patch(f.a, p.id, { defaultCategoryOffer: false });
+  expect((await patch(f.a, p.id, { defaultCategoryId: null })).body).toMatchObject({ defaultCategoryId: null, defaultCategoryOffer: false });
+  expect((await patch(f.a, p.id, { defaultCategoryId: food.id, defaultCategoryOffer: false })).body).toMatchObject({ defaultCategoryId: food.id, defaultCategoryOffer: false });
+});
+
+test("a choice about the offer that is not a boolean is refused and writes nothing", async () => {
+  const { f, mk, list, patch } = await fresh();
+  const p = (await mk(f.a, "Bakery")).body;
+  const before = await list(f.a);
+  for (const bad of ["false", 0, null]) {
+    const res = await patch(f.a, p.id, { name: "Renamed", defaultCategoryOffer: bad });
+    expect([bad, res.status, res.body.error]).toEqual([bad, 400, "invalid_default_category_offer"]);
+  }
+  expect(await list(f.a)).toEqual(before);
 });
