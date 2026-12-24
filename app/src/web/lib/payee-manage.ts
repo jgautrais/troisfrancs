@@ -11,6 +11,8 @@ export interface PayeeNode {
   name: string;
   operationCount: number;
   unlabelledCount: number;
+  /** Recurrences that carry the payee, ended ones included. */
+  scheduleCount: number;
 }
 
 export type PayeeNameErrorKey = "payee_error_empty" | "payee_error_too_long" | "payee_error_taken";
@@ -64,6 +66,9 @@ export const payeeSaved = (payees: PayeeNode[], saved: PayeeNode): PayeeNode[] =
 
 export const payeeDeleted = (payees: PayeeNode[], id: string): PayeeNode[] => payees.filter((p) => p.id !== id);
 
+/** The list once `fromId` is merged into `kept`, which comes back with its new counts. */
+export const payeeMerged = (payees: PayeeNode[], fromId: string, kept: PayeeNode): PayeeNode[] => payeeSaved(payeeDeleted(payees, fromId), kept);
+
 export interface MessagePart {
   key: string;
   params: Record<string, number>;
@@ -77,8 +82,14 @@ export function deleteBody(operations: number, unlabelled: number): MessagePart[
   return parts;
 }
 
-/** "1 transaction", "12 transactions": zero is singular in French. */
-export const opsKey = (count: number, locale: string) => (count === 1 || (count === 0 && locale === "fr") ? "payee_ops_one" : "payee_ops_many");
+/** Zero is singular in French. */
+const isSingular = (count: number, locale: string) => count === 1 || (count === 0 && locale === "fr");
+
+/** "1 transaction", "12 transactions". */
+export const opsKey = (count: number, locale: string) => (isSingular(count, locale) ? "payee_ops_one" : "payee_ops_many");
+
+/** "1 recurrence", "3 recurrences". */
+export const schedulesKey = (count: number, locale: string) => (isSingular(count, locale) ? "payee_schedules_one" : "payee_schedules_many");
 
 /** Message key for an error code of `/api/workspaces/:id/payees`. */
 export function payeeErrorKey(code: string): string {
@@ -93,6 +104,10 @@ export function payeeErrorKey(code: string): string {
       return "payee_error_gone";
     case "payee_used_by_schedule":
       return "payee_error_schedule";
+    case "same_payee":
+      return "payee_error_same";
+    case "invalid_target":
+      return "payee_error_target";
     default:
       return "payee_error_generic";
   }

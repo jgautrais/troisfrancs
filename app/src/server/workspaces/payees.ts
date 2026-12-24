@@ -1,4 +1,4 @@
-import type { PayeeCounts, WorkspaceScope } from "./scoped";
+import type { PayeeCounts, ScopeQueries, WorkspaceScope } from "./scoped";
 import type { Failure, Outcome } from "./service";
 
 export const PAYEES_MAX = 1000;
@@ -9,6 +9,8 @@ const fail = (error: string, status: Failure["status"]): { ok: false } & Failure
 export interface PayeeNode extends PayeeCounts {
   id: string;
   name: string;
+  /** Recurrences that carry the payee, ended ones included. */
+  scheduleCount: number;
 }
 
 const NO_OPERATIONS: PayeeCounts = { operationCount: 0, unlabelledCount: 0 };
@@ -22,11 +24,22 @@ export function cleanPayeeName(value: unknown): string | null {
 
 /**
  * Every payee of the workspace (1000 at most, no pagination) in name order regardless of case and accents (the database
- * orders, the interface never re-sorts), each with its operation counts, and the operations without payee: three queries, whatever the size.
+ * orders, the interface never re-sorts), each with its operation and recurrence counts, and the operations without payee: four queries, whatever the size.
  */
 export async function listPayees(scope: WorkspaceScope): Promise<{ payees: PayeeNode[]; noPayeeCount: number }> {
-  const [payees, counts, noPayeeCount] = await Promise.all([scope.payees.list(), scope.operations.payeeCounts(), scope.operations.countWithoutPayee()]);
-  return { payees: payees.map((p) => ({ ...p, ...(counts.get(p.id) ?? NO_OPERATIONS) })), noPayeeCount };
+  const [payees, counts, scheduleCounts, noPayeeCount] = await Promise.all([
+    scope.payees.list(),
+    scope.operations.payeeCounts(),
+    scope.schedules.payeeCounts(),
+    scope.operations.countWithoutPayee(),
+  ]);
+  return { payees: payees.map((p) => ({ ...p, ...(counts.get(p.id) ?? NO_OPERATIONS), scheduleCount: scheduleCounts.get(p.id) ?? 0 })), noPayeeCount };
+}
+
+/** A payee with its counts, read through the queries of the caller's transaction. */
+async function withCounts({ operations, schedules }: Pick<ScopeQueries, "operations" | "schedules">, row: { id: string; name: string }): Promise<PayeeNode> {
+  const counts = (await operations.payeeCounts(row.id)).get(row.id) ?? NO_OPERATIONS;
+  return { ...row, ...counts, scheduleCount: (await schedules.payeeCounts(row.id)).get(row.id) ?? 0 };
 }
 
 export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {
@@ -35,7 +48,7 @@ export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): P
   return scope.locked(async ({ payees }): Promise<Outcome<PayeeNode>> => {
     if ((await payees.count()) >= PAYEES_MAX) return fail("limit_reached", 409);
     const row = await payees.insert({ name });
-    return row === "name_taken" ? fail("name_taken", 409) : { ok: true, value: { ...row, ...NO_OPERATIONS } };
+    return row === "name_taken" ? fail("name_taken", 409) : { ok: true, value: { ...row, ...NO_OPERATIONS, scheduleCount: 0 } };
   });
 }
 
@@ -43,12 +56,32 @@ export function createPayee(scope: WorkspaceScope, input: { name?: unknown }): P
 export function updatePayee(scope: WorkspaceScope, id: string, input: { name?: unknown }): Promise<Outcome<PayeeNode>> {
   const name = cleanPayeeName(input.name);
   if (!name) return Promise.resolve(fail("invalid_name", 400));
-  return scope.locked(async ({ operations, payees }): Promise<Outcome<PayeeNode>> => {
-    const row = await payees.update(id, { name });
+  return scope.locked(async (queries): Promise<Outcome<PayeeNode>> => {
+    const row = await queries.payees.update(id, { name });
     if (row === undefined) return fail("payee_not_found", 404);
     if (row === "name_taken") return fail("name_taken", 409);
-    const counts = (await operations.payeeCounts(id)).get(id) ?? NO_OPERATIONS;
-    return { ok: true, value: { ...row, ...counts } };
+    return { ok: true, value: await withCounts(queries, row) };
+  });
+}
+
+/**
+ * Merges a payee into another (`into`): its operations and recurrences move, only their payee changes, then it is deleted.
+ * One transaction under the lock of the workspace; answers the payee that is kept, with its counts.
+ */
+export function mergePayee(scope: WorkspaceScope, id: string, input: { into?: unknown }): Promise<Outcome<PayeeNode>> {
+  const { into } = input;
+  if (typeof into !== "string" || into === "") return Promise.resolve(fail("invalid_target", 400));
+  return scope.locked(async (queries): Promise<Outcome<PayeeNode>> => {
+    const { operations, payees, schedules } = queries;
+    const source = await payees.get(id);
+    const target = await payees.get(into);
+    if (!source || !target) return fail("payee_not_found", 404);
+    if (source.id === target.id) return fail("same_payee", 422);
+    await operations.movePayee(source.id, target.id);
+    await schedules.movePayee(source.id, target.id);
+    // Nothing points at it any more: the triggers of the deletion have no name to copy.
+    await payees.remove(source.id);
+    return { ok: true, value: await withCounts(queries, target) };
   });
 }
 

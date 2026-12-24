@@ -77,14 +77,17 @@ export function recentPayeeIds(rows: readonly { payeeId?: string | null }[], pay
   return out;
 }
 
-/** What the panel lists: with a query the creation row, then the matches; without, the recent payees, then all of them. */
-export function buildPayeePanel(payees: readonly Payee[], query: string, chosenId: string | null, recentIds: readonly string[], sheet = false): PayeePanel {
+/**
+ * What the panel lists: with a query the creation row, then the matches; without, the recent payees, then all of them.
+ * Without `creatable` (the choice of an existing payee, as in a merge) there is no creation row nor anything about it.
+ */
+export function buildPayeePanel(payees: readonly Payee[], query: string, chosenId: string | null, recentIds: readonly string[], sheet = false, creatable = true): PayeePanel {
   const groups: PayeeGroup[] = [];
   if (sheet && chosenId) groups.push({ id: "clear", rows: [{ kind: "clear" }] });
   if (cleanPayeeName(query) !== "") {
-    const create = createRow(payees, query);
+    const create = creatable ? createRow(payees, query) : null;
     if (create) groups.push({ id: "create", rows: [create] });
-    const existing = findByName(payees, query);
+    const existing = creatable ? findByName(payees, query) : undefined;
     const found = searchPayees(payees, query);
     // The payee of that name comes first, flagged: no creation is offered.
     const ordered = existing ? [existing, ...found.filter((p) => p.id !== existing.id)] : found;

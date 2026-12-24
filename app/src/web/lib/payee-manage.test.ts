@@ -9,13 +9,15 @@ import {
   opsKey,
   payeeDeleted,
   payeeErrorKey,
+  payeeMerged,
   payeeSaved,
+  schedulesKey,
   searchPayees,
   validatePayeeName,
   type PayeeNode,
 } from "./payee-manage";
 
-const payee = (id: string, name: string, operationCount = 0, unlabelledCount = 0): PayeeNode => ({ id, name, operationCount, unlabelledCount });
+const payee = (id: string, name: string, operationCount = 0, unlabelledCount = 0): PayeeNode => ({ id, name, operationCount, unlabelledCount, scheduleCount: 0 });
 
 describe("name cleaning and validation", () => {
   test("trims and collapses spaces", () => {
@@ -110,5 +112,19 @@ describe("plural and errors", () => {
     expect(payeeErrorKey("payee_not_found")).toBe("payee_error_gone");
     expect(payeeErrorKey("payee_used_by_schedule")).toBe("payee_error_schedule");
     expect(payeeErrorKey("network")).toBe("payee_error_generic");
+  });
+});
+
+describe("merge", () => {
+  test("the merged payee leaves the list and the kept one takes its new counts", () => {
+    const list = [payee("1", "Bakery", 2), payee("2", "Bread shop", 3), payee("3", "Candle")];
+    expect(payeeMerged(list, "1", payee("2", "Bread shop", 5))).toEqual([payee("2", "Bread shop", 5), payee("3", "Candle")]);
+  });
+  test("recurrences are counted like transactions: zero is singular in French only", () => {
+    expect([0, 1, 2].map((n) => schedulesKey(n, "fr"))).toEqual(["payee_schedules_one", "payee_schedules_one", "payee_schedules_many"]);
+    expect([0, 1, 2].map((n) => schedulesKey(n, "en"))).toEqual(["payee_schedules_many", "payee_schedules_one", "payee_schedules_many"]);
+  });
+  test("each refusal of the merge has its own message", () => {
+    expect(["same_payee", "invalid_target", "payee_not_found"].map(payeeErrorKey)).toEqual(["payee_error_same", "payee_error_target", "payee_error_gone"]);
   });
 });

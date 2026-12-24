@@ -36,3 +36,9 @@ export async function deletePayee(workspaceId: string, id: string): Promise<stri
   const out = await workspaceCall(one(workspaceId, id), "DELETE");
   return out.ok ? null : out.code;
 }
+
+/** Moves everything of `id` to `into`, then deletes `id`; answers the payee that is kept, with its counts. */
+export async function mergePayee(workspaceId: string, id: string, into: string): Promise<Outcome<PayeeNode>> {
+  const out = await workspaceCall(`${one(workspaceId, id)}/merge`, "POST", { into });
+  return out.ok ? { value: out.body } : { code: out.code };
+}

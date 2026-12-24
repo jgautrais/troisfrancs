@@ -4,14 +4,15 @@
   import { operationsFilterHref } from "../lib/operations-link";
   import NameForm from "./NameForm.svelte";
 
-  /** The right pane: the selected payee, its operations, the field to rename it and the way to delete it. `onrename` answers null, or the message key of an error. */
-  let { payee, workspaceId, siblings, opsLabel, onrename, onremove }: {
+  /** The right pane: the selected payee, its operations, the field to rename it, the way to merge it (when there is another one) and to delete it. `onrename` answers null, or the message key of an error. */
+  let { payee, workspaceId, siblings, opsLabel, onrename, onmerge, onremove }: {
     payee: PayeeNode;
     workspaceId: string;
     /** The other payees, for the uniqueness of the name. */
     siblings: { id: string; name: string }[];
     opsLabel: (count: number) => string;
     onrename: (name: string) => Promise<string | null>;
+    onmerge: (opener: HTMLElement) => void;
     onremove: (opener: HTMLElement) => void;
   } = $props();
 </script>
@@ -32,7 +33,13 @@
       validate={validatePayeeName} maxlength={PAYEE_NAME_MAX} fallbackError="payee_error_generic" onsubmit={onrename} />
   </section>
 
-  <section class="section danger">
+  {#if siblings.length > 0}
+    <section class="section actions">
+      <button type="button" class="btn btn-secondary" onclick={(e) => onmerge(e.currentTarget)}>{m.payee_merge_button()}</button>
+    </section>
+  {/if}
+
+  <section class="section actions">
     <button type="button" class="btn btn-danger" onclick={(e) => onremove(e.currentTarget)}>{m.payee_delete_button()}</button>
   </section>
 </div>
@@ -46,5 +53,5 @@
   .link:hover { background: var(--bg-active); }
   a.count.link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .section { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) 0; border-top: 1px solid var(--line-strong); }
-  .danger { align-items: flex-start; }
+  .actions { align-items: flex-start; }
 </style>

@@ -166,8 +166,8 @@ test("the list counts the operations of each payee and those without description
   await op(f.a, acc, b.id, "Label");
   await op(f.a, acc, null, "No payee");
   expect(await list(f.a)).toEqual([
-    { id: a.id, name: "A", operationCount: 3, unlabelledCount: 2 },
-    { id: b.id, name: "B", operationCount: 1, unlabelledCount: 0 },
+    { id: a.id, name: "A", operationCount: 3, unlabelledCount: 2, scheduleCount: 0 },
+    { id: b.id, name: "B", operationCount: 1, unlabelledCount: 0, scheduleCount: 0 },
     expect.objectContaining({ name: "C", operationCount: 0, unlabelledCount: 0 }),
   ]);
   const renamed = await api(f.a, "PATCH", `${base(f.a)}/${a.id}`, { name: "A2" });

@@ -100,6 +100,10 @@ export interface ScheduleQueries {
   dropSkipped(scheduleId: string, fromSlot: string): Promise<void>;
   /** Schedules whose only identification is this payee (no description): the payee's deletion would leave them empty. */
   countNamedByPayeeOnly(payeeId: string): Promise<number>;
+  /** Schedules per payee, ended ones included, in one grouped query. With `payeeId`, only that payee is read. */
+  payeeCounts(payeeId?: string): Promise<Map<string, number>>;
+  /** Gives every Schedule of one payee to another of this workspace; unlike an edit, it splits nothing and leaves the Occurrences alone. */
+  movePayee(fromId: string, toId: string): Promise<void>;
 }
 
 const scheduleColumns = {
@@ -335,6 +339,18 @@ export function scheduleQueries(db: Pick<Database["db"], "select" | "insert" | "
     },
     dropSkipped: async (scheduleId, fromSlot) => {
       await db.delete(scheduleSkippedSlot).where(and(eq(scheduleSkippedSlot.scheduleId, scheduleId), gte(scheduleSkippedSlot.slot, fromSlot)));
+    },
+    payeeCounts: async (payeeId) => {
+      const rows = await db
+        .select({ payeeId: schedule.payeeId, n: count() })
+        .from(schedule)
+        .where(and(eq(schedule.workspaceId, workspaceId), payeeId === undefined ? isNotNull(schedule.payeeId) : eq(schedule.payeeId, payeeId)))
+        .groupBy(schedule.payeeId);
+      return new Map(rows.map((r) => [r.payeeId!, r.n]));
+    },
+    movePayee: async (fromId, toId) => {
+      if ((await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, toId)))).length === 0) return;
+      await db.update(schedule).set({ payeeId: toId, updatedAt: new Date() }).where(and(eq(schedule.workspaceId, workspaceId), eq(schedule.payeeId, fromId)));
     },
     countNamedByPayeeOnly: async (payeeId) =>
       (await db.select({ n: count() }).from(schedule).where(and(eq(schedule.workspaceId, workspaceId), eq(schedule.payeeId, payeeId), isNull(schedule.description))))[0].n,

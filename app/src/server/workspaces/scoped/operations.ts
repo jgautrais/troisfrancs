@@ -91,6 +91,8 @@ export interface OperationQueries {
    * in one grouped query. Payees without operation are absent from the map. With `payeeId`, only that payee is read.
    */
   payeeCounts(payeeId?: string): Promise<Map<string, PayeeCounts>>;
+  /** Gives every operation of one payee to another of this workspace; nothing else changes (no exception, no new description). */
+  movePayee(fromId: string, toId: string): Promise<void>;
   /** Operations of the workspace without payee (the partial indexes `operation_*_no_payee_order` answer it). */
   countWithoutPayee(): Promise<number>;
   /** Sum of the absolute values of every amount of the workspace (exact, whatever its size). */
@@ -661,6 +663,10 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         )
         .groupBy(operation.payeeId);
       return new Map(rows.map((r) => [r.payeeId!, { operationCount: r.n, unlabelledCount: r.unlabelled }]));
+    },
+    movePayee: async (fromId, toId) => {
+      if (!(await ownsPayee(toId))) return;
+      await db.update(operation).set({ payeeId: toId, updatedAt: new Date() }).where(and(eq(operation.workspaceId, workspaceId), eq(operation.payeeId, fromId)));
     },
     countWithoutPayee: async () => {
       const [{ n }] = await db.select({ n: count() }).from(operation).where(and(eq(operation.workspaceId, workspaceId), isNull(operation.payeeId)));

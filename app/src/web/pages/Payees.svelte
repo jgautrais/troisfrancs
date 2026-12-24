@@ -10,6 +10,7 @@
     opsKey,
     payeeDeleted,
     payeeErrorKey,
+    payeeMerged,
     payeeSaved,
     searchPayees,
     validatePayeeName,
@@ -24,6 +25,7 @@
   import { latestOnly } from "../lib/latest";
   import PayeeDeleteDialog from "../components/PayeeDeleteDialog.svelte";
   import PayeeDetail from "../components/PayeeDetail.svelte";
+  import PayeeMergeDialog from "../components/PayeeMergeDialog.svelte";
   import MasterDetail from "../components/MasterDetail.svelte";
   import Toast from "../components/Toast.svelte";
   import EmptyMark from "../components/EmptyMark.svelte";
@@ -43,6 +45,9 @@
   /** The payee of the address (`?p=`); on a wide screen the first one stands in when there is none. */
   let param = $state<string | null>(parseSelectionParam(location.search, SELECTION_KEYS.payees));
   let confirming = $state<{ payee: PayeeNode; opener: HTMLElement } | null>(null);
+  let merging = $state<{ payee: PayeeNode; opener: HTMLElement } | null>(null);
+  /** The payee being merged, with the counts of the last read. */
+  const mergeSource = $derived(merging ? (payees?.find((p) => p.id === merging!.payee.id) ?? merging.payee) : null);
 
   let newName = $state("");
   let newError = $state<string | null>(null);
@@ -154,11 +159,45 @@
     return null;
   }
 
+  function openMerge(payee: PayeeNode, opener: HTMLElement) {
+    merging = { payee, opener };
+    // The confirmation announces what moves: read the counts again.
+    void refresh();
+  }
+
+  async function merge(into: string): Promise<string | null> {
+    const source = mergeSource;
+    if (!source || !payees) return null;
+    const out = await api.mergePayee(id, source.id, into);
+    if ("code" in out) {
+      // One of the two is gone: the list on screen is stale.
+      if (out.code === "payee_not_found") void refresh();
+      return payeeErrorKey(out.code);
+    }
+    payees = payeeMerged(payees, source.id, out.value);
+    merging = null;
+    query = "";
+    select(out.value.id, true);
+    say(m.payee_merged({ from: source.name, into: out.value.name }));
+    await focusMain();
+    return null;
+  }
+
+  // Cancelled: the focus returns to the button that opened the dialog.
+  const giveBack = (opener?: HTMLElement) => {
+    if (opener && document.contains(opener)) opener.focus();
+  };
+
   function closeConfirm() {
     const opener = confirming?.opener;
     confirming = null;
-    // Cancelled: the focus returns to the button that opened the dialog.
-    if (opener && document.contains(opener)) opener.focus();
+    giveBack(opener);
+  }
+
+  function closeMerge() {
+    const opener = merging?.opener;
+    merging = null;
+    giveBack(opener);
   }
 
   /** A letter of the rail scrolls to its group and puts the focus on its first row. */
@@ -251,7 +290,7 @@
     {@const payee = current!}
     {#key payee.id}
       <PayeeDetail {payee} workspaceId={id} siblings={all.filter((p) => p.id !== payee.id)} {opsLabel}
-        onrename={(name) => rename(payee, name)} onremove={(opener) => (confirming = { payee, opener })} />
+        onrename={(name) => rename(payee, name)} onmerge={(opener) => openMerge(payee, opener)} onremove={(opener) => (confirming = { payee, opener })} />
     {/key}
   {/snippet}
 </MasterDetail>
@@ -259,6 +298,12 @@
 {#if confirming}
   {#key confirming.payee.id}
     <PayeeDeleteDialog payee={confirming.payee} onconfirm={remove} onclose={closeConfirm} />
+  {/key}
+{/if}
+
+{#if merging && mergeSource}
+  {#key merging.payee.id}
+    <PayeeMergeDialog workspaceId={id} payee={mergeSource} others={all.filter((p) => p.id !== merging?.payee.id)} onconfirm={merge} onclose={closeMerge} />
   {/key}
 {/if}
 

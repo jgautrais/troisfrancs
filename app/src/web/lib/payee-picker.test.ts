@@ -7,6 +7,7 @@ import {
   cleanPayeeName,
   createRow,
   findByName,
+  payeeRowKey,
   recentPayeeIds,
   resolveCreation,
   searchPayees,
@@ -14,7 +15,7 @@ import {
 } from "./payee-picker";
 import type { Payee } from "./payees-api";
 
-const payee = (id: string, name: string, operationCount = 0): Payee => ({ id, name, operationCount, unlabelledCount: 0 });
+const payee = (id: string, name: string, operationCount = 0): Payee => ({ id, name, operationCount, unlabelledCount: 0, scheduleCount: 0 });
 const list = [payee("p1", "Boulangerie", 4), payee("p2", "Café du coin", 12), payee("p3", "Le café bleu"), payee("p4", "Épicerie")];
 const names = (rows: { kind: string; payee?: Payee }[]) => rows.map((r) => r.payee?.name ?? r.kind);
 
@@ -155,5 +156,21 @@ describe("a creation that loses a race", () => {
   test("a payee joins the list in name order, once", () => {
     expect(withPayee(list, payee("n", "Épice")).map((p) => p.name)).toEqual(["Boulangerie", "Café du coin", "Épice", "Épicerie", "Le café bleu"]);
     expect(withPayee(list, list[0])).toHaveLength(4);
+  });
+});
+
+describe("choosing an existing payee only", () => {
+  const list = [payee("1", "Bakery"), payee("2", "Café"), payee("3", "Cafeteria")];
+  const panel = (query: string) => buildPayeePanel(list, query, null, [], false, false);
+
+  test("a new name offers no creation", () => {
+    expect(panel("Florist")).toEqual({ groups: [], note: "no-results", more: 0 });
+    expect(choosablePayeeRows(panel("Cafet")).map(payeeRowKey)).toEqual(["p:3"]);
+  });
+  test("an exact name is a plain match: nothing about creating it", () => {
+    const found = panel("cafe");
+    expect(found.note).toBeNull();
+    expect(found.groups.map((g) => g.id)).toEqual(["results"]);
+    expect(found.groups[0].rows.every((r) => r.kind === "payee" && !r.exists)).toBe(true);
   });
 });

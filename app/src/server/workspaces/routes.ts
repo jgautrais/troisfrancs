@@ -19,7 +19,7 @@ import { createAccount, deleteAccount, listAccountsWithBalances, updateAccount }
 import { createOperation } from "./operations";
 import { editOperation, editTransfer, occurrenceScopes, removeOperation, listSchedulesAt, removeSchedule, removeTransfer, restoreOccurrence, restoreTransferOccurrence, scheduleScopes, stopSchedule, updateSchedule } from "./schedule-edits";
 import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
-import { createPayee, deletePayee, listPayees, updatePayee } from "./payees";
+import { createPayee, deletePayee, listPayees, mergePayee, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
 import { summaryRoutes } from "./summary";
 import { balanceSeriesRoutes } from "./balance-series";
@@ -140,6 +140,7 @@ export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typ
     respond(c, await updatePayee(c.get("scope"), c.req.param("payeeId"), await body(c))),
   );
   routes.delete("/:id/payees/:payeeId", async (c) => respond(c, await deletePayee(c.get("scope"), c.req.param("payeeId"))));
+  routes.post("/:id/payees/:payeeId/merge", async (c) => respond(c, await mergePayee(c.get("scope"), c.req.param("payeeId"), await body(c))));
 
   routes.post("/:id/operations", async (c) => {
     const input = await body(c);

@@ -21,6 +21,7 @@
    * The payee field of the operation dialog (DESIGN.md, "Payee selector"): an ARIA combobox that searches the whole
    * list on the client, creates a payee at once when nothing has that name, and becomes a bottom sheet on a phone.
    * `payees` is owned by the page (null until loaded: the picker loads it) and `payeeId` by the dialog.
+   * With `creatable` false it only chooses among `payees`: no creation, no recent payees, no link to the management page.
    */
   let {
     id,
@@ -31,6 +32,9 @@
     recentIds,
     invalid = false,
     describedBy,
+    creatable = true,
+    label: fieldLabel = m.payee_label(),
+    placeholder = m.payee_placeholder(),
   }: {
     id: string;
     workspaceId: string;
@@ -43,6 +47,10 @@
     recentIds: string[];
     invalid?: boolean;
     describedBy?: string;
+    creatable?: boolean;
+    /** The name of the field, for its list and its sheet. */
+    label?: string;
+    placeholder?: string;
   } = $props();
 
   const listId = $derived(`${id}-list`);
@@ -71,7 +79,7 @@
     const found = payees?.find((p) => p.id === payeeId);
     return found ? found.name : payeeId === initialId ? initialName : null;
   });
-  const panel = $derived<PayeePanel>(buildPayeePanel(list, query, payeeId, recentIds, sheet));
+  const panel = $derived<PayeePanel>(buildPayeePanel(list, query, payeeId, recentIds, sheet && creatable, creatable));
   const rows = $derived(choosablePayeeRows(panel));
   const activeRow = $derived(rows[Math.min(active, Math.max(0, rows.length - 1))]);
   const activeId = $derived.by(() => {
@@ -263,7 +271,7 @@
 {/snippet}
 
 {#snippet panelBody()}
-  <ul id={listId} class="cpick-list" role="listbox" aria-label={m.payee_label()}>
+  <ul id={listId} class="cpick-list" role="listbox" aria-label={fieldLabel}>
     {#each panel.groups as group (group.id)}
       {@const title = groupTitle(group)}
       {#if title}<li class="cpick-group" role="presentation">{title}</li>{/if}
@@ -301,10 +309,12 @@
     <p class="cpick-note m-0"><span class="text-ink">{m.payee_picker_empty()}</span> <span class="text-ink-muted">{m.payee_empty_help()}</span></p>
   {/if}
   {#if createError}<p class="cpick-note m-0 text-danger" role="alert">{createError}</p>{/if}
-  <div class="cpick-foot">
-    <a href={payeesPath(workspaceId)} class="text-ink">{m.payee_manage()}</a>
-    <span class="font-mono text-xs text-ink-muted">{list.length}/{PAYEES_MAX}</span>
-  </div>
+  {#if creatable}
+    <div class="cpick-foot">
+      <a href={payeesPath(workspaceId)} class="text-ink">{m.payee_manage()}</a>
+      <span class="font-mono text-xs text-ink-muted">{list.length}/{PAYEES_MAX}</span>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet comboInput(el: "field" | "sheet")}
@@ -325,7 +335,7 @@
     aria-invalid={invalid ? "true" : undefined}
     aria-describedby={describedBy}
     title={el === "field" ? (chosenName ?? undefined) : undefined}
-    placeholder={el === "field" && open && chosenName ? chosenName : m.payee_placeholder()}
+    placeholder={el === "field" && open && chosenName ? chosenName : placeholder}
     value={el === "field" && !open ? (chosenName ?? "") : query}
     enterkeyhint="done"
     disabled={busy || (!loaded && !loadFailed)}
@@ -362,9 +372,9 @@
 {#if open && sheet}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="cpick-veil" onclick={() => hide(true)}></div>
-  <div class="cpick-sheet" role="dialog" aria-modal="true" aria-label={m.payee_label()} style:bottom="{sheetBottom}px">
+  <div class="cpick-sheet" role="dialog" aria-modal="true" aria-label={fieldLabel} style:bottom="{sheetBottom}px">
     <div class="cpick-sheet-head">
-      <h3 class="m-0 text-lg">{m.payee_label()}</h3>
+      <h3 class="m-0 text-lg">{fieldLabel}</h3>
       <button type="button" class="sheet-close" aria-label={m.payee_sheet_close()} onclick={() => hide(true)}>×</button>
     </div>
     <div class="cpick-sheet-search">{@render comboInput("sheet")}</div>

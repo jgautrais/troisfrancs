@@ -2,7 +2,7 @@ import { expect, test, type APIResponse, type Browser, type BrowserContext, type
 import { addAccount } from "./accounts";
 import { addTransaction } from "./navigation";
 
-// Payees: the management page (create, rename, delete with the announced counts), the payee in the lists and its
+// Payees: the management page (create, rename, merge, delete with the announced counts), the payee in the lists and its
 // search, the restore of a deleted transaction whose payee is gone, and the isolation between users. The selector of
 // the transaction dialog and the payee filter are in payees-picker.e2e.ts. Runs after auth.e2e.ts (files run in name
 // order), which creates the administrator of `web-open`; sign-up is open there and each story has its own users. Keep
@@ -266,6 +266,109 @@ test("a payee that a recurrence without description needs is not deleted, and th
   expect((await page.request.delete(`${api}/schedules/${past[0].id}?today=${day()}`, { headers: fromApp(page) })).status()).toBe(200);
   await expect(await openDeletion(page, "Delete", "Delete “Landlord”?")).toBeHidden();
   await expect(payeeRow(page, "Landlord")).toHaveCount(0);
+  await context.close();
+});
+
+test("a payee is merged into another one, on a wide screen with the keyboard and on a phone", async ({ browser }) => {
+  test.setTimeout(90_000 * slow);
+  const { context, page, workspaceId } = await signUp(browser, "Mona Merge", "mona@example.com");
+  await addAccount(page, "Main");
+  const accountId = await firstAccountId(page, workspaceId);
+  const payees = async () => (await (await page.request.get(`/api/workspaces/${workspaceId}/payees`)).json()).payees;
+  const open = async (id: string) => {
+    await page.goto(`/w/${workspaceId}/payees?p=${id}`);
+    await page.waitForLoadState("networkidle");
+  };
+  const mergeButton = detail(page).getByRole("button", { name: "Merge into…" });
+
+  const market = await apiPayee(page, workspaceId, "Grocer Express");
+  await open(market);
+  await expect(detail(page).getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect(mergeButton).toHaveCount(0);
+
+  const grocer = await apiPayee(page, workspaceId, "Grocer");
+  const stall = await apiPayee(page, workspaceId, "Fruit stall");
+  await apiOperation(page, workspaceId, { accountId, amount: -100, payeeId: market });
+  await apiOperation(page, workspaceId, { accountId, amount: -200, payeeId: market, description: "Bread" });
+  await apiOperation(page, workspaceId, { accountId, amount: -300, payeeId: market, repeat: { frequency: "month", interval: 1, occurrences: 3 } });
+  await apiOperation(page, workspaceId, { accountId, amount: -400, payeeId: grocer, description: "Milk" });
+  await apiOperation(page, workspaceId, { accountId, amount: -500, payeeId: stall, description: "Apples" });
+  const before = await payees();
+
+  await open(market);
+  const dialog = page.getByRole("dialog", { name: "Merge “Grocer Express”" });
+  const field = dialog.getByRole("combobox", { name: "Payee to keep" });
+  const confirm = dialog.getByRole("button", { name: "Merge", exact: true });
+  await mergeButton.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(confirm).toBeDisabled();
+  // Every payee but the merged one, and no way to create one.
+  await expect(dialog.getByRole("option")).toHaveText([/Fruit stall/, /Grocer/]);
+  await expect(dialog.getByRole("option").filter({ hasText: "Express" })).toHaveCount(0);
+  await field.fill("Florist");
+  await expect(dialog.getByText("No results.")).toBeVisible();
+  await expect(dialog.getByRole("option")).toHaveCount(0);
+  await field.fill("GROC");
+  await field.press("Enter");
+  await expect(field).toHaveValue("Grocer");
+  await expect(dialog).toContainText("Merging moves 5 transactions and 1 recurrence from “Grocer Express” to “Grocer”.");
+  await expect(dialog).toContainText("The name “Grocer Express” will be removed. Merging cannot be undone.");
+  // Cancelling changes nothing and gives the focus back.
+  await dialog.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(mergeButton).toBeFocused();
+  expect(await payees()).toEqual(before);
+  // Escape closes the list first, then the window.
+  await mergeButton.click();
+  await expect(dialog.getByRole("listbox")).toBeVisible();
+  await field.press("Escape");
+  await expect(dialog.getByRole("listbox")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await field.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await mergeButton.click();
+  await dialog.getByRole("option", { name: /^Grocer/ }).click();
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".toast")).toContainText("“Grocer Express” merged into “Grocer”.");
+  await expect(page).toHaveURL(new RegExp(`/payees\\?p=${grocer}$`));
+  await expect(detail(page).getByRole("heading", { name: "Grocer", exact: true })).toBeVisible();
+  await expect(detail(page).getByRole("link", { name: "6 transactions" })).toBeVisible();
+  await expect(payeeRow(page, "Grocer")).toHaveAttribute("aria-current", "true");
+  await expect(payeeRow(page, "Grocer")).toContainText("6");
+  await expect(page.locator("[data-payee]")).toHaveCount(2);
+  expect(await payees()).toMatchObject([
+    { id: stall, operationCount: 1, scheduleCount: 0 },
+    { id: grocer, operationCount: 6, unlabelledCount: 4, scheduleCount: 1 },
+  ]);
+
+  // On a phone: the list of the selector is a sheet over the window.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(stall);
+  const small = page.getByRole("dialog", { name: "Merge “Fruit stall”" });
+  const sheet = small.getByRole("dialog", { name: "Payee to keep" });
+  const choose = async () => {
+    await mergeButton.click();
+    await small.getByRole("combobox", { name: "Payee to keep" }).click();
+    await expect(sheet.getByRole("option")).toHaveText([/Grocer/]);
+    await expect(sheet.getByRole("link")).toHaveCount(0);
+    await sheet.getByRole("option", { name: /Grocer/ }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(small).toContainText("Merging moves 1 transaction and 0 recurrences from “Fruit stall” to “Grocer”.");
+  };
+  await choose();
+  await small.getByRole("button", { name: "Cancel" }).click();
+  await expect(small).toBeHidden();
+  expect(await payees()).toHaveLength(2);
+  await choose();
+  await small.getByRole("button", { name: "Merge", exact: true }).click();
+  await expect(small).toBeHidden();
+  await expect(detail(page).getByRole("heading", { name: "Grocer", exact: true })).toBeVisible();
+  await expect(detail(page).getByRole("link", { name: "7 transactions" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/payees\\?p=${grocer}$`));
+  await expect(mergeButton).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await context.close();
 });
 
