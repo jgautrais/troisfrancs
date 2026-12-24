@@ -6,19 +6,27 @@ const SIGN_IN_PATH = "/sign-in/email";
 /** Key of the counter of password sign-in attempts from one client address (the library's `<ip>|<path>`). */
 export const signInRateLimitKey = (ip: string) => `${ip}|${SIGN_IN_PATH}`;
 
+const SESSION_LIMITS_PATH = "/session-limits";
+
+/** Key of the counter of password attempts of one User to lengthen their sessions. */
+export const sessionLimitsRateLimitKey = (userId: string) => `${userId}|${SESSION_LIMITS_PATH}`;
+
+/** Counters of password guesses: one attempt too many starts a long block. */
+const guesses = (key: string) => key.endsWith(`|${SIGN_IN_PATH}`) || key.endsWith(`|${SESSION_LIMITS_PATH}`);
+
 export type RateLimitStore = ReturnType<typeof createRateLimitStore>;
 
 /**
  * Rate limit counters kept in the `rate_limit` table (shared by every app instance, survive restarts).
  * Allows `rule.max` requests per `rule.window` seconds, then refuses until the window ends.
- * Password sign-in attempts are stricter: the request after `max` is refused and starts a block of
- * `blockSeconds` during which every request is refused. A successful sign-in calls `reset`.
+ * Password attempts (sign-in, lengthening sessions) are stricter: the request after `max` is refused and starts a
+ * block of `blockSeconds` during which every request is refused. A successful one calls `reset`.
  */
 export function createRateLimitStore({ db }: Database, blockSeconds: number) {
   return {
     async consume(key: string, rule: { window: number; max: number }) {
       const windowMs = rule.window * 1000;
-      const blockMs = key.endsWith(`|${SIGN_IN_PATH}`) ? blockSeconds * 1000 : 0;
+      const blockMs = guesses(key) ? blockSeconds * 1000 : 0;
       const decision = await db.transaction(async (tx) => {
         await tx.execute(
           sql`insert into rate_limit (id, key, count, last_request) values (${crypto.randomUUID()}, ${key}, 0, 0) on conflict (key) do nothing`,

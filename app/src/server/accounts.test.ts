@@ -164,7 +164,7 @@ test("pages redirect to sign-in without a session, and setup is closed once an a
   const page = await f.request(target, { headers: { cookie } });
   expect(page.status).toBe(200);
   expect(await page.text()).toContain("<title>shell</title>");
-  expect((await f.request(target)).headers.get("location")).toBe("/login");
+  expect((await f.request(target)).headers.get("location")).toBe(`/login?next=${encodeURIComponent(target)}`);
   expect((await f.request("/login", { headers: { cookie } })).headers.get("location")).toMatch(/^\/w\/[0-9A-Za-z]{12}$/);
 });
 
@@ -179,7 +179,7 @@ test("the former Profile and Workspaces pages redirect to their Settings section
       expect(signedIn.headers.get("location")).toBe(to);
       const visitor = await f.request(path);
       expect(visitor.status).toBe(302);
-      expect(visitor.headers.get("location")).toBe("/login");
+      expect(visitor.headers.get("location")).toBe(`/login?next=${encodeURIComponent(path)}`);
     }
   }
   expect((await f.request("/settings/security", { headers: { cookie } })).status).toBe(200);
@@ -191,20 +191,6 @@ test("the current user of a password account is told to have a password, and not
   const { user: me } = await (await f.request("/api/me", { headers: { cookie } })).json();
   expect(me.hasPassword).toBe(true);
   expect(Object.keys(me).sort()).toEqual(["email", "hasPassword", "id", "locale", "name", "preferences", "role"]);
-});
-
-test("sessions last 30 days and are extended with use", async () => {
-  const f = await fresh();
-  const cookie = await setupAndLogin(f);
-  const day = 86_400_000;
-  const [row] = await f.database.db.select().from(session);
-  expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(29.9 * day);
-  expect(row.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(30 * day);
-
-  await f.database.db.update(session).set({ expiresAt: new Date(Date.now() + 10 * day) }).where(eq(session.id, row.id));
-  expect((await f.request("/api/me", { headers: { cookie } })).status).toBe(200);
-  const [after] = await f.database.db.select().from(session);
-  expect(after.expiresAt.getTime() - Date.now()).toBeGreaterThan(29.9 * day);
 });
 
 const attempt = (f: Awaited<ReturnType<typeof fresh>>, headers: Record<string, string> = {}, peer?: string) =>

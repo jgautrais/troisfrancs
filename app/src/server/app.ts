@@ -1,4 +1,4 @@
-import { and, count, eq, isNotNull } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
@@ -8,7 +8,10 @@ import type { OidcSettings } from "./oidc";
 import { installedReleaseUrl, isReleaseVersion, newerRelease, type LatestRelease } from "./latest-release";
 import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
-import { account, user } from "./db/schema";
+import { user } from "./db/schema";
+import { createSessions } from "./current-session";
+import { safeNext } from "../shared/safe-next";
+import { isSessionIdle, isSessionMax, type SessionLimits } from "../shared/session-limits";
 import { mergePreferences, parsePatch, userPreferences } from "./preferences";
 import { isAuthPath, normalizePath, originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
@@ -39,6 +42,8 @@ export interface AppOptions {
   today?: () => string;
   /** Asks which release is the latest (`UPDATE_CHECK`); absent: nothing is asked. */
   latestRelease?: LatestRelease;
+  /** Session limits imposed on every User: they win over the Preferences and cannot be changed. */
+  sessionLimits?: SessionLimits;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -50,6 +55,17 @@ const MOVED_PAGES: Record<string, string> = {
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** At least one limit, each in its list, and possibly the password; null for anything else. */
+function parseSessionLimitsBody(body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const { sessionIdle, sessionMax, password, ...unknown } = body as Record<string, unknown>;
+  if (Object.keys(unknown).length > 0 || (sessionIdle === undefined && sessionMax === undefined)) return null;
+  if (sessionIdle !== undefined && !isSessionIdle(sessionIdle)) return null;
+  if (sessionMax !== undefined && !isSessionMax(sessionMax)) return null;
+  if (password !== undefined && typeof password !== "string") return null;
+  return { sessionIdle, sessionMax, password };
+}
 
 export function createApp(options: AppOptions) {
   const { version, webRoot, database, setupToken } = options;
@@ -64,7 +80,9 @@ export function createApp(options: AppOptions) {
     loginBlockSeconds: options.loginBlockSeconds,
     access,
     oidc: options.oidc,
+    sessionLimits: options.sessionLimits,
   });
+  const sessions = createSessions({ database, auth, rateLimitStore, passwordLogin: access.passwordLogin, imposed: options.sessionLimits });
   const resolveClientIp = createClientIpResolver(options.trustedProxies ?? DEFAULT_TRUSTED_PROXIES);
   let setupClaimed = false;
 
@@ -74,16 +92,6 @@ export function createApp(options: AppOptions) {
   const hasAccount = async () => {
     const [row] = await database.db.select({ n: count() }).from(user);
     return row.n > 0;
-  };
-
-  /** Whether the user can sign in with a password: the row a password change needs (a provider sign-in has none). */
-  const hasPassword = async (userId: string) => {
-    const rows = await database.db
-      .select({ id: account.id })
-      .from(account)
-      .where(and(eq(account.userId, userId), eq(account.providerId, "credential"), isNotNull(account.password)))
-      .limit(1);
-    return rows.length > 0;
   };
 
   // Every write route under /api, now and later; /api/auth/* is covered by Better Auth itself.
@@ -157,6 +165,8 @@ export function createApp(options: AppOptions) {
   });
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const req = withClientIp(c.req.raw, c.env);
+    // A session that is over is deleted first, so the library does not see it any more.
+    await sessions.current(req.headers);
     const res = await auth.handler(req);
     // Only failed password sign-ins count against the limit: a successful one clears the counter.
     const ip = req.headers.get("x-forwarded-for");
@@ -167,23 +177,52 @@ export function createApp(options: AppOptions) {
   });
 
   app.get("/api/me", async (c) => {
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const { id, name, email } = current.user;
     const { role, locale } = current.user as { role?: string; locale?: string | null };
     return c.json({
-      user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id), hasPassword: await hasPassword(id) },
+      user: { id, name, email, role: role ?? "user", locale: locale ?? null, preferences: await userPreferences(database, id), hasPassword: await sessions.hasPassword(id) },
+      session: await sessions.status(current),
     });
   });
 
+  app.get("/api/me/session", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    return c.json(await sessions.status(current));
+  });
+
+  // The page signals a gesture of the User: the only thing that postpones the idle limit.
+  app.post("/api/me/activity", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    const status = current && (await sessions.recordActivity(current));
+    if (!status) return c.json({ error: "unauthorized" }, 401);
+    return c.json(status);
+  });
+
+  // The only route that changes the session limits. A refused password is never a 401, which means "signed out".
+  app.post("/api/me/session-limits", async (c) => {
+    const current = await sessions.current(c.req.raw.headers);
+    if (!current) return c.json({ error: "unauthorized" }, 401);
+    const body = parseSessionLimitsBody(await c.req.json().catch(() => null));
+    if (!body) return c.json({ error: "invalid_session_limits" }, 400);
+    if (options.sessionLimits) return c.json({ error: "session_limits_fixed" }, 403);
+    const { password, ...patch } = body;
+    const out = await sessions.changeLimits(current, patch, password);
+    if (out.ok) return c.json(out.session);
+    if (out.status === 429) c.header("x-retry-after", String(out.retryAfter));
+    return c.json({ error: out.error }, out.status);
+  });
+
   app.get("/api/me/newer-release", async (c) => {
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);
     return c.json({ release: newerRelease(version, latestRelease()) });
   });
 
   app.patch("/api/me/preferences", async (c) => {
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const patch = parsePatch(await c.req.json().catch(() => null));
     if (!patch) return c.json({ error: "invalid_preferences" }, 400);
@@ -191,14 +230,14 @@ export function createApp(options: AppOptions) {
   });
 
   app.post("/api/me/locale", async (c) => {
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);
     const body = await c.req.json().catch(() => null);
     if (!body || !["fr", "en"].includes(body.locale)) return c.json({ error: "invalid_locale" }, 400);
     await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
     return c.json({ ok: true });
   });
-  app.route("/api/workspaces", workspaceRoutes({ database, auth, today: options.today }));
+  app.route("/api/workspaces", workspaceRoutes({ database, sessions, today: options.today }));
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   // Page guard: a page is any path without a file extension.
@@ -207,14 +246,23 @@ export function createApp(options: AppOptions) {
     if (!["GET", "HEAD"].includes(c.req.method) || path.split("/").pop()!.includes(".")) return next();
     if (!(await hasAccount())) return path === "/setup" ? next() : c.redirect("/setup");
     if (path === "/setup") return c.redirect("/login");
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     const signedIn = !!current;
     // Where a signed-in user lands: the last used workspace.
     const home = async () => c.redirect(`/w/${await resolveHomeWorkspace(database, current!.user.id)}`);
     if (normalizePath(path) === "") return signedIn ? home() : c.redirect("/login");
-    if (path === "/login") return signedIn ? home() : next();
+    if (path === "/login") {
+      if (!signedIn) return next();
+      const back = safeNext(c.req.query("next"));
+      return back ? c.redirect(back) : home();
+    }
     if (path === "/signup") return signedIn ? home() : isSignupAllowed(access) ? next() : c.redirect("/login");
-    if (!signedIn) return c.redirect("/login");
+    if (!signedIn) {
+      // Sign-in comes back to the page asked for.
+      const { pathname, search } = new URL(c.req.url);
+      const back = safeNext(pathname + search);
+      return c.redirect(back ? `/login?next=${encodeURIComponent(back)}` : "/login");
+    }
     const moved = MOVED_PAGES[normalizePath(path)];
     return moved ? c.redirect(moved) : next();
   });

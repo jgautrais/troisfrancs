@@ -8,7 +8,7 @@ import { createApp } from "./app";
 import { runResetPassword } from "./cli/reset-password";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
-import { account, user, workspace, workspaceMember } from "./db/schema";
+import { account, session, user, workspace, workspaceMember } from "./db/schema";
 import { generateSetupToken } from "./setup-token";
 import { createTestDatabase } from "./test-db";
 import type { AccessSettings } from "./access";
@@ -236,4 +236,26 @@ test("a user of the identity provider has no password until the command line giv
   expect((await runResetPassword(database, "grace@example.com", "a brand new password")).ok).toBe(true);
   // The reset signed the user out everywhere.
   expect((await me((await signInWithProvider()).cookie)).hasPassword).toBe(true);
+});
+
+test("a user without password lengthens a session only within 10 minutes of signing in", async () => {
+  const f = await fresh({ access: { allowSignup: true } });
+  const { cookie } = await f.signInWithProvider();
+  const change = (body: object) => f.post("/api/me/session-limits", body, { cookie });
+  const me = async () => (await (await f.request("/api/me/session", { headers: { cookie } })).json()) as { confirm: string; max: string };
+  expect((await me()).confirm).toBe("recent");
+
+  const signedInAgo = (minutes: number) => f.database.db.update(session).set({ createdAt: new Date(Date.now() - minutes * 60_000) });
+  await signedInAgo(10);
+  const late = await change({ sessionMax: "30d" });
+  expect([late.status, await late.json()]).toEqual([403, { error: "recent_sign_in_required" }]);
+  // A password it does not have changes nothing.
+  expect((await change({ sessionMax: "30d", password: "correct horse battery" })).status).toBe(403);
+  expect((await me()).max).toBe("7d");
+  // Shortening never needs it.
+  expect((await change({ sessionMax: "1d" })).status).toBe(200);
+
+  await signedInAgo(9);
+  expect((await change({ sessionMax: "30d" })).status).toBe(200);
+  expect((await me()).max).toBe("30d");
 });

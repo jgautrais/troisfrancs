@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Hono, type Context, type Next } from "hono";
-import type { createAuth } from "../auth";
+import type { Sessions } from "../current-session";
 import type { Database } from "../db";
 import { workspace, workspaceMember } from "../db/schema";
 import { userPreferences } from "../preferences";
@@ -39,13 +39,13 @@ export const WORKSPACE_NOT_FOUND = { error: "workspace_not_found" } as const;
  * The middleware on `/:id/*` (the workspace itself included) is the isolation: session required (401), membership checked (404 otherwise,
  * whatever the role: an administrator gets no exception), then the workspace and its scope are put in the context.
  */
-export function workspaceRoutes(deps: { database: Database; auth: ReturnType<typeof createAuth>; today?: () => string }) {
-  const { database, auth } = deps;
+export function workspaceRoutes(deps: { database: Database; sessions: Sessions; today?: () => string }) {
+  const { database, sessions } = deps;
   const today = deps.today ?? utcToday;
   const routes = new Hono<WorkspaceEnv>();
 
   routes.use("*", async (c, next) => {
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await sessions.current(c.req.raw.headers);
     if (!current) return c.json({ error: "unauthorized" }, 401);
     c.set("userId", current.user.id);
     return next();

@@ -1,4 +1,4 @@
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { genericOAuth } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -10,8 +10,8 @@ import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { createRateLimitStore, type RateLimitStore } from "./rate-limit-store";
-
-export const SESSION_DAYS = 30;
+import { limitsFor, sessionEnd } from "./current-session";
+import { SESSION_MAX_MS, type SessionLimits } from "../shared/session-limits";
 
 export interface AuthOptions {
   database: Database;
@@ -25,9 +25,11 @@ export interface AuthOptions {
   rateLimitStore?: RateLimitStore;
   /** Identity provider; without it no OIDC route exists. */
   oidc?: OidcSettings | null;
+  /** Session limits imposed on every User, over their Preferences. */
+  sessionLimits?: SessionLimits;
 }
 
-export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null, rateLimitStore = createRateLimitStore(database, loginBlockSeconds) }: AuthOptions) {
+export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null, rateLimitStore = createRateLimitStore(database, loginBlockSeconds), sessionLimits }: AuthOptions) {
   return betterAuth({
     baseURL: baseUrl,
     secret,
@@ -39,6 +41,16 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // Every new session (sign-in, sign-up, password change) ends according to the limits of its User.
+          before: async (created) => {
+            const [row] = await database.db.select({ preferences: userTable.preferences }).from(userTable).where(eq(userTable.id, created.userId));
+            const createdAt = created.createdAt ?? new Date();
+            return { data: { ...created, createdAt, lastActivityAt: createdAt, expiresAt: sessionEnd(limitsFor(row?.preferences, sessionLimits), createdAt, createdAt) } };
+          },
+        },
+      },
       user: {
         create: {
           // The first account comes from the setup page (or the seed), which call createAccount outside
@@ -95,8 +107,13 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
           }),
         ]
       : [],
-    // 30 days, pushed back whenever the session is used (at most once a day).
-    session: { expiresIn: SESSION_DAYS * 86_400, updateAge: 86_400 },
+    // The library never extends a session: `current-session.ts` applies the two limits. `expiresIn` is the
+    // longest of them, so that the cookie never expires before the session does in the database.
+    session: {
+      expiresIn: SESSION_MAX_MS["30d"] / 1000,
+      disableSessionRefresh: true,
+      additionalFields: { lastActivityAt: { type: "date", required: false, input: false, returned: false } },
+    },
     rateLimit: {
       enabled: true,
       window: 60,

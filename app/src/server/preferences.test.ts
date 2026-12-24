@@ -22,7 +22,7 @@ afterAll(async () => {
   await Promise.all(cleanups.map((c) => c()));
 }, 60_000);
 
-const DEFAULTS = { transfersInNet: false };
+const DEFAULTS = { transfersInNet: false, sessionIdle: "8h", sessionMax: "7d" } as const;
 
 async function fresh() {
   const testDb = await createTestDatabase();
@@ -50,7 +50,10 @@ async function fresh() {
 
 test("a stored value reads with defaults for missing keys, and ignores keys the schema no longer knows", () => {
   expect(readPreferences({})).toEqual(DEFAULTS);
-  expect(readPreferences({ transfersInNet: true })).toEqual({ transfersInNet: true });
+  expect(readPreferences({ transfersInNet: true })).toEqual({ ...DEFAULTS, transfersInNet: true });
+  expect(readPreferences({ sessionIdle: "never", sessionMax: "30d" })).toEqual({ ...DEFAULTS, sessionIdle: "never", sessionMax: "30d" });
+  // A stored value outside its list reads as the default.
+  expect(readPreferences({ transfersInNet: "yes", sessionIdle: "2h", sessionMax: 30 })).toEqual(DEFAULTS);
   // A key that used to exist is ignored like any unknown one.
   expect(readPreferences({ addButton: false, removedKey: 1 })).toEqual(DEFAULTS);
   expect(readPreferences(null)).toEqual(DEFAULTS);
@@ -69,8 +72,8 @@ test("PATCH writes its key, keeps the other stored ones and returns the complete
   expect((await f.me(cookie)).user.preferences).toEqual(DEFAULTS);
   const res = await f.json("PATCH", "/api/me/preferences", { transfersInNet: true }, cookie);
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ preferences: { transfersInNet: true } });
-  expect((await f.me(cookie)).user.preferences).toEqual({ transfersInNet: true });
+  expect(await res.json()).toEqual({ preferences: { ...DEFAULTS, transfersInNet: true } });
+  expect((await f.me(cookie)).user.preferences).toEqual({ ...DEFAULTS, transfersInNet: true });
   // An empty object changes nothing.
   expect((await f.json("PATCH", "/api/me/preferences", {}, cookie)).status).toBe(200);
   const [row] = await f.database.db.select({ preferences: user.preferences }).from(user).where(eq(user.email, "a@example.com"));
@@ -95,7 +98,7 @@ test("the database merges a patch in one statement: a key written meanwhile is n
 test("an unknown key, a wrong type or a non-object is refused and nothing is written", async () => {
   const f = await fresh();
   const cookie = await f.signIn("a@example.com");
-  for (const body of [{ nope: true }, { addButton: false }, { transfersInNet: "yes" }, { transfersInNet: true, addButton: true }, { transfersInNet: true, nope: 1 }, [true], null, "x"]) {
+  for (const body of [{ nope: true }, { addButton: false }, { transfersInNet: "yes" }, { transfersInNet: true, addButton: true }, { transfersInNet: true, nope: 1 }, { sessionIdle: "never" }, { sessionMax: "30d" }, { sessionMax: "1d" }, { transfersInNet: true, sessionMax: "30d" }, [true], null, "x"]) {
     const res = await f.json("PATCH", "/api/me/preferences", body, cookie);
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("invalid_preferences");
@@ -125,5 +128,5 @@ test("a stored key unknown to the schema does not reach the API and survives a m
   await f.database.db.update(user).set({ preferences: { oldKey: 3 } }).where(eq(user.email, "a@example.com"));
   expect((await f.me(cookie)).user.preferences).toEqual(DEFAULTS);
   const res = await f.json("PATCH", "/api/me/preferences", { transfersInNet: true }, cookie);
-  expect(await res.json()).toEqual({ preferences: { transfersInNet: true } });
+  expect(await res.json()).toEqual({ preferences: { ...DEFAULTS, transfersInNet: true } });
 });

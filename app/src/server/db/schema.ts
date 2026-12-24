@@ -35,6 +35,8 @@ export const session = pgTable("session", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
+  /** Last gesture of the User in this session, signalled by the page; sign-in is the first one. */
+  lastActivityAt: timestamp("last_activity_at").notNull().defaultNow(),
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),

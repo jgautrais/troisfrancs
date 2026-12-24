@@ -71,7 +71,7 @@ test("/ and /login lead to the alphabetically first workspace, then to the last 
 test("without a session, / and /w/<id> go to the sign-in page", async () => {
   const { f, location } = await fresh();
   expect(await location(undefined, "/")).toBe("/login");
-  expect(await location(undefined, `/w/${f.a.workspaceId}`)).toBe("/login");
+  expect(await location(undefined, `/w/${f.a.workspaceId}`)).toBe(`/login?next=${encodeURIComponent(`/w/${f.a.workspaceId}`)}`);
   expect(await location(f.a, `/w/${f.a.workspaceId}`)).toBe("status 200");
 });
 
