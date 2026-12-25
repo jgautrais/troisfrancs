@@ -135,7 +135,9 @@ test("refused requests: locale, today, filters, an account of another workspace;
 });
 
 test("HEAD: the headers of the download, nothing read nor left open", async () => {
-  const { get, transactions } = ctx;
+  const { get, transactions, settled } = ctx;
+  // The isolation checks above left exports unread: wait until they are given up, so that only this test's count.
+  expect(await settled()).toBe(0);
   for (const [path, type] of [
     ["/operations/export?locale=fr&today=2026-05-06", "text/csv; charset=utf-8"],
     ["/export?today=2026-05-06", "application/json; charset=utf-8"],
