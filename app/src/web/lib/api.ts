@@ -79,6 +79,9 @@ export function whenUnauthorized(handler: (() => void) | null) {
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(input, init);
   if (res.status === 401) onUnauthorized?.();
+  // Read to the end even by a caller who only wants the status: a data answer is not cacheable, and the browser keeps
+  // the request of such an answer open until its body has been read.
+  void res.clone().arrayBuffer().catch(() => undefined);
   return res;
 }
 

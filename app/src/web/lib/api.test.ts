@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import en from "../../../messages/en.json";
 import fr from "../../../messages/fr.json";
-import { callbackErrorKey, createAccount, deleteAccount, errorKey, fetchAccountList, fetchAccounts, updateAccount } from "./api";
+import { apiFetch, callbackErrorKey, createAccount, deleteAccount, errorKey, fetchAccountList, fetchAccounts, updateAccount } from "./api";
 
 test("server error codes map to a message of the catalog", () => {
   expect(errorKey(403, { error: "invalid_token" })).toBe("error_invalid_token");
@@ -71,4 +71,30 @@ describe("the account list asks for the balances of the browser's day", () => {
     await fetchAccountList("w", "2026-06-15", undefined, "2026-06-01");
     expect(url).toBe("/api/workspaces/w/accounts?today=2026-06-15");
   });
+});
+
+test("an answer is read to its end even when the caller ignores it, and stays readable", async () => {
+  const realFetch = globalThis.fetch;
+  // The data answers are not cacheable: a browser keeps such a request open until its body has been read.
+  let pulls = 0;
+  let drained = false;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (pulls++ === 0) return controller.enqueue(new TextEncoder().encode('{"ok":true}'));
+        drained = true;
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  globalThis.fetch = (() => Promise.resolve(new Response(body))) as unknown as typeof fetch;
+  try {
+    const res = await apiFetch("/api/workspaces/x/last-used", { method: "POST" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(drained).toBe(true);
+    expect(await res.json()).toEqual({ ok: true });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

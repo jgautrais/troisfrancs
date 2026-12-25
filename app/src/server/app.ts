@@ -10,6 +10,7 @@ import { createClientIpResolver, DEFAULT_TRUSTED_PROXIES } from "./client-ip";
 import type { Database } from "./db";
 import { user } from "./db/schema";
 import { createSessions } from "./current-session";
+import { securityHeaders } from "./security-headers";
 import { safeNext } from "../shared/safe-next";
 import { isSessionIdle, isSessionMax, type SessionLimits } from "../shared/session-limits";
 import { mergePreferences, parsePatch, userPreferences } from "./preferences";
@@ -71,6 +72,8 @@ export function createApp(options: AppOptions) {
   const { version, webRoot, database, setupToken } = options;
   const access: AccessSettings = { ...DEFAULT_ACCESS, ...options.access };
   const app = new Hono<{ Bindings: Peer }>();
+  // First: every answer passes through it, whichever route or error makes it.
+  app.use("*", securityHeaders());
   const rateLimitStore = createRateLimitStore(database, options.loginBlockSeconds ?? 600);
   const auth = createAuth({
     database,

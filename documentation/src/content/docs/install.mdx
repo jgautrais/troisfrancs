@@ -52,4 +52,16 @@ curl http://127.0.0.1:3000/api/health
 
 Point your reverse proxy at `127.0.0.1:3000` and serve `BASE_URL` over HTTPS. The app reads the client address from `X-Forwarded-For`, but only when the request comes from a trusted proxy: by default the loopback address and the Docker range `172.16.0.0/12`. If your proxy connects from another address, list it in `TRUSTED_PROXIES`, otherwise the sign-in rate limit sees every visitor as the proxy. Behind Cloudflare, add its [published address ranges](https://www.cloudflare.com/ips/) to `TRUSTED_PROXIES` next to the default values (setting the variable replaces the default list), so that the app skips Cloudflare's own hop and finds the visitor's address.
 
+### Security headers
+
+The app sends these headers itself, with every answer:
+
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: same-origin`
+- `Content-Security-Policy`: a page loads scripts, fonts and data from the app's own address only, and cannot be shown in a frame of another site.
+
+The data answers, under `/api/`, also carry `Cache-Control: no-store`, so that neither the browser nor a proxy keeps a copy of them, and signing out asks the browser to empty its cache.
+
+The app does not send `Strict-Transport-Security`, because it can be served over plain HTTP behind your proxy: add it in the proxy that serves HTTPS. If your proxy sets one of the headers above itself, do not replace it with a weaker value.
+
 Then continue with [First administrator](/first-administrator/).
