@@ -13,14 +13,12 @@ import { describeClient } from "./client-software";
 import type { Database } from "./db";
 import { account, session, user } from "./db/schema";
 import { readPreferences } from "./preferences";
-import { sessionLimitsRateLimitKey, type RateLimitStore } from "./rate-limit-store";
+import { currentPasswordRateLimitKey, type RateLimitStore } from "./rate-limit-store";
 
 /** Activity is written at most once in this delay. */
 const ACTIVITY_EVERY_MS = 60_000;
 /** Without a password, lengthening a limit needs a sign-in more recent than this. */
 const RECENT_SIGN_IN_MS = 10 * 60_000;
-/** Password attempts allowed per User, the same as the sign-in ones. */
-const PASSWORD_ATTEMPTS = { window: 60, max: 5 };
 
 /** The limits of a User: the imposed ones when there are some, else their Preferences. */
 export function limitsFor(stored: unknown, imposed?: SessionLimits): SessionLimits {
@@ -155,14 +153,13 @@ export function createSessions({ database, auth, rateLimitStore, passwordLogin, 
 
   /** Checks the password of a user, counting the attempts; a success forgets them. */
   async function checkPassword(userId: string, password: string): Promise<LimitsRefusal | null> {
-    const key = sessionLimitsRateLimitKey(userId);
-    const attempt = await rateLimitStore.consume(key, PASSWORD_ATTEMPTS);
-    if (!attempt.allowed) return { error: "too_many_attempts", status: 429, retryAfter: attempt.retryAfter ?? PASSWORD_ATTEMPTS.window };
+    const attempt = await rateLimitStore.consumeCurrentPassword(userId);
+    if (!attempt.allowed) return { error: "too_many_attempts", status: 429, retryAfter: attempt.retryAfter };
     const ctx = await auth.$context;
     const hash = await passwordHash(userId);
     const right = hash !== null && password.length <= ctx.password.config.maxPasswordLength && (await ctx.password.verify({ hash, password }));
     if (!right) return { error: "wrong_password", status: 403 };
-    await rateLimitStore.reset(key);
+    await rateLimitStore.reset(currentPasswordRateLimitKey(userId));
     return null;
   }
 

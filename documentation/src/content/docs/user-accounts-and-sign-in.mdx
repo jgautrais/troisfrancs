@@ -32,6 +32,8 @@ Failures are also counted for each e-mail address, wherever they come from, whet
 
 An e-mail address is never blocked outright, since anybody could then lock somebody else out. Somebody who keeps trying an address can still take the attempts before its owner does, and it takes no more than one client address: 3 attempts sent together as soon as each wait of a minute ends never reach the limit of that client address. The owner can only sign in by getting in first, until it stops.
 
+The current password, asked to change the password or to lengthen a session, has its own limit for each user: 5 wrong ones in a minute block both for about 10 minutes. It does not affect signing in.
+
 ## Single sign-on only
 
 With [single sign-on](/single-sign-on/) configured, set `PASSWORD_LOGIN=false` to make the provider the only way in. If you turn off password sign-in and configure no provider, nobody can sign in, and the server logs a warning at start.

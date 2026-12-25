@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { createApp } from "./app";
+import { createAccount, createAuth } from "./auth";
 import { createDb } from "./db";
 import { runMigrations } from "./db/migrate";
+import { session } from "./db/schema";
 import { createRateLimitStore } from "./rate-limit-store";
 import { generateSetupToken } from "./setup-token";
 import { createTestDatabase } from "./test-db";
@@ -196,4 +198,95 @@ test("the cleanup started by another counter spares an address for an hour", asy
   await f.wait(50 * 60_000);
   await cleanup();
   expect(await f.failures()).toHaveLength(0);
+});
+
+const NEW_PASSWORD = "a brand new password";
+const WRONG_PASSWORD = [400, "INVALID_PASSWORD"];
+
+/** A signed-in User, with password changes and session lengthening each from a new client address. */
+async function signedIn() {
+  const f = await fresh();
+  const login = async () => {
+    const res = await f.signIn(admin.email, admin.password);
+    expect(res.status).toBe(200);
+    return res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  };
+  const cookie = await login();
+  let clients = 0;
+  const from = () => ({ cookie, "x-forwarded-for": `203.0.113.${++clients}` });
+  const change = (currentPassword: string, newPassword = NEW_PASSWORD) =>
+    f.post("/api/auth/change-password", { currentPassword, newPassword }, from());
+  const lengthen = (password: string) => f.post("/api/me/session-limits", { sessionMax: "30d", password }, from());
+  return { ...f, login, cookie, change, lengthen };
+}
+
+test("changing the password allows five attempts at the current one, then blocks for long", async () => {
+  const f = await signedIn();
+  for (let i = 0; i < 5; i++) expect(await cause(await f.change("not the password"))).toEqual(WRONG_PASSWORD);
+  const blocked = await f.change(admin.password);
+  expect([blocked.status, await blocked.json()]).toEqual([429, tooMany]);
+  expect(Number(blocked.headers.get("x-retry-after"))).toBeGreaterThan(60);
+  // Signing in is not touched, and the session stays.
+  await f.login();
+  expect(await f.database.db.select().from(session)).toHaveLength(2);
+});
+
+test("both uses of the current password share the same attempts", async () => {
+  const f = await signedIn();
+  for (let i = 0; i < 3; i++) expect(await cause(await f.change("not the password"))).toEqual(WRONG_PASSWORD);
+  for (let i = 0; i < 2; i++) {
+    const refused = await f.lengthen("not the password");
+    expect([refused.status, await refused.json()]).toEqual([403, { error: "wrong_password" }]);
+  }
+  await limited(await f.change(admin.password));
+  const lengthened = await f.lengthen(admin.password);
+  expect([lengthened.status, await lengthened.json()]).toEqual([429, { error: "too_many_attempts" }]);
+});
+
+test("a password change that succeeds forgets the failed attempts", async () => {
+  const f = await signedIn();
+  for (let i = 0; i < 4; i++) expect(await cause(await f.change("not the password"))).toEqual(WRONG_PASSWORD);
+  expect((await f.change(admin.password)).status).toBe(200);
+  for (let i = 0; i < 5; i++) expect(await cause(await f.change("not the password"))).toEqual(WRONG_PASSWORD);
+  await limited(await f.change(NEW_PASSWORD));
+});
+
+test("a new password refused for its length is not an attempt at the current one", async () => {
+  const f = await signedIn();
+  for (const length of [9, 129]) {
+    for (let i = 0; i < 4; i++) expect(await cause(await f.change("not the password", "a".repeat(length)))).toEqual([400, length < 10 ? "PASSWORD_TOO_SHORT" : "PASSWORD_TOO_LONG"]);
+  }
+  for (let i = 0; i < 5; i++) expect(await cause(await f.change("not the password", "a".repeat(10 + i * 29)))).toEqual(WRONG_PASSWORD);
+  await limited(await f.change(admin.password));
+});
+
+test("no other route of the sign-in library tries the current password", async () => {
+  const f = await signedIn();
+  for (const [path, body] of [
+    ["/api/auth/verify-password", { password: admin.password }],
+    ["/api/auth/verify-password/", { password: admin.password }],
+    ["/api/auth/set-password", { newPassword: NEW_PASSWORD }],
+    ["/api/auth/delete-user", { password: admin.password }],
+  ] as const) {
+    const res = await f.post(path, body, { cookie: f.cookie });
+    expect([path, res.status]).toEqual([path, 404]);
+  }
+});
+
+test("the attempts of one User do not block another one", async () => {
+  const f = await signedIn();
+  const auth = createAuth({ database: f.database, baseUrl: BASE_URL, secret: "test-secret-test-secret-test-secret-0123" });
+  const bob = { name: "Bob", email: "bob@example.com", password: "another long password", role: "user" as const };
+  await createAccount(auth, bob);
+  const session = await f.signIn(bob.email, bob.password);
+  expect(session.status).toBe(200);
+  const cookie = session.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  for (let i = 0; i < 5; i++) expect(await cause(await f.change("not the password"))).toEqual(WRONG_PASSWORD);
+  await limited(await f.change(admin.password));
+
+  const headers = { cookie, "x-forwarded-for": "203.0.113.200" };
+  const lengthened = await f.post("/api/me/session-limits", { sessionMax: "30d", password: bob.password }, headers);
+  expect(lengthened.status).toBe(200);
+  const changed = await f.post("/api/auth/change-password", { currentPassword: bob.password, newPassword: NEW_PASSWORD }, headers);
+  expect(changed.status).toBe(200);
 });

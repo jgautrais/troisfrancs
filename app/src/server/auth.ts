@@ -1,6 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
@@ -12,6 +12,7 @@ import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import {
   createRateLimitStore,
+  currentPasswordRateLimitKey,
   signInAddressRateLimitKey,
   type RateLimitStore,
 } from "./rate-limit-store";
@@ -49,6 +50,9 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
         locale: { type: "string", required: false, input: false },
       },
     },
+    // Nothing calls it, and it would be one more way to try the current password. The library marks it as for
+    // the server only, but serves it all the same.
+    disabledPaths: ["/verify-password"],
     // Limits the library does not have. Run by the library itself, after its limit per client address:
     // a request refused there never reaches them.
     hooks: {
@@ -57,10 +61,24 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
           const attempt = await rateLimitStore.consumeSignInAddress(ctx.body.email);
           if (!attempt.allowed) throw tooManyAttempts(attempt.retryAfter!);
         }
+        if (ctx.path === "/change-password") {
+          const { currentPassword, newPassword } = ctx.body ?? {};
+          // Only what the library goes on to compare with the current password is an attempt.
+          if (typeof currentPassword !== "string" || typeof newPassword !== "string") return;
+          if (newPassword.length < PASSWORD_MIN || newPassword.length > PASSWORD_MAX) return;
+          const current = await getSessionFromCtx(ctx);
+          if (!current) return;
+          const attempt = await rateLimitStore.consumeCurrentPassword(current.user.id);
+          if (!attempt.allowed) throw tooManyAttempts(attempt.retryAfter);
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (isAPIError(ctx.context.returned)) return;
         if (ctx.path === "/sign-in/email") await rateLimitStore.reset(signInAddressRateLimitKey(ctx.body.email));
+        if (ctx.path === "/change-password") {
+          const { user } = ctx.context.returned as { user: { id: string } };
+          await rateLimitStore.reset(currentPasswordRateLimitKey(user.id));
+        }
       }),
     },
     databaseHooks: {

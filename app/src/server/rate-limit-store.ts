@@ -7,13 +7,19 @@ const SIGN_IN_PATH = "/sign-in/email";
 /** Key of the counter of password sign-in attempts from one client address (the library's `<ip>|<path>`). */
 export const signInRateLimitKey = (ip: string) => `${ip}|${SIGN_IN_PATH}`;
 
-const SESSION_LIMITS_PATH = "/session-limits";
+const CURRENT_PASSWORD_PATH = "/current-password";
 
-/** Key of the counter of password attempts of one User to lengthen their sessions. */
-export const sessionLimitsRateLimitKey = (userId: string) => `${userId}|${SESSION_LIMITS_PATH}`;
+/**
+ * Key of the one counter of attempts of a User at their current password, whatever asks for it
+ * (changing the password, lengthening sessions).
+ */
+export const currentPasswordRateLimitKey = (userId: string) => `${userId}|${CURRENT_PASSWORD_PATH}`;
+
+/** Attempts at the current password allowed per User. */
+const CURRENT_PASSWORD_ATTEMPTS = { window: 60, max: 5 };
 
 /** Counters of password guesses: one attempt too many starts a long block. */
-const guesses = (key: string) => key.endsWith(`|${SIGN_IN_PATH}`) || key.endsWith(`|${SESSION_LIMITS_PATH}`);
+const guesses = (key: string) => key.endsWith(`|${SIGN_IN_PATH}`) || key.endsWith(`|${CURRENT_PASSWORD_PATH}`);
 
 /** No other key starts like this: the others start with a client address or a user id. */
 const ADDRESS_PREFIX = "sign-in-address|";
@@ -49,7 +55,7 @@ export type RateLimitStore = ReturnType<typeof createRateLimitStore>;
 /**
  * Rate limit counters kept in the `rate_limit` table (shared by every app instance, survive restarts).
  * Allows `rule.max` requests per `rule.window` seconds, then refuses until the window ends.
- * Password attempts (sign-in, lengthening sessions) are stricter: the request after `max` is refused and starts a
+ * Password attempts (sign-in, current password) are stricter: the request after `max` is refused and starts a
  * block of `blockSeconds` during which every request is refused. A successful one calls `reset`.
  * Sign-ins are also counted per e-mail address, with a growing delay instead of a block.
  */
@@ -89,6 +95,15 @@ export function createRateLimitStore({ db }: Database, blockSeconds: number) {
       // Counters nobody can still be waiting on are dropped, so the table does not grow forever.
       if (decision.allowed) await prune(Math.max(windowMs, blockSeconds * 1000));
       return { allowed: decision.allowed, retryAfter: decision.retryAfter };
+    },
+
+    /**
+     * Counts an attempt of a User at their current password, before it is checked; a right one calls `reset` on
+     * `currentPasswordRateLimitKey`. `retryAfter` is the wait of a refused attempt.
+     */
+    async consumeCurrentPassword(userId: string) {
+      const { allowed, retryAfter } = await this.consume(currentPasswordRateLimitKey(userId), CURRENT_PASSWORD_ATTEMPTS);
+      return { allowed, retryAfter: retryAfter ?? CURRENT_PASSWORD_ATTEMPTS.window };
     },
 
     /**
