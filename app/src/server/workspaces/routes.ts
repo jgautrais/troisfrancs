@@ -21,6 +21,7 @@ import { editOperation, editTransfer, occurrenceScopes, removeOperation, listSch
 import { createRepeatedOperation, createSchedule, getSchedule, listSchedules, repeatOperation, utcToday } from "./schedules";
 import { createPayee, deletePayee, listPayees, mergePayee, updatePayee } from "./payees";
 import { operationsListRoutes } from "./operations-list";
+import { exportRoutes, type ExportSettings } from "./export-routes";
 import { summaryRoutes } from "./summary";
 import { balanceSeriesRoutes } from "./balance-series";
 import { createRepeatedTransfer, createTransfer } from "./transfers";
@@ -39,7 +40,7 @@ export const WORKSPACE_NOT_FOUND = { error: "workspace_not_found" } as const;
  * The middleware on `/:id/*` (the workspace itself included) is the isolation: session required (401), membership checked (404 otherwise,
  * whatever the role: an administrator gets no exception), then the workspace and its scope are put in the context.
  */
-export function workspaceRoutes(deps: { database: Database; sessions: Sessions; today?: () => string }) {
+export function workspaceRoutes(deps: { database: Database; sessions: Sessions; version: string; today?: () => string; exports?: ExportSettings }) {
   const { database, sessions } = deps;
   const today = deps.today ?? utcToday;
   const routes = new Hono<WorkspaceEnv>();
@@ -184,6 +185,7 @@ export function workspaceRoutes(deps: { database: Database; sessions: Sessions; 
   routes.route("/", operationsListRoutes());
   routes.route("/", summaryRoutes());
   routes.route("/", balanceSeriesRoutes());
+  routes.route("/", exportRoutes({ database, today, version: deps.version, settings: deps.exports }));
 
   return routes;
 }

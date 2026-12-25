@@ -17,6 +17,7 @@ import { mergePreferences, parsePatch, userPreferences } from "./preferences";
 import { isAuthPath, normalizePath, originGuard } from "./origin-guard";
 import { isValidPassword } from "./password";
 import { tokensMatch } from "./setup-token";
+import type { ExportSettings } from "./workspaces/export-routes";
 import { workspaceRoutes } from "./workspaces/routes";
 import { resolveHomeWorkspace } from "./workspaces/service";
 
@@ -45,6 +46,8 @@ export interface AppOptions {
   latestRelease?: LatestRelease;
   /** Session limits imposed on every User: they win over the Preferences and cannot be changed. */
   sessionLimits?: SessionLimits;
+  /** Limits of the data exports; injected in the tests. */
+  exports?: ExportSettings;
 }
 
 type Peer = { requestIP?: (req: Request) => { address: string } | null };
@@ -266,7 +269,7 @@ export function createApp(options: AppOptions) {
     await database.db.update(user).set({ locale: body.locale }).where(eq(user.id, current.user.id));
     return c.json({ ok: true });
   });
-  app.route("/api/workspaces", workspaceRoutes({ database, sessions, today: options.today }));
+  app.route("/api/workspaces", workspaceRoutes({ database, sessions, version, today: options.today, exports: options.exports }));
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   // Page guard: a page is any path without a file extension.

@@ -134,7 +134,7 @@ function assertMinor(minor: number): void {
 }
 
 /** Exact decimal string of |minor| in the currency's precision ("1234.56"), no float division. */
-function decimalString(minor: number, digits: number): string {
+export function decimalString(minor: number, digits: number): string {
   const abs = String(Math.abs(minor));
   if (digits === 0) return abs;
   const padded = abs.padStart(digits + 1, "0");
