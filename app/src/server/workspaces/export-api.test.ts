@@ -158,6 +158,16 @@ test("HEAD: the headers of the download, nothing read nor left open", async () =
   expect(await transactions()).toBe(0);
 });
 
+test("a download lifts the idle timeout of the server for its request: a phone asks before it reads", async () => {
+  const { f, app } = ctx;
+  const calls: [string, number][] = [];
+  const env = { requestIP: () => null, timeout: (req: Request, seconds: number) => calls.push([new URL(req.url).pathname, seconds]) };
+  const path = `/api/workspaces/${f.a.workspaceId}/export`;
+  await (await app.request(path, { headers: { cookie: f.a.cookie } }, env)).arrayBuffer();
+  await app.request(path, { method: "HEAD", headers: { cookie: f.a.cookie } }, env);
+  expect(calls).toEqual([[path, 0]]);
+});
+
 test("file name: the workspace and the day of the browser, else of the server", async () => {
   const { f, database } = await fresh();
   await database.db.execute(sql`update workspace set name = ${'Été / "Maison" 🎉'} where id = ${f.a.workspaceId}`);

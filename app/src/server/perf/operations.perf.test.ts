@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { cpus } from "node:os";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { cpus, tmpdir } from "node:os";
+import { join } from "node:path";
 import { sql } from "drizzle-orm";
+import { createApp } from "../app";
 import { createDb } from "../db";
 import { runMigrations } from "../db/migrate";
+import { generateSetupToken } from "../setup-token";
 import { createTestDatabase, serverUrl } from "../test-db";
+import { createIsolationFixture } from "../workspaces/isolation";
 import { budgetListLines } from "../workspaces/budget-lines";
 import { projectedRemainders, trackBudgets, withRemainders } from "../workspaces/budget-tracking";
 import { categoryOverview, deleteCategory } from "../workspaces/categories";
@@ -45,6 +49,69 @@ const base = (accountId: string | undefined): OperationListQuery => ({
 });
 
 const perf = process.env.PERF ? test : test.skip;
+
+/**
+ * How much the memory of the process may grow while a file of 300,000 operations is sent, in MiB. Measured: 43 for the
+ * CSV (26 MiB sent), 33 for the JSON (108 MiB sent). Under the size of the JSON file, so that holding it whole fails,
+ * with a bit more than twice the worst measure left to the garbage collector.
+ */
+const EXPORT_GROWTH_MB = 96;
+
+// Before the queries: memory they would leave free in the process would hide the growth.
+perf(
+  "both exports of 300,000 operations are sent without holding them in memory",
+  async () => {
+    const testDb = await createTestDatabase();
+    const database = createDb(testDb.url);
+    let server: ReturnType<typeof Bun.serve> | undefined;
+    try {
+      await runMigrations(database);
+      await generateOperations(database.db, { workspaceId: "ws_perf" });
+      const setupToken = generateSetupToken();
+      const baseUrl = "http://tf.test";
+      const app = createApp({ version: "perf", webRoot: mkdtempSync(join(tmpdir(), "web-")), database, baseUrl, secret: "test-secret-test-secret-test-secret-0123", setupToken, access: { allowSignup: true } });
+      // A real server and a client reading through the socket, as a download does.
+      server = Bun.serve({ port: 0, fetch: (req, s) => app.fetch(req, s) });
+      const fixture = await createIsolationFixture({ request: (path, init) => app.request(path, init, { requestIP: () => ({ address: "203.0.113.9" }) }), database, baseUrl, setupToken });
+      await database.db.execute(sql`insert into workspace_member (workspace_id, user_id, role) values ('ws_perf', ${fixture.a.userId}, 'owner')`);
+
+      const download = async (path: string) => {
+        Bun.gc(true);
+        const before = process.memoryUsage.rss();
+        let peak = before;
+        const sample = () => (peak = Math.max(peak, process.memoryUsage.rss()));
+        const timer = setInterval(sample, 20);
+        const started = performance.now();
+        const res = await fetch(`http://127.0.0.1:${server!.port}/api/workspaces/ws_perf${path}`, { headers: { cookie: fixture.a.cookie } });
+        expect(res.status).toBe(200);
+        let bytes = 0;
+        let lines = 0;
+        for await (const chunk of res.body!) {
+          bytes += chunk.length;
+          for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) lines += 1;
+          sample();
+        }
+        clearInterval(timer);
+        return { seconds: (performance.now() - started) / 1000, megabytes: bytes / 2 ** 20, lines, before: before / 2 ** 20, growth: (peak - before) / 2 ** 20 };
+      };
+
+      const csv = await download("/operations/export?locale=fr");
+      const json = await download("/export");
+      expect(csv.lines).toBe(300_001);
+      const load = readFileSync("/proc/loadavg", "utf8").split(" ").slice(0, 3).join(" ");
+      for (const [name, m] of [["CSV", csv], ["JSON", json]] as const) {
+        console.log(`export ${name}, 300,000 operations: ${m.seconds.toFixed(1)} s, ${m.megabytes.toFixed(1)} MiB sent, memory ${m.before.toFixed(0)} MiB + ${m.growth.toFixed(0)} MiB at most; load average ${load}`);
+      }
+      expect(csv.growth).toBeLessThan(EXPORT_GROWTH_MB);
+      expect(json.growth).toBeLessThan(EXPORT_GROWTH_MB);
+    } finally {
+      server?.stop(true);
+      await database.close();
+      await testDb.drop();
+    }
+  },
+  900_000,
+);
 
 perf(
   "key queries answer under the budget at 300,000 operations",
