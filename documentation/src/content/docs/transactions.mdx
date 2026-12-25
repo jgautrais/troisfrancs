@@ -103,6 +103,36 @@ The **Operations** entry of the menu on the left (on a narrow screen, of **Menu*
 
 Without a filter (clear the **To** date for that) and sorted by date, the list is grouped by day like the table of an account; the total of a day appears only when all its transactions belong to one account. The page, the sort and the filters are kept in the address of the page, so a link to it can be shared with yourself and the back button works. The **Category** filter also offers **No subcategory** under a category that has subcategories.
 
+## Export to CSV
+
+**Export CSV**, to the right of the title of the [Operations page](#the-operations-page), downloads your transactions as a file for a spreadsheet. The button is there when the workspace has at least one account.
+
+The file holds **every transaction that matches the filters**, not only the page shown, including what you are typing in the search field, in the same order as on screen. The default **To** date is a filter like the others: clear the field first to export every date.
+
+There is one line per transaction. A [transfer](/transfers/) has two lines, one for each account, with the same identifier in the **Transfer** column; if the filters keep only one side, only that line is exported. The **Budget remaining** line is not a transaction and is left out.
+
+The file and its column names follow the language of the app:
+
+| English | French | Content |
+| --- | --- | --- |
+| Date | Date | `YYYY-MM-DD` in both languages |
+| Account | Compte | Name of the account |
+| Currency | Devise | Currency code, such as `EUR` |
+| Amount | Montant | Negative for money out, with the decimals of the currency and no thousands separator |
+| Payee | Bénéficiaire | Name of the payee |
+| Description | Libellé | Description |
+| Category | Catégorie | Name of the category |
+| Subcategory | Sous-catégorie | Name of the subcategory |
+| Cleared | Pointée | `yes` or `no` (`oui` or `non`) |
+| Estimated | Estimée | `yes` or `no` (`oui` or `non`) |
+| Transfer | Virement | Identifier of the transfer, empty otherwise |
+
+In English, columns are separated by `,` and decimals by `.`. In French, columns are separated by `;` and decimals by `,`. The file is UTF-8, so accented letters open correctly in Excel, Numbers and LibreOffice.
+
+A name or a description that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so that the spreadsheet does not run it as a formula. Amounts are never changed this way and stay numbers.
+
+The file is named after the workspace and the day, for example `Personal-transactions-2026-12-25.csv`. An instance runs three exports at most at the same time: if yours is refused, try again a moment later.
+
 ## The home page
 
 The home page of a workspace is laid out in panels. On a screen at least 1340 pixels wide (1160 with the side menu folded) it has two columns: your accounts and your [Budgets](/budgets/#on-the-home-page) on the left, and on the right two lists that gather the transactions of all its accounts. The [Summary](/summary/) takes the whole width under them. On a narrower screen the panels follow one another in a single column, and on a phone they run edge to edge.

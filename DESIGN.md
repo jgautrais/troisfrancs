@@ -85,6 +85,7 @@ One page for what belongs to the User, in four sections, each at its own address
 - **From 761px**: the title and the list on the left (13rem), the section on the right (40rem at most), both centred. `/settings` shows Preferences.
 - **760px and under**: `/settings` is the list alone, with no section marked. A section has its own screen, without the list: a "‹ Settings" link (44px high) comes first and stands for the title.
 - Each section has its title (`h2`) above its panels; a panel title inside it is a `.label`. No section numbers.
+- **Workspaces**: in the edit panel of a Workspace, a secondary button "Exporter en JSON" before the deletion, with no text under it. A refusal shows an error message and the button stays usable.
 - **Security** of a User without a password (single sign-on only): the email and one sentence, no form and no password field.
 
 ## Version
@@ -202,6 +203,7 @@ One table for the account page, grouped by day. The home lists use the same rows
 
 The table of the account page, over every account of the workspace. Title "Opérations" (h1, Space Grotesk `--text-2xl`); no balances above the table.
 
+- **Export**: a secondary button "Exporter en CSV" to the right of the title, shown when the workspace has an account (never on the page of one account), with no text under it. It takes the current view, filters and search being typed included. A refusal shows an error message and the button stays usable.
 - Same command bar, rows, flat list, day headers, pagination and shortcuts as the account page. The day total shows only when every operation of the day belongs to one account.
 - Account column after the category (grid `44px | description | category 13rem | account 9rem | amount`): the account's colour square and name, `--text-xs`, `--ink-muted`, one line with an ellipsis, full name in `title`. On a narrow screen it is a third line under the category, in the same cell column as the description.
 - Two more filters in the command bar, before "Pointage": "Compte" (the token filter of "Payees › Filters", with a search: "Tous les comptes", then the accounts, each with its colour dot, only those of the chosen currency; shown from two accounts) and "Devise" (a select menu: "Toutes les devises", then the currencies; **shown only when the workspace has more than one currency**, since a list in two currencies has no total that means anything). Both are in the address (`?account=<id>&currency=EUR`) and count as filters.

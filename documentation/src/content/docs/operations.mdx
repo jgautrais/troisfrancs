@@ -36,6 +36,8 @@ docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB
 
 Restore into an empty database with `psql` in the same container.
 
+An [export](/workspaces/#export-a-workspace) does not replace this backup. It holds one workspace, without users or settings, and cannot be imported.
+
 ## Reset a password
 
 Run the command in the app container, with the e-mail address of the account:

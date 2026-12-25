@@ -45,6 +45,37 @@ Open [Settings](/settings/) and select **Workspaces**, or go to `/settings/works
 
 Deleting a workspace deletes everything in it, immediately. There is no trash and no undo. Restore from a [backup](/operations/) if you deleted one by mistake.
 
+## Export a workspace
+
+Open [Settings](/settings/), select **Workspaces**, then the edit button next to a workspace: **Export JSON** is just above its deletion. It downloads the whole content of that workspace in one file, named after the workspace and the day, for example `Personal-2026-12-25.json`. You do not need to type your password again. An instance runs three exports at most at the same time: if yours is refused, try again a moment later.
+
+The file is a JSON object with these keys:
+
+| Key | Content |
+| --- | --- |
+| `format` | Always `troisfrancs-workspace` |
+| `formatVersion` | Version of the format, currently `1` |
+| `exportedAt` | When the file was made, in UTC |
+| `appVersion` | Version of troisfrancs that made it |
+| `workspace` | Identifier, name, colour, creation and last change |
+| `accounts` | [Accounts](/accounts/) |
+| `categories`, `subcategories` | [Categories and subcategories](/categories/) |
+| `payees` | [Payees](/payees/), with their default category |
+| `transfers` | [Transfers](/transfers/) |
+| `schedules` | [Recurring transactions](/recurring-transactions/), each with its deleted occurrences (`skippedSlots`) |
+| `operations` | Transactions |
+| `budgets` | [Budgets](/budgets/), each with its `revisions` |
+
+Identifiers are kept, so the links between entries can be followed: a transaction names its account, its payee or its category by identifier.
+
+- **Amounts** are integers in the smallest unit of the currency: `1250` is 12.50 in euros and 1250 in yen.
+- **Dates** are written `YYYY-MM-DD` and months `YYYY-MM`. Creation and change times are in UTC, to the microsecond.
+- **The format version** goes up when a change would break a program that reads the file. A new field alone does not change it.
+
+The file holds no password, session or token, and nothing about any user, not even an email address. Preferences are not part of a workspace and are not in it.
+
+**A file cannot be imported back today.** It is not a [backup](/operations/#back-up) of your instance.
+
 ## Isolation
 
 Nobody sees the workspaces of another user, administrators included. A workspace address that belongs to someone else gets the same "Workspace not found" page as an address that does not exist, and the workspace list never contains it. The checks happen on the server for every request, not only in the interface.
