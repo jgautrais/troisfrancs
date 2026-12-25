@@ -6,6 +6,8 @@
   import OperationsList from "../components/OperationsList.svelte";
   import { onDataChanged } from "../lib/app-events";
   import { latestOnly } from "../lib/latest";
+  import { currentLocale } from "../lib/current-locale.svelte";
+  import { csvExportUrl, download, type ExportErrorKey } from "../lib/export";
 
   /** `oncount` and `onpayees` tell the navigation how many categories and payees there are (the list loads them anyway). */
   let { workspace, oncount, onpayees = () => {} }: { workspace: WorkspaceSummary; oncount: (count: number) => void; onpayees?: (count: number) => void } = $props();
@@ -26,6 +28,18 @@
       });
   }
 
+  let list = $state<ReturnType<typeof OperationsList>>();
+  let exporting = $state(false);
+  let exportError = $state<ExportErrorKey | null>(null);
+
+  async function exportCsv() {
+    if (!list) return;
+    exporting = true;
+    exportError = null;
+    exportError = await download(csvExportUrl(workspace.id, list.currentView(), currentLocale.value));
+    exporting = false;
+  }
+
   onMount(() => {
     void load();
     // An account created from the add button.
@@ -34,14 +48,20 @@
 </script>
 
 <section class="flex flex-col gap-5" data-workspace={workspace.id} data-page="operations">
-  <h1 class="m-0 min-w-0 text-2xl">{m.operations_page_title()}</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="m-0 min-w-0 text-2xl">{m.operations_page_title()}</h1>
+    {#if Array.isArray(accounts) && accounts.length > 0}
+      <button type="button" class="btn btn-secondary" disabled={exporting} onclick={exportCsv}>{m.export_csv()}</button>
+    {/if}
+  </div>
+  {#if exportError}<p role="alert" class="alert alert-danger">{m[exportError]()}</p>{/if}
   {#if accounts === "error"}
     <p role="alert" class="alert alert-danger">{m.accounts_error()}</p>
   {:else if !accounts}
     <p class="text-ink-muted" role="status">{m.accounts_loading()}</p>
   {:else}
     <div class="panel">
-      <OperationsList {workspace} {accounts} {oncount} {onpayees} />
+      <OperationsList bind:this={list} {workspace} {accounts} {oncount} {onpayees} />
     </div>
   {/if}
 </section>

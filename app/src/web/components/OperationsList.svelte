@@ -134,6 +134,11 @@
     searchText = "";
     go(defaultView(defaultTo));
   }
+  /** The view the person sees, with the search text still waiting for its delay: what an export takes. */
+  export function currentView(): View {
+    return { ...view, q: searchText };
+  }
+
   $effect(() => {
     modified = !isDefaultView(view, defaultTo) || searchText !== "";
   });

@@ -3,6 +3,7 @@
   import { createWorkspace, deleteWorkspace, updateWorkspace, type WorkspaceSummary } from "../lib/api";
   import { workspacePath } from "../lib/routes";
   import { sortWorkspaces, swatchColor } from "../lib/workspace-menu";
+  import { download, jsonExportUrl, type ExportErrorKey } from "../lib/export";
   import { confirmationMatches, firstUnusedSwatch, limitReached, validateName, workspaceErrorKey } from "../lib/workspace-form";
   import SwatchPicker from "../components/SwatchPicker.svelte";
 
@@ -53,6 +54,7 @@
     renameValue = w.name;
     renameError = null;
     colorError = null;
+    exportError = null;
   }
 
   const replace = (updated: WorkspaceSummary) => onchange(workspaces.map((w) => (w.id === updated.id ? updated : w)));
@@ -73,6 +75,18 @@
       colorError = workspaceErrorKey(out.code);
       pickerEpoch++;
     } else replace(out.workspace);
+  }
+
+  // Export
+  let exporting = $state(false);
+  let exportError = $state<{ id: string; key: ExportErrorKey } | null>(null);
+
+  async function exportJson(w: WorkspaceSummary) {
+    exporting = true;
+    exportError = null;
+    const key = await download(jsonExportUrl(w.id));
+    if (key) exportError = { id: w.id, key };
+    exporting = false;
   }
 
   // Deletion
@@ -135,6 +149,10 @@
               <SwatchPicker name={`color-${w.id}`} legend={m.workspace_color_label()} value={w.color} onchoose={(key) => recolor(w, key)} />
             {/key}
             {#if colorError}<p role="alert" class="alert alert-danger">{text(colorError)}</p>{/if}
+            <div class="flex flex-col gap-2 border-t border-line pt-4">
+              <button type="button" class="btn btn-secondary self-start" disabled={exporting} onclick={() => exportJson(w)}>{m.export_json()}</button>
+              {#if exportError?.id === w.id}<p role="alert" class="alert alert-danger">{text(exportError.key)}</p>{/if}
+            </div>
             <div class="flex flex-col gap-2 border-t border-line pt-4">
               <button type="button" class="btn btn-secondary self-start" disabled={isLast} aria-describedby={isLast ? `last-${w.id}` : undefined}
                 onclick={() => askDelete(w)}>{m.workspace_delete()}</button>

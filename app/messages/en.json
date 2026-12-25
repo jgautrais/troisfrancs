@@ -1086,5 +1086,9 @@
   "open_sessions_ip_unknown": "Unknown",
   "open_sessions_close": "Sign out",
   "open_sessions_close_named": "Sign out {device}, {address}, signed in {date}",
-  "open_sessions_close_others": "Sign out all other sessions"
+  "open_sessions_close_others": "Sign out all other sessions",
+  "export_csv": "Export CSV",
+  "export_json": "Export JSON",
+  "export_error_busy": "Too many exports are running. Try again in a moment.",
+  "export_error": "The export failed. Try again."
 }

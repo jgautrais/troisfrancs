@@ -1086,5 +1086,9 @@
   "open_sessions_ip_unknown": "Inconnue",
   "open_sessions_close": "Déconnecter",
   "open_sessions_close_named": "Déconnecter {device}, {address}, connexion le {date}",
-  "open_sessions_close_others": "Déconnecter toutes les autres sessions"
+  "open_sessions_close_others": "Déconnecter toutes les autres sessions",
+  "export_csv": "Exporter en CSV",
+  "export_json": "Exporter en JSON",
+  "export_error_busy": "Trop d’exports sont en cours. Réessayez dans un instant.",
+  "export_error": "L’export a échoué. Réessayez."
 }
