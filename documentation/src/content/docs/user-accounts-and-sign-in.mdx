@@ -28,6 +28,10 @@ With `ALLOW_SIGNUP=true`, anyone who can reach `BASE_URL` can create an account.
 
 Password sign-in is limited to 5 sign-in attempts per minute for each client address. Past that, the address is blocked for about 10 minutes, and a successful sign-in clears the counter. Behind a reverse proxy, make sure `TRUSTED_PROXIES` covers it, so that the limit counts real visitors (see [Install](/install/)).
 
+Failures are also counted for each e-mail address, wherever they come from, whether or not anybody has that address. The first 10 cost nothing more. After the eleventh, the next attempt is only accepted after a wait of 1 second. Each wait then lets 3 attempts through before the next one, which is twice as long: 2, 4, 8, 16, 32 and at most 60 seconds. An attempt made too early is refused without the password being checked, and does not make the wait longer. A successful sign-in clears the counter, and so does an hour without a new failure.
+
+An e-mail address is never blocked outright, since anybody could then lock somebody else out. Somebody who keeps trying an address can still take the attempts before its owner does, and it takes no more than one client address: 3 attempts sent together as soon as each wait of a minute ends never reach the limit of that client address. The owner can only sign in by getting in first, until it stops.
+
 ## Single sign-on only
 
 With [single sign-on](/single-sign-on/) configured, set `PASSWORD_LOGIN=false` to make the provider the only way in. If you turn off password sign-in and configure no provider, nobody can sign in, and the server logs a warning at start.

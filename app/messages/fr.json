@@ -29,7 +29,7 @@
   "error_invalid_email": "Saisissez une adresse e-mail valide.",
   "error_invalid_password": "Le mot de passe doit comporter de 10 à 128 caractères.",
   "error_invalid_credentials": "E-mail ou mot de passe incorrect.",
-  "error_too_many_attempts": "Trop de tentatives. Réessayez dans quelques minutes.",
+  "error_too_many_attempts": "Trop de tentatives. Réessayez plus tard.",
   "error_generic": "Une erreur est survenue. Réessayez.",
   "loading": "Chargement…",
   "login_signup_link": "Créer un compte",

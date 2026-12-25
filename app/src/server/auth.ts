@@ -1,5 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db";
@@ -9,7 +10,11 @@ import { createDefaultWorkspace } from "./workspaces";
 import { DEFAULT_ACCESS, isSignupAllowed, type AccessSettings } from "./access";
 import { OIDC_PROVIDER_ID, type OidcSettings } from "./oidc";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./password";
-import { createRateLimitStore, type RateLimitStore } from "./rate-limit-store";
+import {
+  createRateLimitStore,
+  signInAddressRateLimitKey,
+  type RateLimitStore,
+} from "./rate-limit-store";
 import { limitsFor, sessionEnd } from "./current-session";
 import { SESSION_MAX_MS, type SessionLimits } from "../shared/session-limits";
 
@@ -29,6 +34,10 @@ export interface AuthOptions {
   sessionLimits?: SessionLimits;
 }
 
+/** The answer of the limit per client address, so that no limit can be told from another. */
+const tooManyAttempts = (retryAfter: number) =>
+  new APIError("TOO_MANY_REQUESTS", { message: "Too many requests. Please try again later." }, { "x-retry-after": String(retryAfter) });
+
 export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600, access = DEFAULT_ACCESS, oidc = null, rateLimitStore = createRateLimitStore(database, loginBlockSeconds), sessionLimits }: AuthOptions) {
   return betterAuth({
     baseURL: baseUrl,
@@ -39,6 +48,20 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
         role: { type: "string", required: false, defaultValue: "user", input: false },
         locale: { type: "string", required: false, input: false },
       },
+    },
+    // Limits the library does not have. Run by the library itself, after its limit per client address:
+    // a request refused there never reaches them.
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/email" && typeof ctx.body?.email === "string") {
+          const attempt = await rateLimitStore.consumeSignInAddress(ctx.body.email);
+          if (!attempt.allowed) throw tooManyAttempts(attempt.retryAfter!);
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (isAPIError(ctx.context.returned)) return;
+        if (ctx.path === "/sign-in/email") await rateLimitStore.reset(signInAddressRateLimitKey(ctx.body.email));
+      }),
     },
     databaseHooks: {
       session: {

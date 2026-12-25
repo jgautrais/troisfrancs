@@ -29,7 +29,7 @@
   "error_invalid_email": "Enter a valid email address.",
   "error_invalid_password": "The password must have 10 to 128 characters.",
   "error_invalid_credentials": "Email or password is incorrect.",
-  "error_too_many_attempts": "Too many attempts. Try again in a few minutes.",
+  "error_too_many_attempts": "Too many attempts. Try again later.",
   "error_generic": "Something went wrong. Try again.",
   "loading": "Loading…",
   "login_signup_link": "Create an account",
