@@ -54,6 +54,8 @@ test("the side menu: order, folding kept by the device, workspace changes that k
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  // The dialog just closed leaves the document a moment later; the key is ignored until then.
+  await expect(page.locator("dialog.sheet")).toHaveCount(0);
   await page.keyboard.press("n");
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
