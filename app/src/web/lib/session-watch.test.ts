@@ -365,3 +365,62 @@ describe("an unusable storage does not break the page", () => {
     });
   }
 });
+
+describe("a page the browser keeps aside", () => {
+  test("is hidden as it is left, and neither a timer nor a gesture brings it back", async () => {
+    const { clock, server, open } = setup();
+    const { watch, seen } = open();
+    watch.suspend();
+    expect(seen).toEqual(["hide"]);
+
+    watch.gesture();
+    watch.wake();
+    await clock.advance(10 * HOUR);
+    expect(seen).toEqual(["hide"]);
+    expect(server.calls).toHaveLength(0);
+  });
+
+  test("asks the server when it is seen again, long before its own deadline, and shows if the session is there", async () => {
+    const { clock, server, open } = setup();
+    const { watch, seen } = open();
+    watch.suspend();
+    await clock.advance(MINUTE);
+    watch.recheck();
+    await settle();
+    expect(server.asks()).toHaveLength(1);
+    expect(seen).toEqual(["hide", "hide", "show"]);
+    // Watched again: the deadline still ends it.
+    await clock.advance(10 * HOUR);
+    expect(seen.at(-1)).toBe("leave");
+  });
+
+  test("goes to sign-in without ever showing when the session is gone", async () => {
+    const { server, open } = setup();
+    const { watch, seen } = open();
+    watch.suspend();
+    server.revoked = true;
+    watch.recheck();
+    await settle();
+    expect(seen).not.toContain("show");
+    expect(seen.at(-1)).toBe("leave");
+  });
+
+  test("is hidden at once when seen again, even if it was not told it was being left", async () => {
+    const { open } = setup();
+    const { watch, seen } = open();
+    watch.recheck();
+    expect(seen).toEqual(["hide"]);
+  });
+
+  test("is not shown by an answer asked for before it was left", async () => {
+    const { clock, server, open } = setup();
+    const { watch, seen } = open();
+    clock.sleep(HOUR);
+    server.lastActivityAt = clock.now() + 8 * HOUR;
+    watch.recheck();
+    watch.suspend();
+    await settle();
+    expect(seen).not.toContain("show");
+    expect(seen).not.toContain("leave");
+  });
+});

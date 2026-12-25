@@ -61,7 +61,10 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
   /** A storage that refuses a write may still answer with what it held before: it is not read any more. */
   let writable = true;
   let running = false;
-  let asking = false;
+  /** Nothing is looked at or signalled: an answer of the server is awaited, or the browser has put the page aside. */
+  let holding = false;
+  /** Number of the latest check: an older answer, from before the page was put aside, is dropped. */
+  let latestCheck = 0;
   let cancel = () => {};
 
   function read(): Stored {
@@ -94,15 +97,15 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
 
   function arm() {
     cancel();
-    if (!running || asking) return;
+    if (!running || holding) return;
     const s = read();
     const signal = s.pendingAt === null ? Infinity : s.sentAt + SIGNAL_EVERY_MS - now();
     cancel = schedule(look, Math.max(0, Math.min(endOf(s) - now(), signal, LOOK_EVERY_MS)));
   }
 
   function look() {
-    if (!running || asking) return;
-    if (over()) return void expire();
+    if (!running || holding) return;
+    if (over()) return void ask();
     const s = read();
     if (s.pendingAt !== null) {
       if (now() - s.pendingAt > PENDING_TTL_MS) write({ pendingAt: null });
@@ -127,8 +130,10 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
     arm();
   }
 
-  async function expire() {
-    asking = true;
+  /** Takes the page off the screen until the server has said the session is still there. */
+  async function ask() {
+    const mine = ++latestCheck;
+    holding = true;
     cancel();
     hide();
     let status: SessionStatus | null = null;
@@ -139,9 +144,9 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
       // Unreachable: nothing says the session is still there.
     }
     // Stopped meanwhile: the page is being left, it stays hidden.
-    if (!running) return;
+    if (!running || mine !== latestCheck) return;
     if (!status) return leave();
-    asking = false;
+    holding = false;
     write(deadlines(status));
     show();
     arm();
@@ -162,9 +167,9 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
     },
     /** The User did something in the page. */
     gesture() {
-      if (!running || asking) return;
+      if (!running || holding) return;
       // Too late to count.
-      if (over()) return void expire();
+      if (over()) return void ask();
       const since = now() - read().sentAt;
       if (since >= SIGNAL_EVERY_MS) void signal();
       else if (since >= SAME_GESTURE_MS) write({ pendingAt: now() });
@@ -172,6 +177,17 @@ export function createSessionWatch({ userId, now, schedule, storage, fetch, hide
     },
     /** The page is seen again, the computer woke up, or another tab wrote: look without waiting for the timer. */
     wake: look,
+    /** The browser keeps the page aside: hidden before it can be put back, and nothing runs meanwhile. */
+    suspend() {
+      latestCheck++;
+      holding = true;
+      cancel();
+      hide();
+    },
+    /** The page is put back as it was, perhaps long after a sign-out: nothing is shown before the server answers. */
+    recheck() {
+      if (running) void ask();
+    },
     /** The server's answer to a change of the limits. */
     sync(status: SessionStatus) {
       write(deadlines(status));

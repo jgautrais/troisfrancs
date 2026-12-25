@@ -31,16 +31,25 @@ export function createSessionPage() {
 
   const gesture = (event: Event) => event.isTrusted && watch?.gesture();
   const wake = () => document.visibilityState === "visible" && watch?.wake();
+  // The browser may keep a page whole when it is left, and put it back with "back" long after a sign-out made from
+  // another page: it is taken off the screen as it goes, so it comes back hidden.
+  const pagehide = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    veil.hide();
+    watch?.suspend();
+  };
   const pageshow = (event: PageTransitionEvent) => {
-    // Back to a page that was left: it is asked for again, and the server guards it.
-    if (event.persisted && left) location.reload();
-    else watch?.wake();
+    if (!event.persisted) return void watch?.wake();
+    // A page left for sign-in, or left before it was watched: asked for again, and the server guards it.
+    if (left || !watch) location.reload();
+    else watch.recheck();
   };
   const storage = (event: StorageEvent) => event.key === SESSION_STORAGE_KEY && watch?.wake();
 
   for (const type of GESTURES) addEventListener(type, gesture, { capture: true, passive: true });
   document.addEventListener("visibilitychange", wake);
   addEventListener("focus", wake);
+  addEventListener("pagehide", pagehide);
   addEventListener("pageshow", pageshow);
   addEventListener("storage", storage);
 
