@@ -82,6 +82,21 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
       }),
     },
     databaseHooks: {
+      // The tokens of the identity provider are never read back. The library encrypts the access and refresh
+      // ones (see `account` below) but not the ID token, so that one is not kept.
+      account: {
+        create: { before: async () => ({ data: { idToken: null } }) },
+        update: {
+          before: async (changes) => ({
+            data: {
+              ...changes,
+              idToken: null,
+              // A provider sign-in that brings no refresh token must not leave a former one as it was.
+              ...(changes.providerId ? { refreshToken: changes.refreshToken ?? null } : {}),
+            },
+          }),
+        },
+      },
       session: {
         create: {
           // Every new session (sign-in, sign-up, password change) ends according to the limits of its User.
@@ -127,7 +142,7 @@ export function createAuth({ database, baseUrl, secret, loginBlockSeconds = 600,
     // (unverified: no attachment). Accounts here never have a verified e-mail, so when sign-up is open
     // (anyone could register an address before its owner and wait for them) the library refuses to
     // attach a provider to a local account; with sign-up closed only the administrator creates accounts.
-    account: { accountLinking: { enabled: true, requireLocalEmailVerified: isSignupAllowed(access) } },
+    account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: isSignupAllowed(access) } },
     plugins: oidc
       ? [
           genericOAuth({

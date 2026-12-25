@@ -35,6 +35,12 @@ OIDC_NAME=Example ID
 - If an account with the same e-mail address already exists, the provider is linked to it, but only when the provider reports that e-mail address as verified and `ALLOW_SIGNUP` is `false`. Otherwise sign-in is refused with an "account not linked" message.
 - The first administrator must still be created with the [setup code](/first-administrator/): single sign-on cannot create the first account.
 
+## What is kept from the provider
+
+The access and refresh tokens the provider hands over are encrypted in the database, with a key derived from `BETTER_AUTH_SECRET`, so they cannot be read from a backup of the database alone. The ID token is checked at sign-in and not kept.
+
+When you update from a version that stored these tokens in clear, sign-in keeps working: the tokens of each account are encrypted, and its ID token removed, the next time it signs in through the provider. Until then they stay as they were, as they do in backups made before.
+
 ## Make the provider the only way in
 
 Set `PASSWORD_LOGIN=false` once single sign-on works. See [User accounts & sign-in](/user-accounts-and-sign-in/).

@@ -13,7 +13,7 @@ All settings are environment variables, read once at start. With the example com
 | `POSTGRES_PASSWORD` | none | yes | Password of that user. Letters and digits only, because it is inserted as is into `DATABASE_URL`. Read by the compose file. |
 | `POSTGRES_DB` | none | yes | Database name. Read by the compose file. |
 | `DATABASE_URL` | none | yes | PostgreSQL connection string (`postgres://user:password@host:5432/name`). The example compose file builds it from the three `POSTGRES_*` values, so you only set it yourself when the app runs outside that file. |
-| `BETTER_AUTH_SECRET` | none | yes | Signs sessions. At least 32 characters, otherwise the server refuses to start. Changing it signs everybody out. Only `NODE_ENV=development` or `test` fall back to a fixed, public secret: never expose such an instance. |
+| `BETTER_AUTH_SECRET` | none | yes | Signs sessions and encrypts the [identity provider tokens](/single-sign-on/#what-is-kept-from-the-provider). At least 32 characters, otherwise the server refuses to start. Changing it signs everybody out. Only `NODE_ENV=development` or `test` fall back to a fixed, public secret: never expose such an instance. |
 | `BASE_URL` | `http://localhost:$PORT` | yes, in practice | Public address of the app, without a trailing slash. Used in the setup address, links and the OpenID Connect redirect URI. |
 | `ALLOW_SIGNUP` | `false` | no | `true` lets anyone create an account. See [User accounts & sign-in](/user-accounts-and-sign-in/). |
 | `PASSWORD_LOGIN` | `true` | no | `false` turns off e-mail and password sign-in. |

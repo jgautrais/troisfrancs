@@ -259,3 +259,27 @@ test("a user without password lengthens a session only within 10 minutes of sign
   expect((await change({ sessionMax: "30d" })).status).toBe(200);
   expect((await me()).max).toBe("30d");
 });
+
+test("the provider tokens are never readable in the database, those stored before included", async () => {
+  const { signInWithProvider, database } = await fresh({ access: { allowSignup: true } });
+  const stored = async () => (await database.db.select().from(account).where(eq(account.providerId, "oidc")))[0];
+  const readable = async () => {
+    const { accessToken, refreshToken, idToken } = await stored();
+    // "tok" is what the provider gives; a signed token starts with "eyJ".
+    return [accessToken, refreshToken, idToken].filter((t) => t !== null && (t === "tok" || t.startsWith("eyJ") || t.startsWith("former-")));
+  };
+
+  expect((await signInWithProvider()).sessionCookie).toBe(true);
+  expect(await readable()).toEqual([]);
+  expect((await stored()).idToken).toBeNull();
+  expect((await stored()).accessToken).not.toBeNull();
+
+  // A row as written before: everything in clear.
+  await database.db
+    .update(account)
+    .set({ accessToken: "former-access", refreshToken: "former-refresh", idToken: "eyJformer.id.token" })
+    .where(eq(account.providerId, "oidc"));
+  expect((await signInWithProvider()).sessionCookie).toBe(true);
+  expect(await readable()).toEqual([]);
+  expect((await stored()).idToken).toBeNull();
+});
