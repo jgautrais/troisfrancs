@@ -359,6 +359,109 @@ function toView<R extends { transferId: string | null; counterpartAccountId: str
   return { ...rest, transfer: transferId !== null && counterpartAccountId !== null ? { id: transferId, counterpartAccountId } : null };
 }
 
+// An account is restricted to the workspace through the account itself, so the filter reads the index only
+// (no `workspace_id` on the operation row to check): an account of another workspace has no operation here.
+const ownAccount = (workspaceId: string, accountId: string) =>
+  eq(
+    operation.accountId,
+    sql`(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.id} = ${accountId} and ${financialAccount.workspaceId} = ${workspaceId})`,
+  );
+
+/** The filters of a list, without its pagination. */
+export type OperationFilterQuery = Omit<OperationListQuery, "page" | "pageSize" | "runningBalance" | "budgetLines">;
+
+/** The condition and the order of the operations a query selects: shared by the list and the export. */
+export async function operationFilter(db: Pick<Database["db"], "select">, workspaceId: string, q: OperationFilterQuery) {
+  // One account: the scalar subquery (the planner reads the account index only). Several: the ones that belong to the
+  // workspace are resolved first (a handful of rows) and the workspace is kept in the condition: the planner then chooses between the
+  // account indexes (a sort of the selection) and the workspace order indexes (the first rows of the order, filtered by account).
+  const wanted = q.accountIds?.length ? q.accountIds : undefined;
+  const single = wanted?.length === 1 ? wanted[0] : undefined;
+  const ownedIds =
+    wanted === undefined || single !== undefined
+      ? []
+      : (await db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), inArray(financialAccount.id, [...wanted])))).map((a) => a.id);
+  const conditions: (SQL | undefined)[] = [
+    wanted === undefined
+      ? eq(operation.workspaceId, workspaceId)
+      : single !== undefined
+        ? ownAccount(workspaceId, single)
+        : ownedIds.length === 0
+          ? sql`false`
+          : and(eq(operation.workspaceId, workspaceId), inArray(operation.accountId, ownedIds)),
+  ];
+  if (q.currency !== undefined) {
+    // Resolved first (a handful of accounts): the planner then sees literal account ids, or a constant. A currency
+    // shared by every account of the workspace filters nothing and is dropped, so the workspace indexes keep serving.
+    const accounts = await db.select({ id: financialAccount.id, currency: financialAccount.currency }).from(financialAccount).where(eq(financialAccount.workspaceId, workspaceId));
+    const ids = accounts.filter((a) => a.currency === q.currency).map((a) => a.id);
+    if (ids.length === 0) conditions.push(sql`false`);
+    else if (ids.length < accounts.length) conditions.push(inArray(operation.accountId, ids));
+  }
+  if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
+  if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
+  if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
+  if (q.estimated) conditions.push(eq(operation.estimated, true));
+  if (q.direction === "in") conditions.push(gt(operation.amount, 0));
+  if (q.direction === "out") conditions.push(lt(operation.amount, 0));
+  if (q.q) {
+    // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
+    // `description_search` (folded by the database) carries the trigram index: the pattern is folded the same way.
+    const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
+    const byDescription = sql`${operation.descriptionSearch} like lower(unaccent_immutable(${pattern}::text))`;
+    // The payees whose name matches come first, so the description test keeps its trigram index.
+    const matching = await db
+      .select({ id: payee.id })
+      .from(payee)
+      .where(and(eq(payee.workspaceId, workspaceId), sql`unaccent_immutable(${payee.name}) ilike unaccent_immutable(${pattern}::text)`));
+    conditions.push(matching.length > 0 ? or(byDescription, inArray(operation.payeeId, matching.map((p) => p.id))) : byDescription);
+  }
+  let payeeApplied = false;
+  if (q.payeeId === NO_PAYEE) {
+    conditions.push(isNull(operation.payeeId));
+    payeeApplied = true;
+  } else if (q.payeeId !== undefined) {
+    // An identifier that is not a payee of this workspace (unknown or foreign) drops the filter without a trace.
+    const [known] = await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, q.payeeId)));
+    if (known) {
+      conditions.push(eq(operation.payeeId, q.payeeId));
+      payeeApplied = true;
+    }
+  }
+  // A transfer has no category: "no category" must not list it either.
+  if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId), isNull(operation.transferId));
+  else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
+  if (q.type === "transfer") conditions.push(isNotNull(operation.transferId));
+  if (q.type === "operation") conditions.push(isNull(operation.transferId));
+  if (q.subcategoryId === NO_SUBCATEGORY) {
+    // Only meaningful inside a category: the filter is dropped otherwise, like an inconsistent pair.
+    if (q.categoryId !== undefined && q.categoryId !== NO_CATEGORY) conditions.push(isNull(operation.subcategoryId));
+  } else if (q.subcategoryId !== undefined) {
+    // The composite key keeps an operation's subcategory inside its category: matching the subcategory is enough
+    // once the pair is consistent. An inconsistent pair drops the subcategory filter.
+    let consistent = true;
+    if (q.categoryId !== undefined) {
+      consistent =
+        q.categoryId !== NO_CATEGORY &&
+        (
+          await db
+            .select({ id: subcategory.id })
+            .from(subcategory)
+            .where(and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.id, q.subcategoryId), eq(subcategory.categoryId, q.categoryId)))
+        ).length > 0;
+    }
+    if (consistent) conditions.push(eq(operation.subcategoryId, q.subcategoryId));
+  }
+  const where = and(...conditions);
+  // Column names come from this table, never from the request.
+  const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
+  const order = q.dir === "asc" ? asc : desc;
+  // Operations without description (their payee stands in) come last in both directions.
+  const primary = q.sort === "description" ? sql`${operation.description} ${sql.raw(q.dir)} nulls last` : order(column);
+  const ordering = [primary, order(operation.createdAt), order(operation.id)] as const;
+  return { where, ordering, wanted, single, ownedIds, payeeApplied };
+}
+
 export function operationQueries(db: Pick<Database["db"], "select" | "insert" | "update" | "delete">, workspaceId: string): OperationQueries {
   // A category or subcategory of another workspace is as unknown as a missing one.
   const ownsCategory = async (categoryId: string) =>
@@ -680,94 +783,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
       return BigInt(total);
     },
     list: async (q) => {
-      // An account is restricted to the workspace through the account itself, so the filter reads the index only
-      // (no `workspace_id` on the operation row to check): an account of another workspace has no operation here.
-      const ownAccount = (accountId: string) =>
-        eq(
-          operation.accountId,
-          sql`(select ${financialAccount.id} from ${financialAccount} where ${financialAccount.id} = ${accountId} and ${financialAccount.workspaceId} = ${workspaceId})`,
-        );
-      // One account: the scalar subquery (the planner reads the account index only). Several: the ones that belong to the
-      // workspace are resolved first (a handful of rows) and the workspace is kept in the condition: the planner then chooses between the
-      // account indexes (a sort of the selection) and the workspace order indexes (the first rows of the order, filtered by account).
-      const wanted = q.accountIds?.length ? q.accountIds : undefined;
-      const single = wanted?.length === 1 ? wanted[0] : undefined;
-      const ownedIds =
-        wanted === undefined || single !== undefined
-          ? []
-          : (await db.select({ id: financialAccount.id }).from(financialAccount).where(and(eq(financialAccount.workspaceId, workspaceId), inArray(financialAccount.id, [...wanted])))).map((a) => a.id);
-      const conditions: (SQL | undefined)[] = [
-        wanted === undefined
-          ? eq(operation.workspaceId, workspaceId)
-          : single !== undefined
-            ? ownAccount(single)
-            : ownedIds.length === 0
-              ? sql`false`
-              : and(eq(operation.workspaceId, workspaceId), inArray(operation.accountId, ownedIds)),
-      ];
-      if (q.currency !== undefined) {
-        // Resolved first (a handful of accounts): the planner then sees literal account ids, or a constant. A currency
-        // shared by every account of the workspace filters nothing and is dropped, so the workspace indexes keep serving.
-        const accounts = await db.select({ id: financialAccount.id, currency: financialAccount.currency }).from(financialAccount).where(eq(financialAccount.workspaceId, workspaceId));
-        const ids = accounts.filter((a) => a.currency === q.currency).map((a) => a.id);
-        if (ids.length === 0) conditions.push(sql`false`);
-        else if (ids.length < accounts.length) conditions.push(inArray(operation.accountId, ids));
-      }
-      if (q.from !== undefined) conditions.push(gte(operation.date, q.from));
-      if (q.to !== undefined) conditions.push(lte(operation.date, q.to));
-      if (q.cleared !== undefined) conditions.push(eq(operation.cleared, q.cleared));
-      if (q.estimated) conditions.push(eq(operation.estimated, true));
-      if (q.direction === "in") conditions.push(gt(operation.amount, 0));
-      if (q.direction === "out") conditions.push(lt(operation.amount, 0));
-      if (q.q) {
-        // "Contains", whatever the case and the accents; the user's own % _ and \\ are taken literally.
-        // `description_search` (folded by the database) carries the trigram index: the pattern is folded the same way.
-        const pattern = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
-        const byDescription = sql`${operation.descriptionSearch} like lower(unaccent_immutable(${pattern}::text))`;
-        // The payees whose name matches come first, so the description test keeps its trigram index.
-        const matching = await db
-          .select({ id: payee.id })
-          .from(payee)
-          .where(and(eq(payee.workspaceId, workspaceId), sql`unaccent_immutable(${payee.name}) ilike unaccent_immutable(${pattern}::text)`));
-        conditions.push(matching.length > 0 ? or(byDescription, inArray(operation.payeeId, matching.map((p) => p.id))) : byDescription);
-      }
-      let payeeApplied = false;
-      if (q.payeeId === NO_PAYEE) {
-        conditions.push(isNull(operation.payeeId));
-        payeeApplied = true;
-      } else if (q.payeeId !== undefined) {
-        // An identifier that is not a payee of this workspace (unknown or foreign) drops the filter without a trace.
-        const [known] = await db.select({ id: payee.id }).from(payee).where(and(eq(payee.workspaceId, workspaceId), eq(payee.id, q.payeeId)));
-        if (known) {
-          conditions.push(eq(operation.payeeId, q.payeeId));
-          payeeApplied = true;
-        }
-      }
-      // A transfer has no category: "no category" must not list it either.
-      if (q.categoryId === NO_CATEGORY) conditions.push(isNull(operation.categoryId), isNull(operation.transferId));
-      else if (q.categoryId !== undefined) conditions.push(eq(operation.categoryId, q.categoryId));
-      if (q.type === "transfer") conditions.push(isNotNull(operation.transferId));
-      if (q.type === "operation") conditions.push(isNull(operation.transferId));
-      if (q.subcategoryId === NO_SUBCATEGORY) {
-        // Only meaningful inside a category: the filter is dropped otherwise, like an inconsistent pair.
-        if (q.categoryId !== undefined && q.categoryId !== NO_CATEGORY) conditions.push(isNull(operation.subcategoryId));
-      } else if (q.subcategoryId !== undefined) {
-        // The composite key keeps an operation's subcategory inside its category: matching the subcategory is enough
-        // once the pair is consistent. An inconsistent pair drops the subcategory filter.
-        let consistent = true;
-        if (q.categoryId !== undefined) {
-          consistent =
-            q.categoryId !== NO_CATEGORY &&
-            (
-              await db
-                .select({ id: subcategory.id })
-                .from(subcategory)
-                .where(and(eq(subcategory.workspaceId, workspaceId), eq(subcategory.id, q.subcategoryId), eq(subcategory.categoryId, q.categoryId)))
-            ).length > 0;
-        }
-        if (consistent) conditions.push(eq(operation.subcategoryId, q.subcategoryId));
-      }
-      const where = and(...conditions);
+      const { where, ordering, wanted, single, ownedIds, payeeApplied } = await operationFilter(db, workspaceId, q);
       // Both sides of a transfer inside the account filter (all accounts without one) make one row: the source side stands
       // for the pair and the target side is left out. With a direction filter only one side can match, so nothing is merged;
       // with one account, the other side is never in the filter. Everything else (date, currency, search...) is the same on
@@ -778,12 +794,6 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           ? sql`${operation.transferId} is not null and ${operation.amount} > 0`
           : sql`${operation.transferId} is not null and ${operation.amount} > 0 and exists (select 1 from operation as merge_side where merge_side.transfer_id = ${operation.transferId} and merge_side.account_id in (${sql.join(ownedIds.map((id) => sql`${id}`), sql`, `)}))`;
       const listed = mergeable && (wanted === undefined || ownedIds.length > 0) ? and(where, sql`not (${hidden})`) : where;
-      // Column names come from this table, never from the request.
-      const column = { date: operation.date, amount: operation.amount, description: operation.description }[q.sort];
-      const order = q.dir === "asc" ? asc : desc;
-      // Operations without description (their payee stands in) come last in both directions.
-      const primary = q.sort === "description" ? sql`${operation.description} ${sql.raw(q.dir)} nulls last` : order(column);
-      const ordering = [primary, order(operation.createdAt), order(operation.id)] as const;
       // The page is cut on the ids alone (an index-only scan when the filters allow it, which keeps a deep OFFSET
       // cheap), then the rows and their account are read for those 50 ids only.
       // A search matches thousands of rows that the count would read a second time (the heap, not an index, answers
@@ -904,7 +914,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
           .from(operation)
           .where(
             and(
-              ownAccount(single),
+              ownAccount(workspaceId, single),
               sql`(${operation.date}, ${operation.createdAt}, ${operation.id}) <= (${newest.date}::date, ${newest.createdAt}::timestamp, ${newest.id})`,
             ),
           );
@@ -925,7 +935,7 @@ export function operationQueries(db: Pick<Database["db"], "select" | "insert" | 
         if (opening !== undefined) {
           const dates = [...new Set(pageLines.map((l) => l.date))].sort();
           const sums = Object.fromEntries(dates.map((d, i) => [`s${i}`, sql<string>`coalesce(sum(${operation.amount}) filter (where ${operation.date} <= ${d}::date), 0)::text`]));
-          const [before] = await db.select(sums).from(operation).where(and(ownAccount(single), lte(operation.date, dates[dates.length - 1])));
+          const [before] = await db.select(sums).from(operation).where(and(ownAccount(workspaceId, single), lte(operation.date, dates[dates.length - 1])));
           for (const l of pageLines) {
             const upToLine = chronological.slice(0, chronological.findIndex((c) => c.id === l.id) + 1).reduce((sum, c) => sum + BigInt(c.remainder), 0n);
             l.balance = sumToInteger((BigInt(opening) + BigInt(before[`s${dates.indexOf(l.date)}`]) - upToLine).toString());
