@@ -84,9 +84,9 @@ async function fresh(exports?: { stallMs?: number; max?: number }) {
     database.db.execute(sql`
       insert into operation (id, workspace_id, account_id, amount, date, description)
       select ${accountId} || '_' || g, ${f.a.workspaceId}, ${accountId}, -g, date '2026-01-01' + (g % 50), 'Bulk ' || g || repeat('.', ${padding}::int) from generate_series(1, ${n}::int) as g`);
-  /** Transactions still open, whether waiting or fetching. */
+  /** Transactions of the application still open, whether waiting or fetching: an autovacuum has one too. */
   const transactions = async () => {
-    const rows = await database.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and xact_start is not null and pid <> pg_backend_pid()`);
+    const rows = await database.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and backend_type = 'client backend' and xact_start is not null and pid <> pg_backend_pid()`);
     return (rows[0] as { n: number }).n;
   };
   const settled = async () => {
