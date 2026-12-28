@@ -25,7 +25,7 @@ if [ "${1-}" = "--extra" ]; then
 fi
 
 # Images: the versions of the app Dockerfile and of the end-to-end stack, the single source of each.
-bun_image=$(sed -n 's/^FROM \(oven\/bun:[^ ]*\) AS deps$/\1/p' "$root/app/Dockerfile" | head -n 1)
+bun_image=$(sed -n 's/^FROM .*\(oven\/bun:[^ ]*\) AS deps$/\1/p' "$root/app/Dockerfile" | head -n 1)
 pg_image=$(grep -o 'image: postgres:[0-9][0-9.]*' "$root/e2e/compose.yml" | sed 's/^image: //' | head -n 1)
 [ -n "$bun_image" ] && [ -n "$pg_image" ] || { echo "test.sh: cannot find the image versions" >&2; exit 2; }
 

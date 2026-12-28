@@ -10,7 +10,7 @@ Released under the [MIT license](LICENSE). To report a security issue, see [SECU
 
 ## Quick start
 
-This runs the latest release for this machine only. It needs Docker with the Compose plugin, on `linux/amd64`.
+This runs the latest release for this machine only. It needs Docker with the Compose plugin, on `linux/amd64` or `linux/arm64`.
 
 ```
 mkdir troisfrancs && cd troisfrancs
@@ -63,6 +63,8 @@ bun run dev          # Vite dev server with hot reload (proxies /api to port 300
 ```
 
 ## Build the image
+
+The build needs BuildKit, the default builder of Docker (on some Linux distributions, install the Buildx plugin).
 
 ```
 docker build -t troisfrancs app
