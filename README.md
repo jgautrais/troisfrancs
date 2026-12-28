@@ -8,6 +8,24 @@ Try it without installing anything (one shared account, data reset regularly): h
 
 Released under the [MIT license](LICENSE). To report a security issue, see [SECURITY.md](SECURITY.md).
 
+## Quick start
+
+This runs the latest release for this machine only. It needs Docker with the Compose plugin, on `linux/amd64`.
+
+```
+mkdir troisfrancs && cd troisfrancs
+curl -LO https://github.com/jgautrais/troisfrancs/releases/latest/download/compose.yml
+curl -Lo .env https://github.com/jgautrais/troisfrancs/releases/latest/download/env.example
+cat >> .env <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+BASE_URL=http://localhost:3000
+EOF
+docker compose up -d
+```
+
+Read the setup code with `docker compose logs troisfrancs`, then open http://localhost:3000/setup. To run it on a server, follow the installation page of the documentation.
+
 ## Run locally
 
 ```

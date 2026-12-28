@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Pull the image, write the compose file and the environment file, start troisfrancs.
+description: Start troisfrancs on your machine, then serve it on a server.
 sidebar:
   order: 2
 ---
@@ -9,33 +9,56 @@ import Example from '../../components/Example.astro';
 import compose from '../../../examples/compose.yml?raw';
 import envExample from '../../../examples/.env.example?raw';
 
-The image is `ghcr.io/jgautrais/troisfrancs`. Each release is tagged with its exact version number; there is no moving tag, so you decide when to update.
+The image is `ghcr.io/jgautrais/troisfrancs`, for `linux/amd64` (x86-64) only. Each release is tagged with its exact version number (`X.Y.Z`). The tags `X.Y` and `latest` move to newer releases; the compose file pins the exact version on purpose, so that you decide when to update.
 
-## 1. Create a folder with two files
+## Quick start
 
-Save this as `compose.yml`. It runs the app and PostgreSQL, keeps the database in a named volume, and publishes the app on `127.0.0.1:3000` only.
+This runs troisfrancs for this machine only, at `http://localhost:3000`. You need [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, `curl` and `openssl`.
+
+```sh
+mkdir troisfrancs && cd troisfrancs
+curl -LO https://github.com/jgautrais/troisfrancs/releases/latest/download/compose.yml
+curl -Lo .env https://github.com/jgautrais/troisfrancs/releases/latest/download/env.example
+cat >> .env <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+BASE_URL=http://localhost:3000
+EOF
+docker compose up -d
+```
+
+Run these commands once: the database keeps the password it was first started with. The added lines win over the ones already in the file.
+
+Then create the first account:
+
+1. A few seconds after the start, read the setup code in the logs: `docker compose logs troisfrancs`.
+2. Open `http://localhost:3000/setup` and enter it. [First administrator](/first-administrator/) says more about this step.
+
+To let other people or devices reach the app, [serve it on a server](#serve-it-on-a-server).
+
+## The two files
+
+The quick start downloads them from the latest [release](https://github.com/jgautrais/troisfrancs/releases). You can also copy them from here.
+
+`compose.yml` runs the app and PostgreSQL, keeps the database in a named volume, and publishes the app on `127.0.0.1:3000` only.
 
 <Example code={compose} lang="yaml" title="compose.yml" />
 
-Save this as `.env.example` next to it, then copy it to `.env`:
+The release calls the second one `env.example`. Save it as `.env` next to `compose.yml`.
 
 <Example code={envExample} lang="ini" title=".env.example" />
 
-```sh
-cp .env.example .env
-```
+## Serve it on a server
 
-## 2. Fill in `.env`
+Follow the quick start on the server, or copy the two files there. Then set these three values in `.env`:
 
-Set these three. The first two are empty in the example on purpose: the stack refuses to start until they are filled in.
-
-- `POSTGRES_PASSWORD`: a new password, letters and digits only (`openssl rand -hex 32`).
-- `BETTER_AUTH_SECRET`: a new random string of 32 characters or more (`openssl rand -hex 32`).
+- `POSTGRES_PASSWORD`: a password, letters and digits only (`openssl rand -hex 32`).
+- `BETTER_AUTH_SECRET`: a random string of 32 characters or more (`openssl rand -hex 32`).
 - `BASE_URL`: the public address of the app, for example `https://troisfrancs.example.com`, without a trailing slash.
 
-Keep `.env` private: it holds secrets. Every variable is described in the [Configuration reference](/configuration-reference/).
+The first two are empty in the example on purpose: the stack refuses to start until they are filled in. After the quick start, they are already set: change only `BASE_URL`, in the last line that sets it. Keep `.env` private: it holds secrets. Every variable is described in the [Configuration reference](/configuration-reference/).
 
-## 3. Start
+### Start
 
 ```sh
 docker compose up -d
@@ -48,11 +71,11 @@ The `troisfrancs` service reports `healthy` once the database is migrated and th
 curl http://127.0.0.1:3000/api/health
 ```
 
-## 4. Put a reverse proxy in front
+### Put a reverse proxy in front
 
 Point your reverse proxy at `127.0.0.1:3000` and serve `BASE_URL` over HTTPS. The app reads the client address from `X-Forwarded-For`, but only when the request comes from a trusted proxy: by default the loopback address and the Docker range `172.16.0.0/12`. If your proxy connects from another address, list it in `TRUSTED_PROXIES`, otherwise the sign-in rate limit sees every visitor as the proxy. Behind Cloudflare, add its [published address ranges](https://www.cloudflare.com/ips/) to `TRUSTED_PROXIES` next to the default values (setting the variable replaces the default list), so that the app skips Cloudflare's own hop and finds the visitor's address.
 
-### Security headers
+#### Security headers
 
 The app sends these headers itself, with every answer:
 
@@ -64,4 +87,4 @@ The data answers, under `/api/`, also carry `Cache-Control: no-store`, so that n
 
 The app does not send `Strict-Transport-Security`, because it can be served over plain HTTP behind your proxy: add it in the proxy that serves HTTPS. If your proxy sets one of the headers above itself, do not replace it with a weaker value.
 
-Then continue with [First administrator](/first-administrator/).
+Then, if the instance has no account yet, continue with [First administrator](/first-administrator/).

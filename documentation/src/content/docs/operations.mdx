@@ -14,7 +14,12 @@ Signed-in users are told about a newer release at the foot of every page and in 
 Releases are tagged with an exact version, and the image in `compose.yml` pins it. This documentation describes version <code>{version}</code>.
 
 1. Back up the database (see below).
-2. In `compose.yml`, change the tag of the `troisfrancs` image to the new version number.
+2. In `compose.yml`, change the tag of the `troisfrancs` image to the new version number. If you never edited the file, you can instead replace it with the one of the latest release:
+
+   ```sh
+   curl -LO https://github.com/jgautrais/troisfrancs/releases/latest/download/compose.yml
+   ```
+
 3. Pull and restart:
 
    ```sh

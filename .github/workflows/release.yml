@@ -95,6 +95,13 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Before the image is pushed, so that a failure here publishes nothing.
+      - name: Prepare the files of the release
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh scripts/release-assets.sh "${TAG#v}" "$RUNNER_TEMP/assets"
+
       - name: Set up Docker Buildx
         if: steps.guard.outputs.skip != 'true'
         uses: docker/setup-buildx-action@v4
@@ -180,5 +187,7 @@ jobs:
           else
             flags+=(--latest=false)
           fi
+          # Given here, the files are uploaded before the release becomes visible.
           gh release create "$TAG" --verify-tag --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" \
+            "$RUNNER_TEMP/assets/compose.yml" "$RUNNER_TEMP/assets/env.example"

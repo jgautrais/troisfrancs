@@ -13,13 +13,15 @@ This documentation covers version <code>{version}</code>.
 
 ## What you need
 
-- A server with [Docker Engine](https://docs.docker.com/engine/install/) and the Compose plugin.
+To try it on your own machine, [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin is enough: see the [quick start](/install/#quick-start). To serve it to others, you need:
+
+- A server with Docker Engine and the Compose plugin, on `linux/amd64`.
 - A domain name for the app, for example `troisfrancs.example.com`.
 - A reverse proxy that terminates HTTPS and forwards requests to the container (Traefik, Caddy, nginx, and so on). The app speaks plain HTTP on port 3000.
 
 ## Where to go next
 
-1. [Install](/install/): pull the image and start the stack.
+1. [Install](/install/): start the stack on your machine or on a server.
 2. [First administrator](/first-administrator/): create the first account.
 3. [User accounts & sign-in](/user-accounts-and-sign-in/) and [Single sign-on](/single-sign-on/): decide who can sign in, and how.
 4. [Workspaces](/workspaces/), [Accounts](/accounts/) and [Transactions](/transactions/): organise your data and record your money.

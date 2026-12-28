@@ -1,5 +1,5 @@
 # troisfrancs: the app and its PostgreSQL database.
-# Put this file next to a .env file (copy .env.example), then run: docker compose up -d
+# Put this file next to a .env file (made from the example environment file), then run: docker compose up -d
 services:
   troisfrancs:
     image: ghcr.io/jgautrais/troisfrancs:__VERSION__
