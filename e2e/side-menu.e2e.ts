@@ -107,7 +107,7 @@ test("the side menu: order, folding kept by the device, workspace changes that k
       await page.waitForLoadState("networkidle");
       for (const width of [1100, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 800 });
-        expect(await overflow(page), `${path} at ${width}px, folded ${folded}`).toBeLessThanOrEqual(0);
+        await expect.poll(() => overflow(page), { message: `${path} at ${width}px, folded ${folded}` }).toBeLessThanOrEqual(0);
       }
     }
   }

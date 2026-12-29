@@ -94,7 +94,7 @@ test("a refused export says why, leaves the button usable, and nothing overflows
   await expect(exportCsv).toBeVisible();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    expect(await overflow(page), `${width} px`).toBeLessThanOrEqual(0);
+    await expect.poll(() => overflow(page), { message: `${width} px` }).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 320, height: 800 });
   await exportCsv.click();

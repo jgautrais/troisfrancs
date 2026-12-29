@@ -55,9 +55,9 @@ test("the Summary shows the sums of the year, and the empty message without oper
   await expect(table.locator('[data-total="balance"]')).toContainText("€2,499");
   // Months to come carry a text marker, the current one too.
   await expect(table.getByRole("columnheader", { name: /current/ })).toHaveCount(1);
-  // A phone width does not widen the page.
+  // A phone width does not widen the page, once its phone layout is in place (it follows the resize by a moment).
   await page.setViewportSize({ width: 390, height: 800 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
 
@@ -305,7 +305,7 @@ test("a period past the horizon of the recurrences says how far they are compute
   // Readable on a phone, and the page does not scroll sideways.
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(note).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
 
@@ -409,6 +409,6 @@ test("the Balance chart of the Summary follows its period, currency and accounts
   await expect(chart.getByRole("button", { name: "Dollars" })).toHaveAttribute("aria-pressed", "true");
 
   await page.setViewportSize({ width: 375, height: 800 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });

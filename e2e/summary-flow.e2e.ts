@@ -133,7 +133,7 @@ test("the Flow chart takes the desktop form from 760px and the drill-down under 
       await expect(flow.locator(".fd")).toBeVisible();
       await expect(flow.locator("[data-node]")).toHaveCount(0);
     }
-    expect(await fits()).toBe(true);
+    await expect.poll(fits).toBe(true);
   }
   // The month selector also fits a phone.
   await expect(flow.getByRole("combobox", { name: "Month", exact: true })).toBeVisible();
