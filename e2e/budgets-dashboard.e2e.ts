@@ -101,7 +101,7 @@ test("a new workspace: the section says what is missing, then creates the first 
     await expect(section.getByRole("link", { name: "Manage the Budgets" })).toBeFocused();
     await expect(menuCount).toHaveText("1");
     // What depends on the Budgets follows: the projected balance of the account and the Summary.
-    await expect(page.locator('li[data-account="Main"] .acct-proj').first()).toContainText("490.00");
+    await expect(page.locator('li[data-account="Main"] .acct-pair:not([data-cleared])')).toContainText("490.00");
     await expect(page.locator('[data-section="summary"] td[data-budget]').first()).toBeVisible();
     expect(page.url()).toMatch(new RegExp(`/w/${workspaceId}$`));
   } finally {

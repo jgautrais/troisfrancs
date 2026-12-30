@@ -769,6 +769,9 @@
   .acct-card .amount-large, .acct-ticker .amount-large { font-size: var(--text-xl); overflow-wrap: anywhere; white-space: normal; }
   .acct-proj { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; font-size: var(--text-xs); color: var(--ink-muted); }
   .acct-proj .amount-small { font-size: var(--text-xs); }
+  /* Cleared and projected balances side by side, far enough apart to read as two; a pair that does not fit goes down whole. */
+  .acct-pairs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
+  .acct-pair { flex-wrap: nowrap; white-space: nowrap; }
   .acct-ticker { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--line-strong); }
   .acct-ticker > div { min-width: 0; }
   .acct-ticker dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; }

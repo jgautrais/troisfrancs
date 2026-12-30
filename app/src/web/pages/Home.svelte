@@ -494,9 +494,12 @@
               <span class="acct-cur">{a.currency}</span>
             </div>
             <Amount value={a.balance} currency={a.currency} size="large" kind="balance" />
-            {#if a.projectedBalance !== null}
-              <p class="acct-proj"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" kind="balance" approximate={projectedIsApproximate(a)} /></p>
-            {/if}
+            <div class="acct-pairs">
+              <p class="acct-proj acct-pair" data-cleared><span>{m.account_cleared_balance()}</span> <Amount value={a.clearedBalance} currency={a.currency} size="small" kind="balance" /></p>
+              {#if a.projectedBalance !== null}
+                <p class="acct-proj acct-pair"><span>{m.home_projected_eom()}</span> <Amount value={a.projectedBalance} currency={a.currency} size="small" kind="balance" approximate={projectedIsApproximate(a)} /></p>
+              {/if}
+            </div>
             {#if a.periodNet != null}
               <p class="acct-proj" data-net="month"><span>{m.home_net_month()}</span> <Amount value={a.periodNet} currency={a.currency} size="small" /></p>
             {/if}
