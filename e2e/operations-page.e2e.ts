@@ -402,7 +402,12 @@ test("a transfer is one row with one pointing box in the home lists, and its acc
   await row.getByRole("checkbox").click();
   const pointed = async (id: string) => (await (await page.request.get(`${api}/operations?accountId=${id}&type=transfer&cleared=yes`)).json()).total;
   await expect.poll(async () => [await pointed(courant.id), await pointed(livret.id)]).toEqual([1, 1]);
-  await expect(page.locator('[data-section="recent"] [data-op]')).toHaveCount(0); // March is older than 7 days: it leaves the page
+  // It stays where it is; March is older than 7 days, so the next visit no longer lists it.
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await expect(page.locator('[data-section="recent"] [data-op]')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-op]")).toHaveCount(0);
   await context.close();
 });
 

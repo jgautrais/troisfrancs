@@ -140,9 +140,9 @@ The home page of a workspace is laid out in panels. On a screen at least 1340 pi
 In each list, the category of a transaction sits right after its description and the amount stays on the right. Each list holds 20 rows at most, and when there are more it says "20 of 134".
 
 - **To clear** lists the transactions that are not cleared and dated up to 7 days from today, late ones included, oldest first.
-- **Recently cleared** lists the transactions cleared that are dated in the last 7 days, newest first.
+- **Recently cleared** lists the cleared transactions dated from 7 days ago, newest first, including those cleared ahead of their date.
 
-A [transfer](/transfers/#read-a-transfer-in-the-lists) between two accounts of the workspace is one row, and its box clears both sides. Tick the box of a row to clear it. The row stays a moment with a note telling where it goes, then moves to the other list without reloading the page, and the balances update. A cleared transaction older than 7 days leaves the page, and a message with an **Undo** button says so.
+A [transfer](/transfers/#read-a-transfer-in-the-lists) between two accounts of the workspace is one row, and its box clears both sides. Tick the box of a row to clear it, and tick it again to cancel. The row stays where it is, muted, and the counts and balances update at once. It moves to the other list the next time you open the home page, or when the day changes; adding, editing or deleting a transaction does not move it. A cleared transaction dated more than 7 days ago is no longer listed from then on.
 
 ## Move a transaction to another account
 

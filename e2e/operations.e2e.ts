@@ -141,7 +141,7 @@ test.describe.serial("transactions of an account", () => {
     await expect(rowOf(page, "Groceries and wine").getByRole("checkbox")).toBeChecked();
   });
 
-  test("the home lists gather what is to clear and what was cleared, and clearing moves a row without reloading", async () => {
+  test("the home lists gather what is to clear and what was cleared, and a cleared row stays in place until the next visit", async () => {
     const [main] = [(await accountIds(page, workspaceId)).Main];
     await seed(page, workspaceId, [
       { accountId: main, amount: -6000, date: day(-3), description: "Electricity", cleared: false },
@@ -164,25 +164,25 @@ test.describe.serial("transactions of an account", () => {
     await expect(recent).toContainText("Groceries and wine");
     await expect(recent).not.toContainText("Electricity");
 
-    // Clear "Phone": same page (a marker survives), the row changes section.
+    // Clear three of them: same page (a marker survives), each row stays where it is.
     await page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
-    await todo.getByRole("checkbox", { name: /^Cleared: Phone/ }).click();
-    await expect(recent).toContainText("Phone");
-    await expect(todo).not.toContainText("Phone");
-    // "Rent" is dated ahead: once cleared it fits neither list, and the page says so.
-    await todo.getByRole("checkbox", { name: /^Cleared: Rent/ }).click();
-    await expect(todo).not.toContainText("Rent");
-    await expect(recent).not.toContainText("Rent");
-    // Clearing one that is older than 7 days: it leaves the page, and says so.
-    await todo.getByRole("checkbox", { name: /^Cleared: Old refund/ }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Cleared: it no longer appears here." })).toBeVisible();
-    await expect(todo).not.toContainText("Old refund");
-    await expect(recent).not.toContainText("Old refund");
+    for (const d of ["Phone", "Rent", "Old refund"]) {
+      await todo.getByRole("checkbox", { name: new RegExp(`^Cleared: ${d}`) }).click();
+      await expect(todo.getByRole("checkbox", { name: new RegExp(`^Cleared: ${d}`) })).toBeChecked();
+    }
+    await expect.poll(async () => (await list(page, workspaceId, "&cleared=yes")).total).toBe(5);
+    for (const d of ["Phone", "Rent", "Old refund"]) {
+      await expect(todo).toContainText(d);
+      await expect(recent).not.toContainText(d);
+    }
     expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
-    // The server agrees.
+    // On the next visit they are where they belong: "Rent" is dated ahead, "Old refund" is too old to be listed.
     await page.reload();
-    await expect(page.locator('[data-section="recent"]')).toContainText("Phone");
-    await expect(page.locator('[data-section="todo"]')).not.toContainText("Phone");
+    await expect(recent).toContainText("Phone");
+    await expect(recent).toContainText("Rent");
+    await expect(todo).toContainText("Electricity");
+    for (const d of ["Phone", "Rent", "Old refund"]) await expect(todo).not.toContainText(d);
+    await expect(recent).not.toContainText("Old refund");
   });
 
   test("a deleted transaction can be restored with Undo", async () => {
@@ -390,13 +390,14 @@ test("a transaction is edited from the home lists, on desktop and on a 390 px sc
 
     // The pointing box and the account link keep their role and never open the dialog.
     await rowIn(todo, "Taxi").getByRole("checkbox").click();
-    await expect(rowIn(recent, "Taxi")).toBeVisible();
+    await expect(rowIn(todo, "Taxi").getByRole("checkbox")).toBeChecked();
     await expect(dialog).toHaveCount(0);
-    await rowIn(recent, "Taxi").getByRole("link", { name: "Main" }).click();
+    await rowIn(todo, "Taxi").getByRole("link", { name: "Main" }).click();
     await expect(page).toHaveURL(new RegExp(`/accounts/${Main}$`));
     await expect(dialog).toHaveCount(0);
     await page.goBack();
     await page.waitForLoadState("networkidle");
+    await expect(rowIn(recent, "Taxi")).toBeVisible();
 
     // On a phone, a date more than 7 days ahead takes the row out of "À pointer": only the saved toast.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -407,7 +408,6 @@ test("a transaction is edited from the home lists, on desktop and on a 390 px sc
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("status").filter({ hasText: "Transaction saved." })).toBeVisible();
     await expect(todo).not.toContainText("Gym");
-    await expect(page.getByRole("status").filter({ hasText: "no longer appears" })).toHaveCount(0);
 
     // Delete, then Undo: the transaction comes back (with a new identity) and flashes.
     await rowIn(recent, "Taxi").getByRole("button", { name: "Taxi" }).click();

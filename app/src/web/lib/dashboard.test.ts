@@ -3,16 +3,19 @@ import {
   SECTION_LIMIT,
   dayLong,
   dayShort,
-  applyCleared,
   endOfMonth,
   groupByDay,
   inRecent,
   inTodo,
   lateDays,
-  needsRefill,
   recentQuery,
   relativeDay,
   todoQuery,
+  isMoved,
+  keepInPlace,
+  movedRows,
+  sectionCount,
+  updateRow,
   type HomeOperation,
   type HomeSections,
 } from "./dashboard";
@@ -55,17 +58,17 @@ test("to clear: not cleared, up to today + 7 days, with no lower bound", () => {
   expect(inTodo(op("f", today, true), today)).toBe(false);
 });
 
-test("recently cleared: cleared, from today - 7 days to today", () => {
+test("recently cleared: cleared, from today - 7 days, with no upper bound", () => {
   expect(inRecent(op("a", "2026-11-24", true), today)).toBe(true);
   expect(inRecent(op("b", today, true), today)).toBe(true);
   expect(inRecent(op("c", "2026-11-23", true), today)).toBe(false);
-  expect(inRecent(op("d", "2026-12-02", true), today)).toBe(false);
+  expect(inRecent(op("d", "2027-03-02", true), today)).toBe(true);
   expect(inRecent(op("e", today, false), today)).toBe(false);
 });
 
 test("the queries ask the list for each section", () => {
   expect(todoQuery(today)).toBe("cleared=no&to=2026-12-08&sort=date&dir=asc&page=1&pageSize=20");
-  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&to=2026-12-01&sort=date&dir=desc&page=1&pageSize=20");
+  expect(recentQuery(today)).toBe("cleared=yes&from=2026-11-24&sort=date&dir=desc&page=1&pageSize=20");
 });
 
 test("late: only a not cleared operation before today, with its number of days", () => {
@@ -113,53 +116,90 @@ const sections = (todo: HomeOperation[], recent: HomeOperation[], todoTotal = to
   recent: { rows: recent, total: recentTotal },
 });
 
-test("pointing moves an operation from to clear to the head of recently cleared", () => {
+const ids = (s: HomeSections) => [s.todo.rows.map((o) => o.id), s.recent.rows.map((o) => o.id)];
+
+test("a pointed row stays where it is, both totals follow where it now belongs", () => {
   const before = sections([op("a", "2026-11-28"), op("b", "2026-11-30")], [op("r", "2026-11-26", true)]);
-  const after = applyCleared(before, { ...op("b", "2026-11-30"), cleared: true }, today);
-  expect(after.todo.rows.map((o) => o.id)).toEqual(["a"]);
-  expect(after.todo.total).toBe(1);
-  expect(after.recent.rows.map((o) => o.id)).toEqual(["b", "r"]);
-  expect(after.recent.total).toBe(2);
-  // The input is not modified.
-  expect(before.todo.rows).toHaveLength(2);
+  const after = updateRow(before, "a", { cleared: true }, today);
+  expect(ids(after)).toEqual([["a", "b"], ["r"]]);
+  expect([after.todo.total, after.recent.total]).toEqual([1, 2]);
+  expect(movedRows(after).map((o) => o.id)).toEqual(["a"]);
+  // The input is not modified, and a second click brings everything back.
+  expect(before.todo.rows[0].cleared).toBe(false);
+  expect(updateRow(after, "a", { cleared: false }, today)).toEqual(before);
 });
 
-test("a cleared operation older than 7 days goes to neither section", () => {
-  const before = sections([op("a", "2026-11-10")], []);
-  const after = applyCleared(before, { ...op("a", "2026-11-10"), cleared: true }, today);
-  expect(after.todo).toEqual({ rows: [], total: 0 });
-  expect(after.recent).toEqual({ rows: [], total: 0 });
+test("a row pointed too late counts in neither section, an unpointed one far ahead neither", () => {
+  const late = updateRow(sections([op("a", "2026-11-10")], []), "a", { cleared: true }, today);
+  expect([late.todo.total, late.recent.total]).toEqual([0, 0]);
+  const ahead = updateRow(sections([], [op("f", "2027-01-15", true)]), "f", { cleared: false }, today);
+  expect([ahead.todo.total, ahead.recent.total]).toEqual([0, 0]);
+  expect(isMoved("recent", ahead.recent.rows[0])).toBe(true);
 });
 
-test("un-pointing a recent operation brings it back to to clear, in date order", () => {
-  const before = sections([op("a", "2026-11-28"), op("c", "2026-12-03")], [op("b", "2026-11-30", true)]);
-  const after = applyCleared(before, { ...op("b", "2026-11-30"), cleared: false }, today);
-  expect(after.todo.rows.map((o) => o.id)).toEqual(["a", "b", "c"]);
-  expect(after.recent.rows).toEqual([]);
+test("an unknown row changes nothing", () => {
+  const before = sections([op("a", today)], []);
+  expect(updateRow(before, "zz", { cleared: true }, today)).toBe(before);
 });
 
-test("the section never exceeds 20 rows and the total keeps counting", () => {
-  const many = Array.from({ length: SECTION_LIMIT }, (_, i) => op(`t${i}`, "2026-11-20"));
-  const before = sections([], many, 0, 134);
-  const after = applyCleared(before, op("new", "2026-11-30", true), today);
-  expect(after.recent.rows).toHaveLength(SECTION_LIMIT);
-  expect(after.recent.rows[0].id).toBe("new");
-  expect(after.recent.total).toBe(135);
+test("after a reload a pointed row keeps its place, updated, and shows in one section only", () => {
+  const shown = sections([op("a", "2026-11-28"), op("b", "2026-11-28"), op("c", "2026-11-28")], [op("r", "2026-11-26", true)]);
+  const pointed = updateRow(shown, "b", { cleared: true }, today);
+  const fresh = sections(
+    [op("a", "2026-11-28"), op("c", "2026-11-28"), op("n", "2026-11-30")],
+    [op("b", "2026-11-28", true, { amount: -42 }), op("r", "2026-11-26", true)],
+  );
+  const after = keepInPlace(pointed, fresh);
+  expect(ids(after)).toEqual([["a", "b", "c", "n"], ["r"]]);
+  expect(after.todo.rows[1].amount).toBe(-42);
+  expect([after.todo.total, after.recent.total]).toEqual([3, 2]);
 });
 
-test("an operation sorting after the loaded rows of a longer list is only counted", () => {
+test("a kept row that neither list answers is taken from what was found, and leaves when it was deleted", () => {
+  const shown = updateRow(sections([op("old", "2026-11-01"), op("a", "2026-11-28")], []), "old", { cleared: true }, today);
+  const fresh = sections([op("a", "2026-11-28")], []);
+  expect(ids(keepInPlace(shown, fresh, [op("old", "2026-11-01", true)]))).toEqual([["old", "a"], []]);
+  expect(ids(keepInPlace(shown, fresh))).toEqual([["a"], []]);
+});
+
+test("a kept row whose date changed goes to its new day, in the same section", () => {
+  const shown = updateRow(sections([op("a", "2026-11-28"), op("b", "2026-11-29"), op("c", "2026-11-30")], []), "a", { cleared: true }, today);
+  const after = keepInPlace(shown, sections([op("b", "2026-11-29"), op("c", "2026-11-30")], [op("a", "2026-11-30", true)]));
+  expect(ids(after)).toEqual([["b", "a", "c"], []]);
+});
+
+test("a row unpointed among the recent ones stays there, newest first", () => {
+  const shown = updateRow(sections([], [op("x", "2026-12-04", true), op("y", "2026-11-30", true), op("z", "2026-11-28", true)]), "y", { cleared: false }, today);
+  const after = keepInPlace(shown, sections([op("y", "2026-11-30")], [op("x", "2026-12-04", true), op("z", "2026-11-28", true)]));
+  expect(ids(after)).toEqual([[], ["x", "y", "z"]]);
+});
+
+test("a pointing put back by an edit makes an ordinary row again", () => {
+  const shown = updateRow(sections([op("a", "2026-11-28")], []), "a", { cleared: true }, today);
+  expect(ids(keepInPlace(shown, sections([op("a", "2026-11-28")], [])))).toEqual([["a"], []]);
+});
+
+test("a row kept in the other section is not hidden: no 'N of M' because of it", () => {
+  const shown = updateRow(sections([op("a", "2026-11-28"), op("b", "2026-11-28")], [op("r", "2026-11-26", true)]), "a", { cleared: true }, today);
+  expect(sectionCount(shown, "todo", today)).toEqual({ total: 1, shown: 1, hidden: 0 });
+  expect(sectionCount(shown, "recent", today)).toEqual({ total: 2, shown: 1, hidden: 0 });
+});
+
+test("a list cut at its limit still says how many it shows", () => {
   const rows = Array.from({ length: SECTION_LIMIT }, (_, i) => op(`t${i}`, "2026-11-20"));
-  const before = sections(rows, [], 134, 0);
-  const after = applyCleared(before, op("late-one", "2026-12-05"), today);
-  expect(after.todo.rows).toHaveLength(SECTION_LIMIT);
-  expect(after.todo.rows.some((o) => o.id === "late-one")).toBe(false);
-  expect(after.todo.total).toBe(135);
+  const shown = updateRow(sections(rows, [], 134, 0), "t0", { cleared: true }, today);
+  expect(sectionCount(shown, "todo", today)).toEqual({ total: 133, shown: 19, hidden: 114 });
 });
 
-test("a section is refilled when it holds fewer rows than it could", () => {
-  expect(needsRefill({ rows: [op("a", today)], total: 30 })).toBe(true);
-  expect(needsRefill({ rows: [op("a", today)], total: 1 })).toBe(false);
-  expect(needsRefill({ rows: Array.from({ length: 20 }, (_, i) => op(`${i}`, today)), total: 134 })).toBe(false);
+test("after a reload of a cut list, no day from the cut on has a total, and no row shows twice", () => {
+  const first = [op("a", "2026-11-20"), op("b", "2026-11-22")];
+  const pointed = updateRow(sections(first, [], 30, 0), "b", { cleared: true }, today);
+  // Older transactions were added: the server's page now ends before the day of the row kept in place.
+  const after = keepInPlace(pointed, sections([op("n", "2026-11-19"), op("a", "2026-11-20")], [op("b", "2026-11-22", true)], 31, 1));
+  expect(ids(after)).toEqual([["n", "a", "b"], []]);
+  expect(after.todo.cut).toBe("2026-11-20");
+  expect(groupByDay(after.todo.rows, true, after.todo.cut).map((g) => g.total)).toEqual([-1000, null, null]);
+  expect(keepInPlace(pointed, sections([op("a", "2026-11-20")], [], 1, 0)).todo.cut).toBeUndefined();
 });
 
 test("days are written in the language of the app, never shifted by a time zone", () => {

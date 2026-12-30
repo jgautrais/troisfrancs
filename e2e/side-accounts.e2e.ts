@@ -174,13 +174,12 @@ test("the balances of the menu follow every change without a page load", async (
     const row = (text: string) => page.locator("[data-op]").filter({ hasText: text });
     const dialog = page.locator("dialog.sheet");
 
-    // Home: clearing a late row, then the Undo of its message.
-    await unseen();
-    await row("Old").getByRole("checkbox").click();
-    await shows();
-    await unseen();
-    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
-    await shows();
+    // Home: clearing a late row, which stays where it is, then unclearing it.
+    for (let i = 0; i < 2; i++) {
+      await unseen();
+      await row("Old").getByRole("checkbox").click();
+      await shows();
+    }
 
     // Operations: clearing and unclearing.
     await go(menuLink(page, "Operations"), /\/operations$/);

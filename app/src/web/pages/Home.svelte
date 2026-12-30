@@ -1,25 +1,26 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { flushSync, onDestroy, onMount, tick } from "svelte";
   import { m } from "../paraglide/messages";
   import { fetchAccountList, fetchOperations, setCleared, type CurrentUser, type WorkspaceSummary } from "../lib/api";
   import { sortAccounts, type AccountWithBalances, type CurrencyTotal } from "../lib/accounts";
   import {
-    SECTION_LIMIT,
-    applyCleared,
     dayLong,
     dayShort,
     endOfMonth,
     groupByDay,
-    inRecent,
-    inTodo,
+    isMoved,
+    keepInPlace,
     lateDays,
-    needsRefill,
+    movedRows,
     recentQuery,
     relativeDay,
+    sectionCount,
     todoQuery,
+    updateRow,
     type HomeOperation,
     type HomeSections,
     type Section,
+    type SectionKey,
   } from "../lib/dashboard";
   import { shownDayTotal } from "../lib/operation-groups";
   import { accountPath, accountsPath } from "../lib/routes";
@@ -27,6 +28,7 @@
   import { localToday } from "../lib/today";
   import { swatchColor } from "../lib/workspace-menu";
   import { latestOnly } from "../lib/latest";
+  import { pointingQueue } from "../lib/pointing-queue";
   import { currentLocale } from "../lib/current-locale.svelte";
   import Amount from "../components/Amount.svelte";
   import { projectedIsApproximate, projectionStart } from "../lib/account-balances";
@@ -45,7 +47,7 @@
   import { markOfRow } from "../lib/category-mark";
   import PointingBox from "../components/PointingBox.svelte";
   import OperationDialog from "../components/OperationDialog.svelte";
-  import { offerRecentRows, onAddRequested, onDataChanged, wrote } from "../lib/app-events";
+  import { offerRecentRows, onDataChanged, wrote } from "../lib/app-events";
   import { flowTexts } from "../components/flow-texts";
   import Toast from "../components/Toast.svelte";
   import { FLASH_MS, operationFlow } from "../lib/operation-flow";
@@ -71,18 +73,12 @@
     onbudgets?: (count: number) => void;
   } = $props();
 
-  /** How long a pointed row stays in its section, with its annotation, before it moves. */
-  const HOLD_MS = 1200;
-
   /** The day the person lives in; refreshed when the page gets the focus back after midnight. */
   let today = $state(localToday());
 
   /** `null` while loading, `"error"` when the request failed. */
   let loaded = $state<{ accounts: AccountWithBalances[]; totals: CurrencyTotal[] } | "error" | null>(null);
   let sections = $state<HomeSections | "error" | null>(null);
-  /** A pointed row waiting to move: it keeps its place in its section for `HOLD_MS`. */
-  let held = $state<{ op: HomeOperation; destination: "recent" | "todo" | "out" } | null>(null);
-  let pending = $state<Record<string, true>>({});
   let flashId = $state<string | null>(null);
   let announcement = $state("");
   let toast = $state<{ message: string; action?: { label: string; run: () => void }; duration?: number } | null>(null);
@@ -105,7 +101,13 @@
   let shownWorkspace: string | null = null;
   const nextAccounts = latestOnly();
   const nextSections = latestOnly();
-  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const pointing = pointingQueue();
+  /** The largest page the list accepts. */
+  const DAY_PAGE = 50;
+  /** The next lists replace everything (page opened, another day or workspace): no row keeps its former section. */
+  let startOver = true;
+  /** The new date of a row saved in the dialog, to find it again when neither list answers it any more. */
+  const savedDates = new Map<string, string>();
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loadAccounts(id: string, day: string) {
@@ -114,14 +116,64 @@
     return fetchAccountList(id, day, endOfMonth(day), projectionStart("month", day))
       .catch(() => null)
       .then((list) => {
-        if (isLatest()) loaded = list ?? "error";
+        if (isLatest()) steady(() => (loaded = list ?? "error"));
       });
+  }
+
+  /** The row last (un)pointed here: it must not move on screen. */
+  let touchedId: string | null = null;
+
+  /**
+   * Makes a change of the page without moving that row under the finger: what sits above the lists on a phone (the
+   * balances, the "≈" note) can change height once a pointing is saved. Not left to scroll anchoring, which not every browser has.
+   */
+  function steady(change: () => void) {
+    const row = touchedId ? document.querySelector(`[data-op="${touchedId}"]`) : null;
+    const before = row?.getBoundingClientRect();
+    if (!row || !before || before.bottom < 0 || before.top > innerHeight) return change();
+    change();
+    flushSync();
+    if (row.isConnected) scrollBy({ top: row.getBoundingClientRect().top - before.top, behavior: "instant" });
   }
 
   async function loadSections(id: string, day: string) {
     const isLatest = nextSections();
-    const [todo, recent] = await Promise.all([fetchOperations(id, todoQuery(day)), fetchOperations(id, recentQuery(day))]);
-    if (isLatest()) sections = todo && recent ? { todo, recent } : "error";
+    for (;;) {
+      // Lists read while a pointing is being saved could show the former state: wait, and read again after a click.
+      await pointing.idle();
+      if (!isLatest()) return;
+      const version = pointing.version;
+      const [todo, recent] = await Promise.all([fetchOperations(id, todoQuery(day)), fetchOperations(id, recentQuery(day))]);
+      const previous = !startOver && sections && sections !== "error" ? sections : null;
+      const found = previous && todo && recent ? await findMoved(id, previous, [...todo.rows, ...recent.rows]) : [];
+      if (!isLatest()) return;
+      if (pointing.version !== version) continue;
+      if (!todo || !recent) sections = "error";
+      else sections = previous ? keepInPlace(previous, { todo, recent }, found) : { todo, recent };
+      startOver = false;
+      savedDates.clear();
+      return;
+    }
+  }
+
+  /** The rows kept in place that neither list answers (pointed late, or moved in time): read from their day. */
+  async function findMoved(id: string, previous: HomeSections, fresh: HomeOperation[]): Promise<HomeOperation[]> {
+    const listed = new Set(fresh.map((o) => o.id));
+    const missing = movedRows(previous).filter((o) => !listed.has(o.id));
+    const dayOf = (o: HomeOperation) => savedDates.get(o.id) ?? o.date;
+    const lists = await Promise.all(
+      [...new Set(missing.map(dayOf))].map(async (day) => {
+        const rows: HomeOperation[] = [];
+        for (let page = 1; ; page++) {
+          const list = await fetchOperations(id, `from=${day}&to=${day}&page=${page}&pageSize=${DAY_PAGE}`);
+          // A day that cannot be read keeps its rows as they were: better than taking them for deleted.
+          if (!list) return missing.filter((o) => dayOf(o) === day);
+          rows.push(...list.rows);
+          if (rows.length >= list.total || list.rows.length === 0) return rows;
+        }
+      }),
+    );
+    return lists.flat();
   }
 
   $effect(() => {
@@ -131,10 +183,11 @@
       loaded = null;
       sections = null;
       payees = null;
-      dropHold();
       toast = null;
     }
     shownWorkspace = id;
+    startOver = true;
+    touchedId = null;
     loadAccounts(id, day);
     loadSections(id, day);
   });
@@ -145,50 +198,12 @@
   }
 
   onDestroy(() => {
-    clearTimeout(holdTimer);
     clearTimeout(flashTimer);
   });
 
   const accounts = $derived(loaded && loaded !== "error" ? sortAccounts(loaded.accounts) : []);
   const totals = $derived(loaded && loaded !== "error" ? loaded.totals : []);
   const locale = $derived(currentLocale.value);
-
-  function dropHold() {
-    clearTimeout(holdTimer);
-    held = null;
-  }
-
-  /** Moves the held row to its section now, flashes it, and tops the sections up when they lost a row. */
-  function flushHold() {
-    if (!held || !sections || sections === "error") return dropHold();
-    const { op, destination } = held;
-    clearTimeout(holdTimer);
-    held = null;
-    const next = applyCleared(sections, op, today);
-    sections = next;
-    if (destination !== "out") {
-      flashId = op.id;
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(() => (flashId = null), FLASH_MS);
-    } else {
-      toast = { message: m.home_toast_left(), action: { label: m.home_toast_undo(), run: () => undo(op) } };
-    }
-    topUp(next);
-  }
-
-  /** A section that lost a row shows the next one, so that it keeps its maximum. */
-  function topUp(current: HomeSections) {
-    const id = workspace.id;
-    const day = today;
-    for (const key of ["todo", "recent"] as const) {
-      if (!needsRefill(current[key])) continue;
-      fetchOperations(id, key === "todo" ? todoQuery(day) : recentQuery(day)).then((fresh) => {
-        if (!fresh || workspace.id !== id || today !== day || !sections || sections === "error" || held) return;
-        // Only replace a section that is still short: an answer older than a later pointing is dropped.
-        if (needsRefill(sections[key])) sections = { ...sections, [key]: fresh };
-      });
-    }
-  }
 
   const sentenceTexts = {
     merged: (p: { from: string; to: string }) => m.xfer_row_merged(p),
@@ -198,29 +213,27 @@
   /** What a row is called in a sentence (pointing, announcements): a transfer by its description or its accounts. */
   const rowText = (row: HomeOperation) => (row.transfer ? transferSentence({ ...row, transfer: row.transfer }, sentenceTexts) : operationText(row));
 
-  const destinationOf = (op: HomeOperation): "recent" | "todo" | "out" =>
-    inRecent(op, today) ? "recent" : inTodo(op, today) ? "todo" : "out";
-
   /** Points a row: a transfer has one pointing for both sides, written on the transfer (its sides refuse a change of their own). */
-  async function setRowCleared(id: string, row: HomeOperation, next: boolean): Promise<HomeOperation | null> {
-    if (!row.transfer) return setCleared(id, row.id, next);
-    const out = await updateTransfer(id, row.transfer.id, { cleared: next });
-    return "code" in out ? null : { ...row, cleared: next, estimated: next ? false : row.estimated };
+  async function setRowCleared(id: string, row: HomeOperation, next: boolean): Promise<boolean> {
+    if (!row.transfer) return !!(await setCleared(id, row.id, next));
+    return !("code" in (await updateTransfer(id, row.transfer.id, { cleared: next })));
   }
 
   /** The estimated row whose pointing waits for the amount to be confirmed (`ConfirmAmountDialog`). */
   let confirming = $state<HomeOperation | null>(null);
 
-  /** A row that was saved as pointed: it holds its place in its section for a moment, with its annotation, then moves. */
-  function settle(id: string, row: HomeOperation, saved: HomeOperation) {
-    // Pointing another row ends the wait of the previous one at once.
-    flushHold();
-    const op: HomeOperation = { ...row, ...saved, cleared: saved.cleared };
-    held = { op, destination: destinationOf(op) };
-    announcement = (saved.cleared ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
+  /** Changes a row where it stands: it never leaves its section on its own. */
+  function apply(id: string, patch: Partial<HomeOperation>) {
+    touchedId = id;
+    steady(() => {
+      if (sections && sections !== "error") sections = updateRow(sections, id, patch, today);
+    });
+  }
+
+  /** The balances follow a saved pointing. */
+  function balancesChanged(id: string) {
     loadAccounts(id, today);
     wrote();
-    holdTimer = setTimeout(flushHold, HOLD_MS);
   }
 
   /** Confirms the amount of an estimated row and points it in one write; null when saved, else the message to show. */
@@ -233,47 +246,38 @@
     const stored = "operation" in out ? out.operation : null;
     // A transfer answers with its common fields: the row keeps its side's sign.
     const amount = stored ? stored.amount : row.amount < 0 ? -entered : entered;
-    settle(id, row, { ...row, amount, cleared: true, estimated: false });
+    pointing.touch();
+    apply(row.id, { amount, cleared: true, estimated: false });
+    announcement = m.home_cleared_done({ description: rowText(row) });
+    balancesChanged(id);
     summaryTick += 1;
     toast = { message: m.estimated_confirmed() };
     return null;
   }
 
-  async function toggle(row: HomeOperation, next: boolean) {
-    if (pending[row.id]) return;
+  /** The box answers at once; the writes of one row follow each other, so that the last click is what gets saved. */
+  function toggle(row: HomeOperation, next: boolean) {
     if (needsAmountConfirmation(row, next)) {
       confirming = row;
       return;
     }
     const id = workspace.id;
-    pending = { ...pending, [row.id]: true };
+    apply(row.id, { cleared: next });
     announcement = m.home_clearing();
-    const saved = await setRowCleared(id, row, next);
-    const { [row.id]: _done, ...rest } = pending;
-    pending = rest;
-    if (workspace.id !== id) return;
-    if (!saved) {
-      // The row stays as it was.
-      announcement = "";
-      toast = { message: m.home_clear_error() };
-      return;
-    }
-    settle(id, row, saved);
-  }
-
-  /** The "Cleared" toast's action: puts the operation back among the ones to clear. */
-  async function undo(op: HomeOperation) {
-    const id = workspace.id;
-    const saved = await setRowCleared(id, op, false);
-    if (workspace.id !== id) return;
-    if (!saved) {
-      toast = { message: m.home_clear_error() };
-      return;
-    }
-    announcement = m.home_cleared_undone({ description: rowText(op) });
-    wrote();
-    loadAccounts(id, today);
-    loadSections(id, today);
+    void pointing.point(row.id, next, {
+      send: (value) => setRowCleared(id, row, value),
+      saved: (value) => {
+        if (workspace.id !== id) return;
+        announcement = (value ? m.home_cleared_done : m.home_cleared_undone)({ description: rowText(row) });
+        balancesChanged(id);
+      },
+      failed: (value) => {
+        if (workspace.id !== id) return;
+        apply(row.id, { cleared: value });
+        announcement = "";
+        toast = { message: m.home_clear_error() };
+      },
+    });
   }
 
   function flash(id: string) {
@@ -282,7 +286,7 @@
     flashTimer = setTimeout(() => (flashId = null), FLASH_MS);
   }
 
-  /** Reloads both sections and the balances at once: a saved edit never waits for the hold of a pointing. */
+  /** Reads the lists and the balances again; the rows (un)pointed here keep their place. */
   function refresh() {
     summaryTick += 1;
     loadAccounts(workspace.id, today);
@@ -320,18 +324,18 @@
     if (fresh) payees = fresh;
   }
 
-  /** A pointing still in its hold ends as if the hold were over, then the dialog opens. */
-  function edit(row: HomeOperation) {
+  /** The dialog opens once no pointing is being saved, so that it cannot send a stale one back. */
+  async function edit(clicked: HomeOperation) {
     if (!loaded || loaded === "error") return;
-    if (held) flushHold();
+    await pointing.idle();
+    const row = sections && sections !== "error" ? [...sections.todo.rows, ...sections.recent.rows].find((o) => o.id === clicked.id) : undefined;
+    if (!row) return;
     dialogRowId = row.id;
     dialog = row.transfer ? { transfer: transferFromRow({ ...row, transfer: row.transfer }) } : { operation: row };
   }
 
   onMount(() => {
     const stops = [
-      // A pointing still in its hold ends as if the hold were over before the new transaction dialog opens.
-      onAddRequested(() => held && flushHold()),
       onDataChanged(({ flash: id }) => {
         if (id) flash(id);
         // The edit dialog reads them again: a category or a payee may be new.
@@ -359,9 +363,6 @@
     if (id) document.querySelector<HTMLElement>(`[data-op="${id}"] .op-link`)?.focus();
   }
 
-  const noteOf = (destination: "recent" | "todo" | "out") =>
-    destination === "recent" ? m.home_moves_recent() : destination === "todo" ? m.home_moves_back() : m.home_moves_out();
-
   const relativeLabel = (day: string) => {
     const rel = relativeDay(day, today);
     return rel === "today" ? m.home_day_today() : rel === "yesterday" ? m.home_day_yesterday() : rel === "tomorrow" ? m.home_day_tomorrow() : rel === "upcoming" ? m.home_day_upcoming() : null;
@@ -370,31 +371,30 @@
 
 <svelte:window onfocus={refreshOnFocus} onpopstate={() => (summaryNav = parseSummaryNav(location.search))} />
 
-{#snippet operationList(section: Section, titleId: string)}
+{#snippet operationList(key: SectionKey, section: Section, truncated: boolean, titleId: string)}
   <div role="table" class="op-table" aria-labelledby={titleId}>
-    {#each groupByDay(section.rows, section.rows.length < section.total) as group (group.date)}
-      {@const lateMax = Math.max(0, ...group.rows.map((r) => lateDays(r, today)))}
-      {@const late = lateMax > 0}
+    {#each groupByDay(section.rows, truncated, section.cut) as group (group.date)}
+      {@const lateNow = Math.max(0, ...group.rows.map((r) => lateDays(r, today)))}
+      <!-- A day that was late when the page was opened keeps the room of its tag once pointed: no row may move. -->
+      {@const lateMax = lateNow || (key === "todo" ? Math.max(0, ...group.rows.map((r) => lateDays({ ...r, cleared: false }, today))) : 0)}
+      {@const late = lateNow > 0}
       {@const rel = relativeLabel(group.date)}
       {@const total = shownDayTotal(group.total, group.rows.map((r) => r.amount))}
       <div role="rowgroup">
         <div role="row" class="op-day" data-late={late}>
-          <span role="rowheader"><span class="op-day-date">{dayLong(group.date, locale)}</span>{#if rel}<span class="op-tag">{rel}</span>{/if}{#if late}<span class="op-tag op-tag-late">{m.home_late_tag({ days: lateMax })}</span><span class="sr-only">{m.home_late_sr()}</span>{/if}</span>
+          <span role="rowheader"><span class="op-day-date">{dayLong(group.date, locale)}</span>{#if rel}<span class="op-tag">{rel}</span>{/if}{#if lateMax > 0}<span class="op-tag op-tag-late" class:invisible={!late}>{m.home_late_tag({ days: lateMax })}</span>{#if late}<span class="sr-only">{m.home_late_sr()}</span>{/if}{/if}</span>
           {#if total !== null}
             <span role="cell"><Amount value={total} currency={group.rows[0].currency} size="small" kind="day-total" /></span>
           {/if}
         </div>
         {#each group.rows as row (row.id)}
-          {@const isHeld = held?.op.id === row.id}
-          {@const checked = isHeld ? held!.op.cleared : row.cleared}
           {@const thread = threadOf(row)}
           {@const kind = rowKind(row)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div role="row" class="op-row" tabindex="-1" data-op={row.id} data-held={isHeld} data-flash={flashId === row.id} onclick={(e) => openRow(e, row)}>
+          <div role="row" class="op-row" tabindex="-1" data-op={row.id} data-moved={isMoved(key, row)} data-flash={flashId === row.id} onclick={(e) => openRow(e, row)}>
             <div role="cell" class="op-chk">
               <PointingBox
-                {checked}
-                busy={!!pending[row.id]}
+                checked={row.cleared}
                 label={(row.estimated ? m.home_operation_cleared_label_estimated : m.home_operation_cleared_label)({ description: rowText(row), date: dayShort(row.date, locale) })}
                 onchange={(next) => toggle(row, next)}
               />
@@ -419,7 +419,6 @@
                   <span class="dot" style:background-color={swatchColor(row.accountColor)} aria-hidden="true"></span>{row.accountName}
                 </a>
               {/if}
-              {#if isHeld}<span class="op-note" role="status">{noteOf(held!.destination)}</span>{/if}
             </div>
             <div role="cell" class="op-cat">
               {#if markOfRow(row)}<CategoryMark mark={markOfRow(row)!} framed />{/if}
@@ -439,8 +438,8 @@
       <h2 {id} class="label">{title}</h2>
       <span class="home-tail">
         {#if sections && sections !== "error"}
-          {@const s = sections[key]}
-          <span class="home-count" data-count>{s.total > SECTION_LIMIT && s.total > s.rows.length ? m.home_count_of({ shown: s.rows.length, total: s.total }) : s.total}</span>
+          {@const count = sectionCount(sections, key, today)}
+          <span class="home-count" data-count>{count.hidden > 0 ? m.home_count_of({ shown: count.shown, total: count.total }) : count.total}</span>
         {/if}
         <a class="panel-manage" href={seeAll} aria-label={seeAllLabel}>{m.panel_see_all()}</a>
       </span>
@@ -451,9 +450,10 @@
     {:else if sections === "error"}
       <p role="alert" class="alert alert-danger">{m.home_lists_error()}</p>
     {:else if sections[key].rows.length === 0}
-      <p class="op-none">{empty}</p>
+      <!-- Not said when the only rows of the section are kept in the other one; its room stays. -->
+      <p class="op-none" class:invisible={sections[key].total > 0}>{empty}</p>
     {:else}
-      {@render operationList(sections[key], id)}
+      {@render operationList(key, sections[key], sectionCount(sections, key, today).hidden > 0, id)}
     {/if}
   </section>
 {/snippet}
@@ -555,7 +555,7 @@
 {#if dialog && loaded && loaded !== "error"}
   {#key dialog}
     <OperationDialog workspaceId={workspace.id} accounts={loaded.accounts} operation={dialog.operation} transfer={dialog.transfer} accountId={dialog.operation?.accountId ?? ""} {today}
-      bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={flow.saved} ondelete={flow.remove} ontransfersaved={flow.transferSaved} ontransferdeleted={flow.transferDeleted} onclose={closeDialog} />
+      bind:categories bind:payees recentPayees={recentPayeeIds(sections && sections !== "error" ? [...sections.recent.rows, ...sections.todo.rows] : [], payees ?? [])} onsaved={(...saved) => (savedDates.set(saved[0].id, saved[0].date), flow.saved(...saved))} ondelete={flow.remove} ontransfersaved={(...saved) => (savedDates.set(saved[0].sourceOperationId, saved[0].date), flow.transferSaved(...saved))} ontransferdeleted={flow.transferDeleted} onclose={closeDialog} />
   {/key}
 {/if}
 

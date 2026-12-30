@@ -836,7 +836,8 @@
     border-bottom: 1px solid var(--line);
   }
   .op-row:hover { background: var(--bg-active); }
-  .op-row[data-held="true"] { background: var(--bg-note); }
+  /* A row (un)pointed since the page was opened is muted: it stays until the page is opened again. */
+  .op-row[data-moved="true"] :is(.op-desc, .op-desc *, .op-cat *, .op-amt .amount) { color: var(--ink-muted); }
   .op-row[data-flash="true"] { animation: op-flash 1.7s ease-out; }
   @keyframes op-flash { from { background: var(--bg-active); } }
   @media (prefers-reduced-motion: reduce) { .op-row[data-flash="true"] { animation: none; } }
@@ -848,7 +849,6 @@
   .op-acct-merged:hover { text-decoration: none; }
   .op-acct-link { display: inline-flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
   .op-acct-link:hover { color: var(--ink); text-decoration: underline; }
-  .op-note { width: 100%; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-body); }
   /* The amount column is as wide as the widest amount (never narrower: text that overflows a right-aligned cell spills to the right, off the edge of the others). */
   .op-amt { text-align: right; white-space: nowrap; font-size: var(--text-sm); }
   /* In half-width panels the label and the category are closer, the amount still on the right. */

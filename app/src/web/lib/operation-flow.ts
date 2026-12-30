@@ -44,7 +44,7 @@ export interface FlowHost {
   toast: (toast: ToastData) => void;
   /** Highlights the row of this operation, if it is listed. */
   flash: (id: string) => void;
-  /** Loads the lists and the balances again. `immediate`: no hold of a pointed row is waited for. */
+  /** Loads the lists and the balances again. */
   refresh: () => void;
   /** The tree of categories changed under the dialog (a level of the undone operation was gone). */
   categoriesChanged?: () => void;
