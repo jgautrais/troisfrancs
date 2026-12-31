@@ -91,8 +91,11 @@ test("create, rename, recolour and delete workspaces", async ({ page }) => {
 
   // Recolour with the keyboard: the radio group moves with the arrows.
   await page.getByRole("region", { name: "Vos portefeuilles" }).getByRole("radio", { name: "Sarcelle" }).focus();
+  // The browser checks the radio before the request ends: wait for the answer before reloading.
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/workspaces/"));
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("region", { name: "Vos portefeuilles" }).getByRole("radio", { name: "Ocre" })).toBeChecked();
+  expect((await saved).status()).toBe(200);
   await page.reload();
   await page.getByRole("button", { name: "Modifier Asso" }).click();
   await expect(page.getByRole("region", { name: "Vos portefeuilles" }).getByRole("radio", { name: "Ocre" })).toBeChecked();
